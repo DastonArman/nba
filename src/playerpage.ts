@@ -21,23 +21,25 @@ import { readRim } from "./rim";
 import { isReal, matesOf, readPairs, shotsAround, type Beside, type Help } from "./pairs";
 import { headline, LINES_CSS, linesHtml, overPlaces, readLines, yearsOld, type Know } from "./insights";
 import { OVER_CSS, OVER_JS, seasonTable, trends, type CareerStat, type GameStat } from "./overtime";
-import { avg, clockCss, day, ord, part, POSTER_CSS, POSTER_JS, statusOf, three, top, twoLists } from "./posterpage";
+import { avg, clockCss, day, ord, part, POSTER_CSS, POSTER_JS, statusOf, three, top, twoLists, typo } from "./posterpage";
 import { hasPoster, heroColors, standing } from "./playerart";
 import { nick } from "./rows";
 import { shortName } from "./shortnames";
 import { shortHurt } from "./hurt";
+import { backOn } from "./newshurt";
+import { factLine, hurtLabel, knownOf, whoIsHe, type Known } from "./whoishe";
 import { emptyPage, esc, goRows, nav, opens, page } from "./ui";
 import { isCount, MARKS_V, rateOf, stretchMark, type Cuts, type Mark, type MarkKey, type SeasonMarks, type Stretch } from "../stats/src/seasonmarks";
 import { CHART_JS } from "./touch";
 import type { ShotMap } from "../stats/src/shotmap";
 
-type Night = BoxGame & { line: Line };
+type Night = BoxGame & { line: Line; /** the team he played for, by ESPN's abbreviation */ mine?: string };
 export interface PlayerView {
   pid: number; name: string; team: { id: string; abbr: string; nick: string } | null; games: Night[]; /** his team's games since he last played */ missed: number;
   status: { word: string; out: boolean } | null; part: string; /** opens his injury card */ hurt?: HurtTap; shots: { map: ShotMap; through: string } | null;
   /** 1998-09-02 */ born?: string | null; /** DARKO by season, this one as of its last daily read: [DPM, offense, defense] */ darko?: Record<string, [number, number, number]>;
   /** the league's lowest and best EPM, for the line in its card */ ends?: EpmEnds;
-  season: string; /** every season he has played, oldest first */ seasons: { y: string; m: SeasonMarks }[]; cuts: Cuts; /** him beside each big teammate */ mates?: Beside[]; /** where his teammates shoot from with and without him */ around?: Help | null; /** a center at the rim */ rim?: RimHim | null; /** the main things to know, under his places */ lines?: Know[]; age?: number | null;
+  season: string; /** every season he has played, oldest first */ seasons: { y: string; m: SeasonMarks }[]; cuts: Cuts; /** him beside each big teammate */ mates?: Beside[]; /** where his teammates shoot from with and without him */ around?: Help | null; /** a center at the rim */ rim?: RimHim | null; /** the main things to know, under his places */ lines?: Know[]; /** who he is (src/whoishe.ts); missing = the poster without its two sentences */ known?: Known; /** games his team has played */ of?: number; /** ESPN's note on his injury, and when he is back */ note?: { c: string; back: string }; age?: number | null;
 }
 
 export async function playerView(env: Env, espnId: string, now = new Date()): Promise<PlayerView | null> {
@@ -47,15 +49,15 @@ export async function playerView(env: Env, espnId: string, now = new Date()): Pr
       (SELECT json_group_array(x.abbr) FROM player_teams pt JOIN teams x ON x.team_id = pt.team_id WHERE pt.player_id = p.player_id AND pt.season = ?2) was
     FROM players p LEFT JOIN teams t ON t.espn_id = p.team_espn_id LEFT JOIN injury_latest i ON i.player_id = p.player_id WHERE p.espn_id = ?1`, [espnId, season]))[0]; if (!p) return null;
   const teams = [...new Set([...(p.abbr ? [p.abbr] : []), ...JSON.parse(p.was ?? "[]")])] as string[];
-  const [box, shot, marks, pairs, dpm, rim, ends, lines] = await Promise.all([
+  const [box, shot, marks, pairs, dpm, rim, ends, lines, known] = await Promise.all([
     boxGames(qk, season, teams),
     qs("SELECT data, through FROM shot_maps WHERE season = ? AND espn_id = ?", [season, espnId]).catch(caught("player page shots")),
     qs("SELECT season, player_id, data FROM season_marks WHERE player_id = ?1 OR (player_id = 0 AND season = ?2 AND made_from LIKE ?3) ORDER BY season", [p.pid, season, `${MARKS_V}/%`]).catch(caught("player page seasons")), readPairs(env, now).catch(caught("player page pairs")),
-    qs("SELECT (SELECT vals FROM stat_latest WHERE source = 'darko' AND dataset = 'dpm' AND season = ?2 AND phase = 'regular' AND split = 'all' AND entity_kind = 'player' AND entity_id = ?1) now, (SELECT data FROM darko_past WHERE player_id = ?1) past", [p.pid, season]).catch(caught("player page darko")), readRim(env, now).catch(caught("player page rim")), epmEnds(qk).catch(caught("player page epm")), readLines(env, espnId, p.tid == null ? null : String(p.tid), now).catch(caught("player page insights"))]);
-  const games = [...box.values()].flat().flatMap((g) => { const line = g.lines.get(espnId); return line ? [{ ...g, line }] : []; }).sort((a, b) => a.night.localeCompare(b.night) || a.id.localeCompare(b.id));
+    qs("SELECT (SELECT vals FROM stat_latest WHERE source = 'darko' AND dataset = 'dpm' AND season = ?2 AND phase = 'regular' AND split = 'all' AND entity_kind = 'player' AND entity_id = ?1) now, (SELECT data FROM darko_past WHERE player_id = ?1) past", [p.pid, season]).catch(caught("player page darko")), readRim(env, now).catch(caught("player page rim")), epmEnds(qk).catch(caught("player page epm")), readLines(env, espnId, p.tid == null ? null : String(p.tid), now).catch(caught("player page insights")), knownOf(env, p.pid, now).catch(caught("player page who he is"))]);
+  const games = [...box].flatMap(([mine, l]) => l.flatMap((g) => { const line = g.lines.get(espnId); return line ? [{ ...g, line, mine }] : []; })).sort((a, b) => a.night.localeCompare(b.night) || a.id.localeCompare(b.id));
   const mine = p.abbr ? box.get(p.abbr)! : [], last = games[games.length - 1]?.night ?? "", missed = mine.filter((g) => g.night > last).length;
   const d = JSON.parse(dpm?.[0]?.now ?? "null"), today = d && [d.dpm, d.o_dpm, d.d_dpm].every((x) => typeof x === "number") ? { [season]: [d.dpm, d.o_dpm, d.d_dpm] } : {};
-  return { ends: ends ?? undefined, lines: lines ?? [], age: yearsOld(p.born, now), rim: himIn(rim ?? null, espnId), pid: p.pid, name: p.name, born: p.born, darko: { ...JSON.parse(dpm?.[0]?.past ?? "{}"), ...today }, team: p.abbr ? { id: String(p.tid), abbr: p.abbr, nick: nick({ short: p.team.replace(/^.* (?=Trail Blazers$)|^.* (?!Blazers)/, "") }) } : null, games, missed,
+  return { known: known ?? undefined, of: mine.length, ends: ends ?? undefined, lines: lines ?? [], age: yearsOld(p.born, now), rim: himIn(rim ?? null, espnId), pid: p.pid, name: p.name, born: p.born, darko: { ...JSON.parse(dpm?.[0]?.past ?? "{}"), ...today }, team: p.abbr ? { id: String(p.tid), abbr: p.abbr, nick: nick({ short: p.team.replace(/^.* (?=Trail Blazers$)|^.* (?!Blazers)/, "") }) } : null, games, missed,
     status: p.status ? statusOf(availOf(String(p.status), String(p.c ?? ""), now, p.ra, missed), missed) : null, part: part(p.c),
     shots: shot?.[0] ? { map: JSON.parse(shot[0].data), through: shot[0].through } : null, season,
     seasons: (marks ?? []).filter((m) => m.player_id).map((m) => ({ y: m.season, m: JSON.parse(m.data) })), cuts: JSON.parse(marks?.find((m) => !m.player_id)?.data ?? "{}"), mates: pairs && p.tid ? matesOf(pairs, espnId, String(p.tid)) : [], around: pairs && p.tid ? shotsAround(pairs, espnId, String(p.tid)) : null };
@@ -130,15 +132,26 @@ export function careerStats(v: Pick<PlayerView, "seasons" | "darko">, color: str
  */
 export const bigShift = (h: Help): boolean => h.on.some((x, i) => Math.abs(x - h.off[i]) >= 6);
 export const standsOut = (r: RimHim): boolean => r.man.place.pts <= r.of / 5 || r.man.place.pts > (r.of * 4) / 5;
+const seasonBefore = (y: string) => `${+y.slice(0, 4) - 1}-${y.slice(2, 4)}`;
+/** The team he came from during this season, and his games since: null when he has played for one team only. `at` = the night of his first game after the move, or of his last one before it. */
+export function tradedFrom(games: Night[], abbr: string): { from: string; at: string; after: Night[] } | null {
+  let i = games.length; while (i > 0 && games[i - 1].mine === abbr) i--; const old = games[i - 1], after = games.slice(i);
+  return old?.mine ? { from: old.mine, at: (after[0] ?? old).night, after } : null;
+}
 const KS = [["pts", "points"], ["reb", "rebounds"], ["ast", "assists"]] as const;
 export function renderPlayer(v: PlayerView): string {
-  const n = v.games.length, m = v.seasons.find((s) => s.y === v.season)?.m, [first, ...rest] = v.name.split(" "), c = heroColors(v.team?.id), hurt = v.status ? `${v.status.word}${v.part ? `, ${shortHurt(v.part, 0)}` : ""}` : ""; // a word for the injury, so the line never reaches his drawing; a tap says the rest
-  const each = (k: (typeof KS)[number][0]) => (m?.s[k] ? Math.round(m.s[k]![0]) : n ? Math.round(avg(v.games.map((g) => g.line[k]))) : null), line = KS.flatMap(([k, w]) => { const x = each(k); return x == null ? [] : [[x, x === 1 ? w.slice(0, -1) : w, k] as const]; }), who = shortName(v.name);
-  const under = `${hurt ? (v.hurt ?? ((_, x) => x))(v.pid, `<span class="hu">${esc(hurt)}</span>`, "ij", { here: true }) : ""}${line.length ? `<span class="pg">Per game</span>${line.map(([x, w, k]) => { const p = m?.s[k]?.[1]; return opens("rw", `<b>${x}</b> ${w}`, PLAYER[k][0], statCard(PLAYER[k][1], { val: String(x), unit: `${w} a game`, mark: p == null ? "" : pctMark(p), more: p == null ? "" : percentSaid(ord(p), p) }), true); }).join("")}` : ""}`, corner = v.team ? `<a class="co" href="${teamHref(v.team.abbr)}"><span>${esc(v.team.nick)}<i aria-hidden="true"></i></span></a>` : `<span class="co">No team</span>`;
-  const art = hasPoster(v.pid) ? standing(v.pid, c.jersey, 262) : "", signed = (x: number) => `${x > 0 ? "+" : x < 0 ? "−" : ""}${Math.abs(x).toFixed(1)}`;
+  const n = v.games.length, m = v.seasons.find((s) => s.y === v.season)?.m, [first, ...rest] = v.name.split(" "), c = heroColors(v.team?.id), who = shortName(v.name);
+  const prev = v.seasons.find((s) => s.y === seasonBefore(v.season))?.m, gp = m?.gp ?? n, late = !m?.regular && !!prev?.regular && gp < Math.max(5, (v.of ?? 0) / 4), L = late ? prev : m; // his pick "1. Last season for now": until he has played a quarter of his team's games
+  const came = v.team ? tradedFrom(v.games, v.team.abbr) : null, since = came && !late && came.after.length >= 3 ? came.after : null, back = came && v.known?.clubs.find((x) => x.y === v.season && x.abbr === came.from)?.nick;
+  const each = (k: (typeof KS)[number][0]) => (since ? Math.round(avg(since.map((g) => g.line[k]))) : L?.s[k] ? Math.round(L.s[k]![0]) : n ? Math.round(avg(v.games.map((g) => g.line[k]))) : null), line = KS.flatMap(([k, w]) => { const x = each(k); return x == null ? [] : [[x, x === 1 ? w.slice(0, -1) : w, k] as const]; });
+  const top1 = headline(m ?? { regular: false }, v.age ?? null)?.title, told = late ? [] : [...(top1 ? [top1] : []), ...(v.lines ?? []).map((l) => l[0])];
+  const said = v.known ? whoIsHe({ known: v.known, m: L ?? null, before: late ? null : prev ?? null, late, season: v.season, age: v.age ?? null, club: v.team?.nick ?? "", moved: !!came, first: !v.seasons.some((s) => s.y < v.season) && n > 0, seasons: v.seasons.length + (m ? 0 : 1), told }) : "", facts = v.known ? factLine(v.known, v.age ?? null) : "";
+  const [hurt, soon] = v.status ? hurtLabel(v.status.word, v.part ? shortHurt(v.part, 0) : "", v.note?.back ?? "", v.note?.c ?? "") : ["", ""];
+  const under = `${hurt ? (v.hurt ?? ((_, x) => x))(v.pid, `<span class="hu"><b>${typo(hurt)}${soon ? "." : ""}</b>${soon ? ` ${typo(soon)}` : ""}</span>`, "ij", { here: true }) : ""}${came && back ? `<span class="mv">Came from the ${typo(back)} in ${new Date(came.at + "T12:00:00Z").toLocaleDateString("en-US", { month: "long", timeZone: "UTC" })}</span>` : ""}${facts ? `<span class="fx">${typo(facts)}</span>` : ""}${said ? `<span class="say">${typo(said).replaceAll("All-Star", `<i>All-Star</i>`)}</span>` : ""}${line.length ? `<span class="pg">${late ? "Per game last season" : since ? `Per game with the ${typo(v.team!.nick)}` : "Per game"}</span>${line.map(([x, w, k]) => { const p = since ? null : L?.s[k]?.[1]; return opens("rw", `<b>${x}</b> ${w}`, PLAYER[k][0], statCard(PLAYER[k][1], { val: String(x), unit: `${w} a game${late ? " last season" : since ? ` in ${since.length} games with the ${v.team!.nick}` : ""}`, mark: p == null ? "" : pctMark(p), more: p == null ? "" : percentSaid(ord(p), p) }), true); }).join("")}` : ""}`, corner = v.team ? `<a class="co" href="${teamHref(v.team.abbr)}"><span>${esc(v.team.nick)}<i aria-hidden="true"></i></span></a>` : `<span class="co">No team</span>`;
+  const art = hasPoster(v.pid) ? standing(v.pid, c.jersey, 214) : "", signed = (x: number) => `${x > 0 ? "+" : x < 0 ? "−" : ""}${Math.abs(x).toFixed(1)}`;
   const e = m?.epm, asOf = e && /^\d{4}-\d\d-\d\d$/.test(e.asOf) ? day(e.asOf) : "";
   const places = e ? three(([["epm", e.tot], ["oepm", e.off], ["depm", e.def]] as const).map(([k, x], i) => [x.place, METRIC[k][0], signed(x.v), [METRIC[k][0], epmCard(k, x.v, signed(x.v), placeMark(x.place, e.of), e.of, asOf, who, v.ends?.[i], placeP(x.place, e.of), signed)]]), e.of) : "";
-  const l = m?.regular ? goodAndBad(m) : null, mark = (x: [MarkKey, number][]) => x.map(([k, p]) => rowTap(PLAYER[k], pctMark(p), statCard(PLAYER[k][1], shown(k, m!.s[k]!, v.cuts, who))));
+  const l = L?.regular ? goodAndBad(L) : null, mark = (x: [MarkKey, number][]) => x.map(([k, p]) => rowTap(PLAYER[k], pctMark(p), statCard(PLAYER[k][1], shown(k, L!.s[k]!, late ? {} : v.cuts, who))));
   const lists = l && (l.good.length || l.bad.length) ? twoLists([HEADS[0], mark(l.good)], [HEADS[1], mark(l.bad)]) : m && !m.regular ? `<p>He hasn’t played enough this season to rank.</p>` : "";
   // while seasons are being worked out again (MARKS_V raised), a saved mark can lack its rate: every number stays per game, as saved, until all of his are in
   const rated = v.seasons.every((s) => STATS.some(([k]) => (s.m.s[k]?.length ?? 0) > 2));
@@ -147,10 +160,10 @@ export function renderPlayer(v: PlayerView): string {
   const parts: [string, boolean][] = [[matesTable(v.mates ?? [], v.cuts, v.season), (v.mates ?? []).some((x) => isReal(x.me, "pts"))], [shotsTable(v.around ?? null, v.season), !!v.around && bigShift(v.around)], [rimLines(v.rim ?? null), !!v.rim && standsOut(v.rim)]];
   const [rest1, rest2] = [true, false].map((big) => parts.filter((x) => x[1] === big).map((x) => x[0]).join(""));
   return `${top({ team: v.team?.id ?? null, title: rest.length ? [first, rest.join(" ")] : [first], name: v.name, right: each("pts") != null ? `${line[0].slice(0, 2).join(" ")} a game` : "", under, corner, art, cls: "one", href: "/" })}
-${n || m ? `${places && overPlaces(headline(m!, v.age ?? null)?.title ?? "")}${places || lists.includes("data-sheet") ? TAP_LINE : ""}${places}${linesHtml(v.lines ?? [])}${lists}` : `<p>He hasn’t played this season.</p>`}${v.shots ? `<h2 class="big">${esc(shotTitle(shortName(v.name), v.shots.map))}</h2>${shotChart(v.shots.map)}${shotNote(shotSub(v.shots.through))}` : ""}${rest1}${trends(careerStats(v, c.back, rated, cols), v.seasons.map((s) => ({ y: s.y, gp: s.m.gp, age: ageIn(v.born, s.y) })), gameStats(v, c.back), v.games)}${table}${rest2}`;
+${n || m || late ? `${late ? `<p class="few">${gp ? `He has played only ${gp} game${gp === 1 ? "" : "s"} this season, so these are from last season.` : "He hasn’t played this season, so these are from last season."}</p>` : ""}${places && overPlaces(top1 ?? "")}${places || lists.includes("data-sheet") ? TAP_LINE : ""}${places}${linesHtml((v.lines ?? []).map(([t, u, ...x]) => [t, since ? u.replace(/^(\d+ points a game),/, "$1 all season,") : u, ...x] as Know))}${lists}` : `<p>He hasn’t played this season.</p>`}${v.shots ? `<h2 class="big">${esc(shotTitle(shortName(v.name), v.shots.map))}</h2>${shotChart(v.shots.map)}${shotNote(shotSub(v.shots.through))}` : ""}${rest1}${trends(careerStats(v, c.back, rated, cols), v.seasons.map((s) => ({ y: s.y, gp: s.m.gp, age: ageIn(v.born, s.y) })), gameStats(v, c.back), v.games)}${table}${rest2}`;
 }
-export const playerHtml = (v: PlayerView): Response => page(v.name, `${nav("none")}${renderPlayer(v)}`, { css: STRIP_CSS + SHOT_CSS + TREND_CSS + POSTER_CSS + HURT_CARD_CSS + OVER_CSS + NAME_CSS + CARD_CSS + MATES_CSS + SHOTS_CSS + RIM_LINES_CSS + LINES_CSS + ".big{margin-top:32px}.hero.one p span{display:block}.hu{margin-bottom:8px}.pg{font-size:16px}.rw{line-height:1.12;cursor:pointer;touch-action:manipulation}.rw:active{opacity:.6}.rw b{display:inline-block;min-width:46px;margin-right:4px;text-align:right;font-size:36px;font-weight:800;letter-spacing:-.03em}" + clockCss(v.team?.id ?? null), script: `${POSTER_JS}${OVER_JS}${v.shots?.map.spots ? `${CHART_JS}touchCharts(document)` : ""}` });
+export const playerHtml = (v: PlayerView): Response => page(v.name, `${nav("none")}${renderPlayer(v)}`, { css: STRIP_CSS + SHOT_CSS + TREND_CSS + POSTER_CSS + HURT_CARD_CSS + OVER_CSS + NAME_CSS + CARD_CSS + MATES_CSS + SHOTS_CSS + RIM_LINES_CSS + LINES_CSS + ".big{margin-top:32px}.few{margin:0 0 14px;color:var(--mut)}.hero.one{height:auto;padding-bottom:18px}.hero.one p span{display:block}.hero .hu{width:max-content;max-width:100%;box-sizing:border-box;background:#fff;color:#0c1220;border-radius:16px;padding:4px 12px;margin:2px 0 8px;line-height:1.5}.hero .mv{font-weight:700}.hero .say{font-size:18px;font-weight:700;line-height:1.25;margin-top:6px;text-wrap:balance}.hero .say i{font-style:normal;white-space:nowrap}.pg{font-size:16px;margin-top:46px}.none .pg{margin-top:18px}@media(max-width:350px){.pg{max-width:150px}}.rw{line-height:1.12;cursor:pointer;touch-action:manipulation}.rw:active{opacity:.6}.rw b{display:inline-block;min-width:46px;margin-right:4px;text-align:right;font-size:36px;font-weight:800;letter-spacing:-.03em}" + clockCss(v.team?.id ?? null), script: `${POSTER_JS}${OVER_JS}${v.shots?.map.spots ? `${CHART_JS}touchCharts(document)` : ""}` });
 export async function playerPage(env: Env, espnId: string, now = new Date(), visitor = false): Promise<Response> {
-  const v = await playerView(env, espnId, now); if (v?.status && v.team) v.hurt = hurtTap((await hurtOn(env, [v.team.id]).catch(caught("player page injury"))) ?? [], now, visitor);
+  const v = await playerView(env, espnId, now); if (v?.status && v.team) { const men = (await hurtOn(env, [v.team.id]).catch(caught("player page injury"))) ?? [], him = men.find((x) => x.pid === v.pid); v.hurt = hurtTap(men, now, visitor); if (him) v.note = { c: him.c ?? "", back: backOn(him, now) }; }
   return v ? playerHtml(v) : emptyPage("Not found", `${nav("none")}<h1>We don’t know this player</h1><p class="sub">Find him on his team’s page, or type his name in Stats.</p>${goRows(["/stats", "Stats"])}`);
 }
