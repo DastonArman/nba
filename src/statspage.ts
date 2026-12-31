@@ -33,7 +33,7 @@ import { SORTED, METRIC } from "./statnames";
 import { STORY_PAGE_CSS } from "./changetable";
 import { todaysStars } from "./stars";
 import { rankStories } from "./rankstories";
-import { topStories, type TopStory } from "./topstories";
+import { TOP_CSS, topStories, type TopStory } from "./topstories";
 import { yearsOld } from "./insights";
 import { caught } from "./log";
 import { bestStories, playerStories, TOLD_V, type BestStory } from "./playerstories";
@@ -254,7 +254,7 @@ export const statsPage = async (env: Env, now = new Date()): Promise<Response> =
 
 // ---------- the views ----------
 const view = (v: View, inner: string, css: string, script: string, about: string) => page(VIEWS[v], `${nav("stats")}${back("/stats", "Stats")}<h1>${VIEWS[v]}</h1>${inner}`, { css, script, about });
-export const teamsHtml = (d: Ranked, now: TeamsNow | null = null, odds: TitleOdds | null = null, told: TopStory[] = []): Response => { const t = teamsPart(d, now, odds, told); return view("teams", t.html, (told.length ? `${STORY_PAGE_CSS}main .tw{margin-bottom:12px}` : "") + VIEW_CSS, mapJs(t.reads) + RANK_JS, "The whole league in order, and at both ends"); };
+export const teamsHtml = (d: Ranked, now: TeamsNow | null = null, odds: TitleOdds | null = null, told: TopStory[] = []): Response => { const t = teamsPart(d, now, odds, told); return view("teams", t.html, (told.length ? `${TOP_CSS}main .tw{margin-bottom:12px}` : "") + VIEW_CSS, mapJs(t.reads) + RANK_JS, "The whole league in order, and at both ends"); };
 export const playersHtml = (d: Ranked, p: People | null): Response => view("players", playersPart(p, teamsOf(d, p)), VIEW_CSS + (p?.told?.list.length ? STORY_PAGE_CSS : "") + LIST_FIND_CSS + PLAYERS_CSS, PLAYERS_JS, "Everyone with regular minutes, on offense and on defense");
 export const awardsHtml = (a: Awards | null, more = ""): Response => (a ? view("awards", awardList(a, more), AWARD_CSS, "", "Who is favored for each award") : emptyPage("Awards", `${nav("stats")}<h1>No award odds yet</h1><p class="sub">They come back with the season.</p>${goRows(["/stats", "Stats"])}`));
 export async function viewPage(env: Env, v: string, now = new Date()): Promise<Response> {

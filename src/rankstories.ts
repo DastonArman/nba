@@ -23,7 +23,7 @@ export function rankStories(d: Rankings, now: TeamsNow | null, stars: Stars["tea
 
   // 1. who is ahead
   const [a, b, c] = T, both = T.filter((t) => t.off !== null && t.def !== null && t.off <= 5 && t.def <= 5), pair = a.rating - b.rating < 1.5 && b.rating - c.rating >= 1.5, off = a.off !== null && a.def !== null ? `${ord(a.off)} on offense, ${ord(a.def)} on defense.` : "";
-  const than = "points better than an average team", nums: [string, string][] = [[signed(b.rating), `${b.name}, ${than}`], [signed(a.rating), `${a.name}, ${than}`]];
+  const nums = { cap: "Points better than an average team", rows: [[a.name, signed(a.rating), true], [b.name, signed(b.rating), pair || a.rating - b.rating < 0.5]] as [string, string, boolean][] };
   const only = pair && both.length === 2 && both.includes(a) && both.includes(b) ? "Only these two are top five on both offense and defense." : !pair && both.length === 1 && both[0] === a ? "The only team in the top five on both offense and defense." : off;
   const next = pair ? `Next best: the ${c.name} at ${signed(c.rating)}.` : "";
   if (pair) led.add(b.abbr);
@@ -37,12 +37,12 @@ export function rankStories(d: Rankings, now: TeamsNow | null, stars: Stars["tea
   // 3. hidden by injuries: the best healthy team among those that would climb far
   if (now?.teams.length === 30) {
     const F = new Map(now.teams.map((t) => [t.abbr, t])), full = (t: RankedTeam) => F.get(t.abbr)?.full ?? -99, spot = (t: RankedTeam) => 1 + T.filter((u) => full(u) > full(t)).length, h = first(T, (t) => t.place - spot(t) >= REACH.healthy && spot(t) <= 10, full);
-    if (h) { const men = (F.get(h.abbr)!.men ?? []).filter((x) => x.cost >= 0.5).slice(0, 2), short = shortNames(men.map((x) => x.name)), who = men.map((x) => short.get(x.name) ?? x.name); add("healthy", h, { title: `Injuries are hiding the ${h.name}`, under: `${ord(h.place)} so far. With ${who.length ? `${who.join(", ")} and everyone else` : "everyone"} healthy they would be ${Math.abs(full(h) - full(a)) < 1 ? `about as good as the ${a.name}` : ord(spot(h))}.` }); }
+    if (h) { const men = (F.get(h.abbr)!.men ?? []).filter((x) => x.cost >= 0.5).slice(0, 2), short = shortNames(men.map((x) => x.name)), who = men.map((x) => short.get(x.name) ?? x.name); add("healthy", h, { title: `Injuries are hiding the ${h.name}`, under: `${ord(h.place)} in the league so far. With ${who.length ? `${who.join(", ")} and everyone else` : "everyone"} healthy they would be ${Math.abs(full(h) - full(a)) < 1 ? `about as good as the ${a.name}` : ord(spot(h))}.` }); }
   }
 
   // 4. the biggest climb in four weeks, and whether to believe it
   const was = (t: RankedTeam) => 1 + T.filter((u) => u.rating - (u.moved ?? 0) > t.rating - (t.moved ?? 0)).length, r = first(T, (t) => (t.moved ?? 0) >= REACH.moved && was(t) - t.place >= 3, (t) => t.moved!);
-  if (r) { const luck = league.some((x) => x.abbr === r.abbr && x.luck && x.w > x.l && x.a >= (d.since ?? "")); add("climb", r, { title: `The ${r.name} have climbed the most${luck ? ", with luck" : ""}`, under: `From ${ord(was(r))} to ${ord(r.place)} in four weeks.${luck ? " Most of it was shooting luck." : ""}` }); }
+  if (r) { const luck = league.some((x) => x.abbr === r.abbr && x.luck && x.w > x.l && x.a >= (d.since ?? "")); add("climb", r, { title: `The ${r.name} have climbed the most${luck ? ", with a lot of luck" : ""}`, under: `From ${ord(was(r))} to ${ord(r.place)} in four weeks.${luck ? " Most of it was shooting luck." : ""}` }); }
 
   // 5. one end only
   const e = first(T, (t) => t.off !== null && t.def !== null && Math.abs(t.off - t.def) >= REACH.ends && Math.min(t.off, t.def) <= 10 && Math.max(t.off, t.def) >= 24, (t) => Math.abs(t.off! - t.def!));

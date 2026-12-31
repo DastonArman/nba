@@ -3,8 +3,7 @@
  * The job: what has this team's season been so far, in a minute, for someone who hasn't followed it. Daston's picks, Dec 31 2026: posters, the newest on top; both faces with names while a star is out, whoever led them in color and the star in gray;
  * a tap opens a chapter's games UNDER its poster (over the slide-up card); one line on what comes next, on top; "1. Small" for the newest chapter on the team's page, up high; "1. All rows" for the thirty teams, then grouped by what is going on.
  */
-import { STORY_PAGE_CSS } from "./changetable";
-import { topStories, type TopStory } from "./topstories";
+import { TOP_CSS, topStories, type TopStory } from "./topstories";
 import { readLeague, readSeason, type Chapter, type Face, type LeagueRow, type TeamSeason } from "./chapters";
 import type { Env } from "./ingest";
 import { seasonHref, teamHref } from "./links";
@@ -65,7 +64,7 @@ ${MORE_CSS}@media(max-width:350px){.sf{gap:0 8px;flex-wrap:wrap}.sf.go{gap:0 12p
 const LEAGUE_CSS = `.sh{font-size:22px;margin:28px 0 8px}h1+.sh{margin-top:20px}.cr{display:grid;grid-template-columns:48px minmax(0,1fr) auto;gap:0 12px;align-items:center;padding:11px 0;border-top:1px solid var(--line);color:var(--fg);text-decoration:none;touch-action:manipulation}.cr:active{opacity:.55}.cr .f{display:flex}.cr .g{filter:grayscale(1)}.cr b{display:block;font-size:18px;font-weight:700;line-height:1.25}.cr small{display:block;font-size:14px;color:var(--mut);line-height:1.35;text-wrap:balance}.cr .r{text-align:right;white-space:nowrap}`;
 
 export const seasonHtml = (s: TeamSeason, now = new Date()): Response => page(`${s.nick} season`, `${nav("none")}${renderSeason(s, now)}`, { css: POSTER_CSS + SEASON_CSS + clockCss(s.id), script: POSTER_JS, about: `The ${s.nick}’ season so far, in chapters` });
-export const leagueHtml = (l: LeagueRow[], told: TopStory[] = []): Response => page(CHAPTERS, `${nav("stats")}${back("/stats", "Stats")}${renderLeague(l, told)}`, { css: (told.length ? STORY_PAGE_CSS : "") + LEAGUE_CSS, about: "What each team’s season has been about lately" });
+export const leagueHtml = (l: LeagueRow[], told: TopStory[] = []): Response => page(CHAPTERS, `${nav("stats")}${back("/stats", "Stats")}${renderLeague(l, told)}`, { css: (told.length ? TOP_CSS : "") + LEAGUE_CSS, about: "What each team’s season has been about lately" });
 export async function seasonPage(env: Env, abbr: string, now = new Date()): Promise<Response> {
   const s = await readSeason(env, abbr.toUpperCase(), now); return s ? seasonHtml(s, now) : emptyPage("Not yet", `${nav("none")}<h1>No chapters yet</h1><p class="sub">They start after a team’s first few games.</p>${goRows([teamHref(abbr), "The team’s page"], ["/stats", "Stats"])}`);
 }

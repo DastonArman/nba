@@ -23,7 +23,7 @@ import { knownMen, seasonGames, worth } from "./teamrating";
 
 const KEY = "chapters:latest";
 /** Raise when a rule, a word or what is saved changes. */
-export const CHAPTERS_V = 3;
+export const CHAPTERS_V = 4;
 const OUT = 6, RUN = 7, LEAST = 4, REST = 6, BIG = 1.5, /** his part of a deal that is worth a face */ FACE = 0.3, COURT = 2;
 
 /** One finished game. `men`: ESPN id, side, minutes, points. `d` = the margin when it was decided, `luck` = without shooting luck; home minus away, both. */

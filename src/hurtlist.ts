@@ -8,7 +8,7 @@
  */
 import { teamNick } from "./rows";
 import type { Env } from "./ingest";
-import { manyNights, type TeamNight } from "./gamelog";
+import { manyNights, recordOf } from "./gamelog";
 import { onlyTraded } from "./hurt";
 import { day, hurtCard, HURT_CARD_CSS, ny, typo, wrong, type HurtMan, type Spell } from "./hurtcard";
 import { seasonOf } from "./live";
@@ -16,9 +16,8 @@ import { caught } from "./log";
 import { backOn, soonest } from "./newshurt";
 import { poster } from "./playerart";
 import { readNow, stopped, type TeamsNow } from "./teamsnow";
-import { STORY_PAGE_CSS } from "./changetable";
 import { hurtStories } from "./hurtstories";
-import { topStories } from "./topstories";
+import { TOP_CSS, topStories } from "./topstories";
 import { back, esc, nav, opens, page } from "./ui";
 
 type Q = (sql: string, binds?: unknown[]) => Promise<any[]>;
@@ -40,7 +39,6 @@ export function spells(lines: { c: string | null; at: string }[], now: string): 
   }
   return out;
 }
-const record = (g: TeamNight[]) => `${g.filter((x) => x.m > 0).length}-${g.filter((x) => x.m < 0).length}`;
 
 export async function buildHurt(qs: Q, qk: Q, worth: Map<string, number>, now: Date): Promise<HurtList> {
   const [notes, past] = await Promise.all([
@@ -49,7 +47,7 @@ export async function buildHurt(qs: Q, qk: Q, worth: Map<string, number>, now: D
   const men = notes.filter((n) => isHurt(n.c ?? "") && !onlyTraded(n.c, n.lc)), moved = new Set<string>(), nights = await manyNights(qk, seasonOf(now), men.map((m) => ({ espn: String(m.espn), abbr: m.abbr })), moved);
   return { at: Math.floor(+now / 1000), seen: notes.map((n) => n.seen as string).sort().pop() ?? now.toISOString(), men: men.map(({ club, seen, ...n }): HurtMan => {
     const g = nights.get(String(n.espn)) ?? [], off = g.filter((x) => x.min === null), on = g.filter((x) => x.min !== null);
-    return { ...n, espn: String(n.espn), team: String(n.team), nick: teamNick(club), worth: worth.get(`${n.name}|${n.abbr}`) ?? 0, last: on.length ? on[on.length - 1].night : "", missed: off.length, ...(moved.has(String(n.espn)) ? { moved: true } : {}), off: record(off), on: record(on), also: spells(past.filter((p) => p.pid === n.pid), wrong(n.c, n.lc)) };
+    return { ...n, espn: String(n.espn), team: String(n.team), nick: teamNick(club), worth: worth.get(`${n.name}|${n.abbr}`) ?? 0, last: on.length ? on[on.length - 1].night : "", missed: off.length, ...(moved.has(String(n.espn)) ? { moved: true } : {}), off: recordOf(off), on: recordOf(on), also: spells(past.filter((p) => p.pid === n.pid), wrong(n.c, n.lc)) };
   }).sort((a, b) => b.worth - a.worth || a.name.localeCompare(b.name)) };
 }
 
@@ -110,5 +108,5 @@ const turn=i=>{B.forEach((b,j)=>b.setAttribute("aria-pressed",String(i===j)));L.
 const G=i===1?N.map((n,g)=>[n,R.filter(r=>+r.dataset.g===g).sort((a,b)=>a.dataset.o-b.dataset.o)]):[...new Set(R.map(r=>r.dataset.t))].sort((a,b)=>a.localeCompare(b)).map(t=>[t,R.filter(r=>r.dataset.t===t)]);
 L.replaceChildren(...G.filter(g=>g[1].length).map(g=>box(...g)))};
 B.forEach((b,i)=>b.addEventListener("click",()=>{turn(i);try{sessionStorage.setItem("hurt:by",String(i))}catch(e){}}));try{const k=+sessionStorage.getItem("hurt:by");if(k===1||k===2)turn(k)}catch(e){}}}`;
-export const hurtHtml = (d: HurtList | null, now: Date, visitor: boolean, teams: TeamsNow | null = null): Response => page("Everyone who’s hurt", `${nav("news")}${renderHurt(d, now, visitor, teams)}`, { css: STORY_PAGE_CSS + CSS + HURT_CARD_CSS, script: JS });
+export const hurtHtml = (d: HurtList | null, now: Date, visitor: boolean, teams: TeamsNow | null = null): Response => page("Everyone who’s hurt", `${nav("news")}${renderHurt(d, now, visitor, teams)}`, { css: TOP_CSS + CSS + HURT_CARD_CSS, script: JS });
 export const hurtPage = async (env: Env, visitor: boolean, now = new Date()): Promise<Response> => { const [d, teams] = await Promise.all([savedHurt(env), readNow(env, now)]); return hurtHtml(d, now, visitor, teams); };

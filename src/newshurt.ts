@@ -3,7 +3,7 @@
  * Half of an ordinary night's stories are injuries, and all a fan asks of them is who is back when. The injury report answers that, so no model is asked.
  */
 import type { HurtMan } from "./hurtcard";
-import type { TeamNight } from "./gamelog";
+import { recordOf, type TeamNight } from "./gamelog";
 import { plain } from "./bigstories";
 import { onlyTraded } from "./hurt";
 import type { TeamsNow } from "./teamsnow";
@@ -47,10 +47,10 @@ export function backOn(n: Pick<HurtNote, "c" | "lc" | "ra"> & { status?: string 
   return /day-to-day/i.test(all) || sure ? "Day to day" : /week-to-week/i.test(c) ? "Week to week" : n.status === "Day-To-Day" ? "Day to day" : none;
 }
 /** His team's record in the games he missed; "" under three, where it says nothing. */
-export const without = (g: TeamNight[]): string => { const off = g.filter((x) => x.min === null); return off.length >= 4 && off.length < g.length ? `${off.filter((x) => x.m > 0).length}-${off.filter((x) => x.m < 0).length}` : ""; };
+export const without = (g: TeamNight[]): string => { const off = g.filter((x) => x.min === null); return off.length >= 4 && off.length < g.length ? recordOf(off) : ""; };
 
 /** And in the games he played. */
-export const withHim = (g: TeamNight[]): string => { const on = g.filter((x) => x.min !== null); return `${on.filter((x) => x.m > 0).length}-${on.filter((x) => x.m < 0).length}`; };
+export const withHim = (g: TeamNight[]): string => recordOf(g.filter((x) => x.min !== null));
 
 const MOST = 8, FRESH = 3 * DAY, REGULAR = 1, STAR = 2.5;
 /** Something other than an injury keeps him out. */
