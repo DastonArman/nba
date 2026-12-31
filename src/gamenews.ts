@@ -26,7 +26,7 @@ const MISSED = 5, YEARS = 100, STRAIGHT = 10, TOP = 5, STORY = 60, OWN = 70;
 /** One man's season so far, by game: the night, the team he played for, and where. */
 export interface Played { night: string; team: string; at: string }
 export interface Facts {
-  /** each team's finished games this season, oldest first, by ESPN id: the night and whether it won */ games: Map<string, { night: string; won: boolean }[]>;
+  /** each team's finished games this season, oldest first, by ESPN id: the night and whether it won; `off` = the Cup final, a game played that is in no record or streak */ games: Map<string, { night: string; won: boolean; off?: boolean }[]>;
   /** the stars' games, by player id */ played: Map<number, Played[]>;
   /** games for each team in earlier seasons, by player id and team id, and which team last season */ past: Map<number, { games: Map<string, number>; last: Set<string> }>;
   /** place out of 30 by team id */ place: Map<string, number>;
@@ -79,8 +79,8 @@ export function newsIn(g: { home: Side; away: Side }, stars: Record<string, Star
     }
     const since = evening(gs.at(-1)?.night ?? "");
     for (const s of f.stories) if (s.firstAt >= since) { const n = storyNews(s, t, men, f); if (n) out.push(n); }
-    let k = 0; while (k < gs.length && gs[gs.length - 1 - k].won === gs[gs.length - 1].won) k++;
-    if (k >= STRAIGHT) out.push({ kind: "streak", text: `${nick(t)} have ${gs.at(-1)!.won ? "won" : "lost"} ${k} straight`, size: k });
+    const run = gs.filter((x) => !x.off); let k = 0; while (k < run.length && run[run.length - 1 - k].won === run[run.length - 1].won) k++; // the standings' streak: with the Cup final in it the Celtics had "won 13 straight" on Dec 30 2026 when every table said 12
+    if (k >= STRAIGHT) out.push({ kind: "streak", text: `${nick(t)} have ${run.at(-1)!.won ? "won" : "lost"} ${k} straight`, size: k });
   }
   if ([g.home, g.away].every((t) => (f.place.get(t.id) ?? 99) <= TOP)) out.push({ kind: "big game", text: `Two of the top ${TOP} teams`, size: 1 });
   return out.sort((a, b) => KINDS.indexOf(a.kind) - KINDS.indexOf(b.kind) || b.size - a.size);
@@ -99,11 +99,11 @@ export async function readFacts(env: Env, games: GameRow[], stars: Record<string
     readRankings(env, now), bigStories(env, new Date(+now - 7 * 86400_000), now, STORY)]);
   const byEspn = new Map(ids.results.map((p) => [String(p.espn), p])), want = men.flatMap((m) => ids.results.find((p) => p.pid === m.pid)?.espn ?? []);
   const [res, box, who] = await Promise.all([
-    env.DB.prepare("SELECT night, json_extract(facts,'$.home.id') h, json_extract(facts,'$.away.id') a, home_score hs, away_score s FROM game_reports WHERE status = 'ok' AND season = ? AND phase = 'regular' ORDER BY night, event_id").bind(season).all<{ night: string; h: string; a: string; hs: number; s: number }>(),
+    env.DB.prepare("SELECT night, json_extract(facts,'$.home.id') h, json_extract(facts,'$.away.id') a, home_score hs, away_score s, json_extract(facts,'$.home.record') rec FROM game_reports WHERE status = 'ok' AND season = ? AND phase = 'regular' ORDER BY night, event_id").bind(season).all<{ night: string; h: string; a: string; hs: number; s: number; rec: string | null }>(),
     env.DB.prepare("SELECT p.value->>'id' e, r.night, json_extract(r.facts,'$.home.id') h, json_extract(r.facts,'$.away.id') a, p.value->>'side' side FROM game_reports r, json_each(r.facts,'$.players') p WHERE r.status = 'ok' AND r.season = ?1 AND p.value->>'min' > 0 AND p.value->>'id' IN (SELECT value FROM json_each(?2)) ORDER BY r.night").bind(season, JSON.stringify(want)).all<{ e: string; night: string; h: string; a: string; side: string }>(),
     env.DB.prepare("SELECT key, kind, stats_id id FROM names WHERE stats_id IS NOT NULL AND key IN (SELECT value FROM json_each(?))").bind(JSON.stringify([...new Set(big.flatMap((s) => s.names))])).all<{ key: string; kind: string; id: number }>()]);
   const add = <K, V>(m: Map<K, V[]>, k: K, v: V) => { const l = m.get(k); if (l) l.push(v); else m.set(k, [v]); }, gamesBy: Facts["games"] = new Map(), played: Facts["played"] = new Map(), old: Facts["past"] = new Map();
-  for (const r of res.results) { add(gamesBy, r.h, { night: r.night, won: r.hs > r.s }); add(gamesBy, r.a, { night: r.night, won: r.s > r.hs }); }
+  for (const r of res.results) { const off = r.rec ? {} : { off: true }; add(gamesBy, r.h, { night: r.night, won: r.hs > r.s, ...off }); add(gamesBy, r.a, { night: r.night, won: r.s > r.hs, ...off }); } // ESPN sends no record for the Cup final, as in src/rankings.ts
   for (const r of box.results) { const p = byEspn.get(r.e); if (p) add(played, p.pid, { night: r.night, team: r.side === "home" ? r.h : r.a, at: r.h }); }
   for (const r of past.results) { const p = old.get(r.pid) ?? old.set(r.pid, { games: new Map(), last: new Set() }).get(r.pid)!; p.games.set(r.team, (p.games.get(r.team) ?? 0) + r.g); if (r.season === before && r.g) p.last.add(r.team); }
   const key = new Map(who.results.map((w) => [w.key, w])), club = new Map(clubs.results.map((c) => [c.tid, c])), man = new Map(ids.results.map((p) => [p.pid, p])), byAbbr = new Map(clubs.results.map((c) => [c.abbr, c.id]));
