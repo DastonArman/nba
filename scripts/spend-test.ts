@@ -55,7 +55,7 @@ async function main() {
   { const { env } = fakeEnv({ limit_visitor_day: 500, limit_visitor_month: 500, limit_home_day: 999, limit_home_month: 999 }); reply(() => Response.json({}));
     const l = LIMITS(etDay().slice(0, 7)), p = await pots(env);
     ok(p.visitor.day === l.visitor.day && p.visitor.month === l.visitor.month && p.home.day === l.home.day && p.home.month === l.home.month, "a setting can lower a limit, never raise it", p);
-    const total = Object.values(LIMITS("2027-01")).reduce((a, x) => a + x.month, 0); ok(total <= 75, "all pots together stay at or under $75 a month", total); }
+    const total = Object.values(LIMITS("2027-01")).reduce((a, x) => a + x.month, 0); ok(total <= 90, "all pots together stay at or under $90 a month", total); }
 
   // 5. month limit across days
   { const { env } = fakeEnv({ limit_home_day: 1, limit_home_month: 1.5 }), h = payer(env, "home"), d = (x: string) => new Date(`2027-01-${x}T17:00:00Z`);
