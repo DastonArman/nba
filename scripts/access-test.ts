@@ -1,8 +1,8 @@
 /** Signing in through Cloudflare Access: whose note counts, for which door, how old, and what stays shut. Run: npm run test:access */
 import { createHash } from "node:crypto";
-import { accessDoor, accessMode, adminOk, DOOR, FRIENDS, googleMode, wayOut } from "../src/access";
+import { accessDoor, accessMode, adminOk, cameThrough, DOOR, FRIENDS, googleMode, wayOut } from "../src/access";
 import { accountRoutes } from "../src/account";
-import { endEverything, offerOf, sessionUser, setPassword } from "../src/auth";
+import { endEverything, offerOf, passkeyTables, passwordOn, sessionUser, setPassword, stopPassword } from "../src/auth";
 import { callbackCf, inviteCookie, start } from "../src/google";
 import { linkOf } from "../src/homelink";
 import { everyone, linkPath, makeLink, block } from "../src/people";
@@ -33,7 +33,7 @@ async function main() {
   ok((await come(env, await sign(good({ aud: AUD })))).who === "daston", "one door written as text instead of a list is fine");
   ok(c.out!.headers.getSetCookie().filter((x) => !/Max-Age=0/.test(x)).every((x) => /^__Host-.*HttpOnly; Secure; SameSite=Lax$/.test(x)) && c.out!.headers.get("cache-control") === "no-store", "cookies only this site gets, never kept in a cache");
   ok((await come(env, await sign(good()), `${DOOR}?back=/ask`)).to === "/ask" && (await come(env, await sign(good()), `${DOOR}?back=https://evil.example`)).to === "/" && (await come(env, await sign(good()), `${DOOR}?back=//evil.example`)).to === "/", "back where they were, never to another site");
-  ok((await offerOf(req("/", undefined, jar), env, "daston")) === null, "it sets up no Face ID by itself");
+  ok((await offerOf(req("/", undefined, jar), env, "daston")) && (await offerOf(req("/", undefined, jar), env, "deanna")) === null, "right after it, this one sign-in may set up Face ID, for that person alone"); await env.DB.prepare("UPDATE face_offers SET until = until - 601").run(); ok((await offerOf(req("/", undefined, jar), env, "daston")) === null, "but not after 10 minutes");
 
   // ---- every false note ----
   const t = now(), bad: [string, string | undefined][] = [["missing", undefined], ["not a note", "hello"], ["empty parts", ".."], ["huge", `${"a".repeat(9000)}.b.c`],
@@ -59,7 +59,7 @@ async function main() {
   { const D = { id: "daston", name: "Daston" }, e = await fresh(), html = async () => (await accountRoutes(req("/account"), e, new URL(`${S}/account`), D))!.text(); ok((await html()).includes(`href="${DOOR}?back=/account"`), "being tried: a row on Daston's Account page"); ok(!(await (await accountRoutes(req("/account"), e, new URL(`${S}/account`), { id: "deanna", name: "Deanna" }))!.text()).includes(DOOR), "and none on Deanna's yet"); await e.DB.prepare("UPDATE jobs_settings SET value = 'off' WHERE key = 'access'").run(); ok(!(await html()).includes(DOOR), "switched off: no row"); }
 
   // ---- /admin ----
-  { const e = await fresh(); ok(await adminOk(req("/admin"), e, net), "before its own check is set up, /admin asks only for the sign-in here"); e.ACCESS_ADMIN_AUD = ADMIN; const at = (note?: string) => adminOk(req("/admin", note), e, net);
+  { const e = await fresh(); ok(await adminOk(req("/admin"), e, net), "before its own check is set up, /admin asks only for the sign-in here"); e.ACCESS_ADMIN_AUD = ADMIN; ok(await adminOk(req("/admin"), { ...e, TEST_COPY: "1" }, net), "nor on a test copy, which has no Cloudflare in front"); const at = (note?: string) => adminOk(req("/admin", note), e, net);
     ok(await at(await sign(good({ aud: [ADMIN], iat: now() - 3600 }))), "with it, Daston's note for that page opens it"); ok(!(await at()) && !(await at(await sign(good()))) && !(await at(await sign(good({ aud: [ADMIN], email: "two@example.com" })))), "no note, the sign-in's note or Deanna's don't"); e.ACCESS_ADMIN_AUD = ""; ok(!(await at(await sign(good({ aud: [""] })))), "set up wrong, it stays closed"); }
 
   // ---- the Google button, by way of Cloudflare ----
@@ -80,7 +80,19 @@ async function main() {
     await block(e, a.friend!); { const j = (await press(e)).j, r = await back(e, j, await gnote()); ok(r.to === "/#gone" && !r.friend, "someone removed stays out", r); }
     for (const [what, x] of [["off", await open({}, "off")], ["no door", await open({ ACCESS_GOOGLE_AUD: undefined })], ["no team", await open({ ACCESS_TEAM: undefined })]] as [string, any][]) ok((await googleMode(x)) === "off" && (await back(x, {}, await gnote())).out === null && (await press(x)).to.startsWith("https://accounts.google.com/"), `${what}: straight to Google, and no door`);
     { const x = await open({}, "try"); ok((await press(x)).to.startsWith("https://accounts.google.com/") && (await press(x, { "__Host-invite": code })).to === `${S}${FRIENDS}`, "while it is tried, only a browser with an invite goes this way"); }
+    { const x = await open(), acc = async (id: string) => (await accountRoutes(req("/account"), x, new URL(`${S}/account`), { id, name: id }))!.text(), has = async (id: string) => { const h = await acc(id); return [/href="\/account\/google"/.test(h), h.includes("Try the Cloudflare"), /href="\/account\/devices"/.test(h)].map(Number).join(""); };
+      ok((await has("daston")) + (await has("deanna")) === "001001", "with Cloudflare behind the button, Account has no row about our own link to Google and none for trying the new way", [await has("daston"), await has("deanna")]); await x.DB.prepare("UPDATE jobs_settings SET value = 'off' WHERE key = 'access_google'").run(); ok((await has("deanna")) === "101", "switched off, the Google row is back", await has("deanna")); }
     { const x = await open(); ok((await linkOf(x, "deanna")) === null && !(await stepOf(req("/"), x, new URL(S), "deanna"))?.step, "nobody is asked to link a Google account any more"); await x.DB.prepare("UPDATE jobs_settings SET value = 'off' WHERE key = 'access_google'").run(); ok((await stepOf(req("/"), x, new URL(S), "deanna"))?.step === "link", "switched off, the card is back"); }
+    { // no password any more, once Cloudflare has let them in and Face ID is on
+      const x = await open(), u = new URL(S); await passkeyTables(x); const step = async () => (await stepOf(req("/"), x, u, "deanna"))?.step, stop = async (key: string) => stopPassword(x, "deanna", key, await cameThrough(x, "deanna"));
+      await x.DB.prepare("INSERT INTO passkeys (id, ref, who, spki, count, device, made_at) VALUES ('k-dee', 'r-dee', 'deanna', 'x', 0, 'iPhone', 1)").run();
+      ok(!(await cameThrough(x, "deanna")) && !(await step()) && !(await stop("k-dee")) && (await passwordOn(x, "deanna")), "Face ID alone, never in through Cloudflare: the password stays");
+      ok((await come(x, await sign(good({ email: "two@example.com" })))).who === "deanna" && (await cameThrough(x, "deanna")) && !(await cameThrough(x, "daston")), "coming in through Cloudflare counts, for that person alone");
+      { const h = await (await accountRoutes(req("/account/devices"), x, new URL(`${S}/account/devices`), { id: "deanna", name: "Deanna" }))!.text(); ok(h.includes("You come back in with Google or your password.") && !h.includes("one-time code"), "signing out everywhere names Google as the way back, with no link of ours needed"); }
+      ok((await step()) === "stop", "then home offers to turn the password off", [await stepOf(req("/"), x, u, "deanna"), logs.slice(-2)]);
+      for (const k of ["access", "access_google"]) { await x.DB.prepare("UPDATE jobs_settings SET value = 'off' WHERE key = ?").bind(k).run(); ok(!(await cameThrough(x, "deanna")) && !(await stop("k-dee")), `not while ${k} is off: the password would be needed`); await x.DB.prepare("UPDATE jobs_settings SET value = 'on' WHERE key = ?").bind(k).run(); }
+      ok(!(await stop("k-other")) && (await passwordOn(x, "deanna")), "nor without a Face ID key"); ok((await stop("k-dee")) && !(await passwordOn(x, "deanna")) && (await passwordOn(x, "daston")) && !(await step()), "then it stops, hers alone, and nothing more is asked");
+    }
     ok(/Cloudflare runs the sign-in/.test(await privacyPage(true).text()) && /don’t ask for your email/.test(await privacyPage().text()), "the privacy page says who keeps the email, from the day it's true"); }
   ok(!logs.join("\n").match(/@example|eyJ/), "still no email and no note in the logs");
 

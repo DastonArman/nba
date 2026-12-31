@@ -5,7 +5,7 @@
  * - `ACCESS_TEAM` and `ACCESS_AUD` (wrangler.toml, neither is a secret) say whose note counts and that it is for this door. Without both, or with the switch `jobs_settings` `access` off, the door doesn't exist. `try` = only a row on Daston's Account page leads here.
  * - Who a note's email is: `jobs_settings` `access_people`, a list from the SHA-256 of an email to one of the two. Never an email in the repo or the database. Anyone else is refused here, even if Cloudflare's own list were opened to everyone by mistake.
  * - A note counts for 5 minutes, and not at all if that person signed out everywhere after it was made.
- * - `/admin` asks for a note of its own once `ACCESS_ADMIN_AUD` is set, beside the sign-in here: `adminOk`.
+ * - `/admin` asks for a note of its own (`ACCESS_ADMIN_AUD`; his card "Yes, add it", Dec 30 2026) beside the sign-in here: `adminOk`. Cloudflare lets only Daston's Google account through, for an hour.
  * - Signing out on a browser that came in this way also ends Cloudflare's sign-in (`wayOut`), or the next tap would walk straight back in.
  * - The Google button leads to a second door, `/login/google` (`FRIENDS`), which Cloudflare opens to anyone with a Google account: who comes in is decided here, by Google's own id and the invite, exactly as before (`callbackCf` in src/google.ts). It opens nothing private: when the email is Daston's or Deanna's, it only sends them on to `/login/cf`, where Cloudflare checks its list of two. Switch `jobs_settings` `access_google`: off, `try` (only a browser holding one of Daston's invites) or `on`; its door is `ACCESS_GOOGLE_AUD`. Nobody types an email.
  * The old ways in (src/homelink.ts, src/passkey.ts) stay until this one is proven on their iPhones.
@@ -32,6 +32,11 @@ export async function accessMode(env: Env): Promise<"off" | "try" | "on"> {
 export async function googleMode(env: Env): Promise<"off" | "try" | "on"> {
   if (!team(env) || !AUD.test(env.ACCESS_GOOGLE_AUD ?? "")) return "off";
   const s = await getSetting(env, "access_google"); return s === "try" || s === "on" ? s : "off";
+}
+
+/** Whether this person has come in through Cloudflare and still can by the Google button, which is all they need instead of a password. */
+export async function cameThrough(env: Env, who: UserId | string): Promise<boolean> {
+  const [door, button, used] = await Promise.all([accessMode(env), googleMode(env), getSetting(env, `access_used:${who}`)]); return door !== "off" && button === "on" && Number(used) > 0;
 }
 
 /** Cloudflare's note on this request, checked in full: signature, our team, this door, its age, and that it is about a person. Throws on anything that isn't right. */
@@ -78,7 +83,7 @@ export async function accessDoor(req: Request, env: Env, url: URL, fetcher: type
 
 /** Whether `/admin` may open: Cloudflare's own check for that page, once it is set up, on top of being signed in here. Closed when Cloudflare's keys can't be read. */
 export async function adminOk(req: Request, env: Env, fetcher: typeof fetch = fetch): Promise<boolean> {
-  if (env.ACCESS_ADMIN_AUD === undefined) return true;
+  if (env.ACCESS_ADMIN_AUD === undefined || env.TEST_COPY === "1") return true; // a test copy has no Cloudflare in front of it
   try { return (await whose(env, (await readPass(req, env, env.ACCESS_ADMIN_AUD, fetcher)).email)) === "daston"; } catch (e) { console.warn("/admin stayed closed:", e); return false; }
 }
 
