@@ -2,7 +2,7 @@
 import { lionHead } from "./lion";
 import { heroHead } from "./hometop";
 import { nightStories } from "./nightstories";
-import { inShort, writtenOut } from "./shortnames";
+import { inShort, plainName, shortName, writtenOut } from "./shortnames";
 import type { Env } from "./ingest";
 import { esc, opens, teamDot } from "./ui";
 import { bothTeams, marks } from "./gamelist";
@@ -36,6 +36,11 @@ export function storyNames(s: GameStory, g: Pick<LiveGame, "players">): GameStor
   const words = [s.verdict, ...[...s.reasons, ...s.last].flatMap((x) => [x.head, x.line ?? "", x.text]), ...s.players.map((p) => p.detail)], all = [...g.players.map((p) => p.full), ...words.flatMap(writtenOut)], say = (t: string) => inShort(rankWords(t), all), both = <T extends { head: string; text: string }>(x: T): T => ({ ...x, head: say(x.head), text: say(x.text), ...("line" in x ? { line: say(String(x.line ?? "")) } : {}) });
   return { ...s, verdict: say(s.verdict), reasons: s.reasons.map(both), last: s.last.map(both), players: s.players.map((p) => ({ ...p, detail: say(p.detail) })), shade: s.shade && { ...s.shade, caption: say(s.shade.caption) } };
 }
+/** One man's number needs that man in the head: "Brown and Maxey kept pace" beside "36 points" is nobody's 36, and "Kings starters struggled" beside "in his 30 min" doesn't say whose (Dec 31 2026). `who` = the men in the picture. */
+export function ownsNumber(x: { head: string; unit?: string }, who: { full: string }[]): boolean {
+  if (!/^(?:points?|assists?|rebounds?|shots|in his \d+ min)$/.test(x.unit ?? "")) return true;
+  return who.filter((p) => [shortName(p.full), plainName(p.full).split(" ").pop()!].some((n) => x.head.includes(n))).length === 1;
+}
 /**
  * The next morning's reasons, in the very shape they had at night (`reasonList` in src/gamereasons.ts; his pick "1. Same rows as at night", Dec 30 2026): the winner's, then the other team's under its own heading
  * ("2. Everything stays", the same night). What happened and the gray line are the writer's, the number is ours, and a tap opens his explanation.
@@ -46,14 +51,14 @@ export function storyRows(s: GameStory, g: LiveGame, men: GameMen, norms: Norms 
     const side = x.side!, h = g.why?.heads[side] ?? "", top = h && h !== was ? `<div class="sec">${esc(h)}</div>` : ""; was = h;
     const who = (x.men ?? []).flatMap((id) => g.players.find((p) => p.id === id) ?? []), team = g[who[0]?.side ?? side].id, drawn = who.map((p) => pid(p.id)).filter((q) => hasPoster(q));
     const far = !!g.why?.rows.some((r) => r.far && r.num === x.num && who.some((p) => r.key.endsWith(`:${p.id}`)));
-    const row = `${drawn.length > 1 ? duo(drawn[0], drawn[1], team, goFace) : goFace(drawn[0], poster({ pid: drawn[0], team }, 48, true, true))}<span><b>${typo(x.head)}</b>${x.line ? `<small>${typo(x.line)}</small>` : ""}</span>${x.num ? `<strong>${numberOf({ num: x.num, norm: x.norm, of: x.of, far }, g, norms)}<small>${esc(x.unit ?? "")}</small></strong>` : ""}`;
+    const row = `${drawn.length > 1 ? duo(drawn[0], drawn[1], team, goFace) : goFace(drawn[0], poster({ pid: drawn[0], team }, 48, true, true))}<span><b>${typo(x.head)}</b>${x.line ? `<small>${typo(x.line)}</small>` : ""}</span>${x.num && ownsNumber(x, who) ? `<strong>${numberOf({ num: x.num, norm: x.norm, of: x.of, far }, g, norms)}<small>${esc(x.unit ?? "")}</small></strong>` : ""}`;
     return `${top}${opens("hr rr", row, typo(x.head), `<p>${typo(x.text)}</p>${pageButtons(who)}`)}`;
   }).join("");
 }
 /** "What will carry over": the same rows, with the team's place this season, and under them the day those places are from. Shooting luck is in its box above. */
 export function carryOver(s: GameStory): string {
   if (!s.last.length) return "";
-  return `<div class="sec">What will carry over</div>${s.last.map((x) => opens("hr rr", `<span><b>${typo(x.head)}</b></span>${x.place ? `<strong>${placeMark(x.place)}<small>${esc(x.unit ?? "")}</small></strong>` : ""}`, typo(x.head), `<p>${typo(x.text)}</p>`)).join("")}${s.asOf && s.last.some((x) => x.place) ? `<p class="sn">Places out of 30 this season, through ${day(s.asOf.slice(0, 10))}.</p>` : ""}`;
+  return `<div class="sec">What will carry over</div>${s.last.map((x) => opens("hr rr", `<span><b>${typo(x.head)}</b></span>${x.place ? `<strong>${placeMark(x.place)}<small>${esc(x.unit ?? "")}</small></strong>` : ""}`, typo(x.head), `<p>${typo(x.text)}</p>`)).join("")}${s.asOf && s.last.some((x) => x.place) ? `<p class="sn">Places out of 30 this season, as of ${day(s.asOf.slice(0, 10))}.</p>` : ""}`;
 }
 /** Each reason is its headline; a tap opens the rest (his pick, Dec 29 2026). Only for a story of version 1. */
 export const reasonRows = (s: GameStory) => s.reasons.map((x) => opens("hr", `<b>${typo(dot(x.head))}</b>`, typo(dot(x.head)), `<p>${typo(x.text)}</p>`)).join("");
@@ -75,7 +80,7 @@ export function storyLast(s: GameStory, g: LiveGame): string {
   const l = [...(g.luck ? [{ head: "Shooting luck", text: luckVerdict(g.luck, { home: g.home.score, away: g.away.score }, { home: g.home.short, away: g.away.short }) }] : []), ...s.last.filter((x) => !COUNTS_LUCK.test(x.text) && !(g.luck && x.head === "Mostly luck" && /\b(?:threes?|3s|free throws?|line)\b/i.test(x.text)))];
   return l.length ? `<div class="sec">One night, or something real?</div><div class="st"><ul>${l.map((x) => `<li><b>${typo(x.head)}:</b> ${typo(x.text)}</li>`).join("")}</ul></div>` : "";
 }
-export const storySources = (s: GameStory) => (s.sources.length ? `<details class="more"><summary>Sources</summary><div class="inner"><ul class="so">${s.sources.map((x) => `<li>${x.url ? `<a href="${esc(x.url)}" rel="noopener">${typo(x.name)}</a>` : typo(x.name)}, ${day(x.date)}</li>`).join("")}<li>Box score and plays: ESPN. Season numbers: PBPStats.</li></ul></div></details>` : "");
+export const storySources = (s: GameStory) => (s.sources.length ? opens("hr fold", "Sources", "Sources", `<ul class="so">${s.sources.map((x) => `<li>${x.url ? `<a href="${esc(x.url)}" rel="noopener">${typo(x.name)}</a>` : typo(x.name)}, ${day(x.date)}</li>`).join("")}<li>Box score and plays: ESPN. Season numbers: PBPStats.</li></ul>`) : "");
 
 /** A night's finals, biggest surprise first (src/surprise.ts), then a quiet list of the games that went about as expected. A night from before margins were saved is a plain list in time order. `head` is the heading, so the order can be named beside it. `peek` shows explanations that are not live yet. */
 /** `who` = the person signed in, who sees what each of them marked. Nobody signed in: no marks, no names. */
@@ -107,7 +112,7 @@ export async function lastNight(env: Env, before: string, peek = false, who: str
 }
 export const nightTitle = longDay;
 
-export const STORY_CSS = `.sn{margin:8px 0 0;font-size:14px;color:var(--mut)}.rr strong>.pl{display:table;box-sizing:border-box;min-width:46px;margin:0 0 3px auto;border-radius:7px;padding:5px 7px;font-size:16px;font-weight:700;line-height:1;text-align:center}
+export const STORY_CSS = `.sn{margin:8px 0 0;font-size:14px;color:var(--mut)}.rr strong>.pl{display:table;box-sizing:border-box;min-width:46px;margin:0 0 3px auto;border-radius:7px;padding:5px 7px;font-size:16px;font-weight:700;line-height:1;text-align:center}.rr strong>.pl:not([style]){min-width:0;padding:5px 0}
 .hd{display:flex;justify-content:space-between;align-items:center;gap:12px}.hd h1{margin:0}.hd span{color:var(--mut);font-size:14px;white-space:nowrap}.hd+.nr1,.lh+.nr1,.gh+.nr1{border-top:0}
 .nr1{display:block;position:relative;padding:14px 0;border-top:1px solid var(--line);text-decoration:none}.nr1 .gl{margin-top:9px}.nr1 .gl svg{border-radius:7px}.nr1 .y{display:block;margin-top:9px;font-size:16px;line-height:1.38;color:var(--body)}.nr1 .y b{color:var(--fg);font-weight:600}.nr1 .sv1{margin-bottom:9px}
 .sv1{display:grid;gap:1px;position:relative}.sv1>.mks{position:absolute;right:0;top:-2px}.sv1:has(.mks){padding-right:44px;min-height:52px;align-content:start}.sv1 b{font-size:22px;font-weight:700;letter-spacing:-.02em;line-height:1.2}.sv1 span{font-size:16px;color:var(--body)}
