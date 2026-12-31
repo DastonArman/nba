@@ -29,6 +29,7 @@ import { lastNight, nightResults, nightTitle, reasonRows, storyLast, storyNames,
 import { readMargin } from "./winchance";
 import { tvChips } from "./watch";
 import { COMEBACK, COMEBACK_CSS } from "./comeback";
+import { dayLine, dayWord, heroHead, HOMETOP_CSS } from "./hometop";
 import { EDGE_CSS } from "./charts";
 import { placeSheet, seasonPlaces } from "./gamesheet";
 import { BEFORE_CSS, beforeTip, menFor, pidsFor, readTired } from "./gamebefore";
@@ -53,7 +54,7 @@ import { TAIL_JS } from "./lionlive";
 import { saveTap, tapsOn } from "./taps";
 import { ownerOf } from "./house";
 import { getSetting } from "./jobs";
-import { aheadOf, calButton, farAhead, inRow, pastNights, readAhead, readWeek, weekStrip, WEEK_CSS, type Ahead, type Week } from "./week";
+import { aheadOf, farAhead, pastNights, readAhead, readWeek, WEEK_CSS, type Ahead, type Week } from "./week";
 import { nightWith } from "./nextgame";
 import { finalLuck, modelGame, SHOT_MODEL, shotBeliefs } from "./luckmodel";
 import { luckSwitch } from "./luckswitch";
@@ -538,17 +539,14 @@ export function renderGame(g: LiveGame, /** before tip, its three parts; after, 
 
 /**
  * The Games page. Before the first tip the games worth watching, then the rest; once a game has started, what to watch, what else is on, what is later and what is finished (`gameGroups` in src/gamelist.ts).
- * `full` holds the games that have more to show than a score. `today` = picks, stars, taps and saved margins; null when they couldn't be read, and the list then shows teams and times only. `best` = the night's best performances so far, last on the page so that nothing under a thumb moves when it changes. `strip` = the seven days on top (src/week.ts). A later night (`today.ahead`) is the same list, with nothing to open yet.
+ * `full` holds the games that have more to show than a score. `today` = picks, stars, taps and saved margins; null when they couldn't be read, and the list then shows teams and times only. `best` = the night's best performances so far, last on the page so that nothing under a thumb moves when it changes. `top` = the line with the day (src/hometop.ts), `from` = the night home is about. A later night (`today.ahead`) is the same list, with nothing to open yet.
  */
-/** The heading of home on any day: the name, then the calendar and the way to the account. The date stands there only when there is no row of days to say it. */
-const boardTop = (cal: string, date: string) => `<div class="top"><h1>${NAME}</h1><div class="corner">${cal || `<span>${esc(date)}</span>`}${ME}</div></div>`;
-export function renderBoard(games: GameRow[], night: string, fetchedAt: number, today: Today | null = null, full: Map<string, LiveGame> = new Map(), who: string | null = null, best = "", strip = "", cal = "", /** the night in three stories, tonight's once every game is over or last night's in the morning (src/nightstories.ts) */ stories = ""): string {
-  const day = new Date(`${night.slice(0, 4)}-${night.slice(4, 6)}-${night.slice(6)}T12:00:00Z`);
-  const top = boardTop(cal, day.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" }));
-  if (today?.ahead) return `<div data-state="in" data-night="${night}" data-ahead>${top}${strip}${games.length ? injuryNote(today, fetchedAt) + gameGroups(games, today, new Map(), who) : lionHead("No games", "nap")}</div>`;
-  if (!games.length) return `<div data-state="post" data-night="${night}">${top}${strip}${stories}${stories ? `<h2 class="gh">No games today</h2>` : lionHead("No games today", "nap")}</div>`;
-  const over = games.every((g) => g.state === "post"), begun = games.some((g) => g.state !== "pre"), back = begun && !over ? "" : stories, body = back + gameGroups(games, today, full, who, !over && !!back);
-  return `<div data-state="${over ? "post" : "in"}" data-night="${night}"${begun ? " data-begun" : ""}>${top}${strip}${over ? "" : injuryNote(today, fetchedAt)}${body}${best}</div>`;
+export function renderBoard(games: GameRow[], night: string, fetchedAt: number, today: Today | null = null, full: Map<string, LiveGame> = new Map(), who: string | null = null, best = "", top = dayLine(null, night, night), /** the night in three stories, tonight's once every game is over or last night's in the morning (src/nightstories.ts) */ stories = "", from = night): string {
+  const day = dayWord(night, from);
+  if (today?.ahead) return `<div data-state="in" data-night="${night}" data-ahead>${top}${games.length ? gameGroups(games, today, new Map(), who, false, day, injuryNote(today, fetchedAt)) : heroHead(`No games ${day}`, "nap")}</div>`;
+  if (!games.length) return `<div data-state="post" data-night="${night}">${top}${stories}${stories ? `<h2 class="gh">No games today</h2>` : heroHead("No games today", "nap")}</div>`;
+  const over = games.every((g) => g.state === "post"), begun = games.some((g) => g.state !== "pre"), back = begun && !over ? "" : stories || (over ? heroHead("Every game is over") : "");
+  return `<div data-state="${over ? "post" : "in"}" data-night="${night}"${begun ? " data-begun" : ""}>${top}${back}${gameGroups(games, today, full, who, !over && !!back, day, over ? "" : injuryNote(today, fetchedAt))}${best}</div>`;
 }
 
 export const POLL = `${MOTION_JS}{const el=document.getElementById("live"),src=el.dataset.src;
@@ -562,13 +560,13 @@ ${TABS_JS}
 ${MEN_JS}
 const mine=document.querySelector('meta[name=build]')?.content;let busy=false,seen=0,touched=0;const t0=Date.now();
 // games change places as they go, so home is never redrawn under a moving or resting thumb: it waits a moment
-if(el.dataset.home!==undefined){let down=0;const hand=()=>{touched=Date.now()};when(window,"scroll",hand);when(document,"pointerdown",()=>{down=Date.now()});el.addEventListener("scroll",()=>{if(Date.now()-down<3000)hand()},true);/* the row of days too, slid by a thumb and not by its script */when(document,"pointerdown",hand)}
+if(el.dataset.home!==undefined){let down=0;const hand=()=>{touched=Date.now()};when(window,"scroll",hand);when(document,"pointerdown",()=>{down=Date.now()});el.addEventListener("scroll",()=>{if(Date.now()-down<3000)hand()},true);when(document,"pointerdown",hand)}
 const bar=()=>{if(document.getElementById("newv"))return;const d=document.createElement("div");d.id="newv";d.style.cssText="position:fixed;left:12px;right:12px;top:calc(12px + env(safe-area-inset-top));z-index:9;background:#0c1220;color:#fff;border-radius:22px;padding:12px 16px;font-size:16px;text-align:center;cursor:pointer";d.innerHTML="New version ready. <b style='text-decoration:underline'>Tap to refresh</b>";d.onclick=()=>location.reload();document.body.appendChild(d)};
 const fresh=v=>{if(!mine||!v||v===mine||mine==="dev"||!el.isConnected)return;if(app.busy())bar();else location.reload()};
 // the ask box is never replaced: someone may be typing in it or reading an answer. Everything above it is, and the page is moved by as much as that grew, so the box stays under the thumb
 const put=html=>{const b=el.querySelector("#box");if(!b){el.innerHTML=html;return}const t=document.createElement("template");t.innerHTML=html;const n=t.content.querySelector(".gm"),o=b.parentNode;if(!n)return;const nb=n.querySelector("#box"),y=b.getBoundingClientRect().top;
 [...o.childNodes].forEach(c=>{if(c!==b)c.remove()});o.dataset.state=n.dataset.state;[...n.childNodes].forEach(c=>{if(c!==nb)o.insertBefore(c,b)});const y2=b.getBoundingClientRect().top;if(y<innerHeight){if(y2!==y)scrollBy(0,y2-y)}};
-let again=false,miss=0,ac;const tick=async(force)=>{if(busy&&force==="day")again=true;if(busy&&force==="online"){again=true;ac.abort()}/* a try from before the signal came back is given up */if(busy||held||rot||(document.hidden&&!force))return;const day=el.dataset.day||"";const fin=el.firstElementChild?.dataset.state==="post";if(!force&&fin&&seen&&el.dataset.home===undefined&&Date.now()-t0>900000)return;/* home goes on: the next day starts at 6 AM */if(!force&&fin&&Date.now()-seen<300000)return;busy=true;ac=new AbortController();const to=setTimeout((a=>()=>a.abort())(ac),10000);try{const r=await fetch(src+(day?"?day="+day:""),{cache:"no-store",signal:ac.signal});if(r.ok){const html=await r.text();while(Date.now()-touched<1500)await new Promise(k=>setTimeout(k,300));if(held||rot||day!==(el.dataset.day||""))return;const open=[...el.querySelectorAll("details[open] > summary")].map(x=>x.textContent);const was=motion.before(el);miss=0;app.line(el.closest("main"),0);put(html);tabs();motion.after(el,was);seen=Date.now();if(open.length)el.querySelectorAll("details > summary").forEach(x=>{if(open.includes(x.textContent))x.parentElement.open=true});fresh(r.headers.get("x-build"))}}catch(e){/* one miss can be a phone waking up; two in a row, or a phone that knows it has no signal, is said on the page */if(++miss>1||!navigator.onLine)app.line(el.closest("main"),seen||t0)}finally{clearTimeout(to);busy=false;if(again){again=false;tick(true)}}};
+let again=false,miss=0,ac;const tick=async(force)=>{if(busy&&force==="day")again=true;if(busy&&force==="online"){again=true;ac.abort()}/* a try from before the signal came back is given up */if(busy||held||rot||(document.hidden&&!force))return;const day=el.dataset.day||"";const fin=el.firstElementChild?.dataset.state==="post";if(!force&&fin&&seen&&el.dataset.home===undefined&&Date.now()-t0>900000)return;/* home goes on: the next day starts at 6 AM */if(!force&&fin&&Date.now()-seen<300000)return;busy=true;ac=new AbortController();const to=setTimeout((a=>()=>a.abort())(ac),10000);try{const r=await fetch(src+(day?"?day="+day:""),{cache:"no-store",signal:ac.signal});if(r.ok){const html=await r.text();while(Date.now()-touched<1500||Date.now()-(el.dataset.hop||0)<750)await new Promise(k=>setTimeout(k,300));if(held||rot||day!==(el.dataset.day||""))return;const open=[...el.querySelectorAll("details[open] > summary")].map(x=>x.textContent);const was=motion.before(el);miss=0;app.line(el.closest("main"),0);put(html);tabs();motion.after(el,was);seen=Date.now();if(open.length)el.querySelectorAll("details > summary").forEach(x=>{if(open.includes(x.textContent))x.parentElement.open=true});fresh(r.headers.get("x-build"))}}catch(e){/* one miss can be a phone waking up; two in a row, or a phone that knows it has no signal, is said on the page */if(++miss>1||!navigator.onLine)app.line(el.closest("main"),seen||t0)}finally{clearTimeout(to);busy=false;if(again){again=false;tick(true)}}};
 // another night was tapped on home: LIST_JS has already shown what it had, this gets the newest
 el.addEventListener("day",()=>{touched=0;tick("day")});
 const ages=()=>document.querySelectorAll(".ago").forEach(s=>{const d=Math.round((Date.now()-+s.dataset.at)/1000);s.textContent=d<5?"just now":d<90?d+"s ago":Math.round(d/60)+" min ago"});
@@ -577,7 +575,7 @@ every(tick,20000);every(ages,5000);ages();motion.pull(el.closest("main"),${JSON.
 /** A game's page: the live updates, and the ask box. */
 export const GAME_JS = `${POLL}{const el=document.getElementById("live");${TAIL_JS}${PERSON_JS}${ASK_BOX_JS}}`;
 
-const errBox = (e: unknown) => `<div data-state="in"><div class="top"><h1>${NAME}</h1><div class="corner">${ME}</div></div><div class="err"><b>ESPN isn't answering.</b> This page tries again every 20 seconds by itself. (${esc(String((e as Error)?.message ?? e))})</div></div>`;
+const errBox = (e: unknown) => `<div data-state="in"><div class="top dayl"><h1>${NAME}</h1>${ME}</div><div class="err"><b>ESPN isn't answering.</b> This page tries again every 20 seconds by itself. (${esc(String((e as Error)?.message ?? e))})</div></div>`;
 
 const etHour = (d: Date) => +new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hour: "numeric", hourCycle: "h23" }).format(d);
 const nextDay = (ymd: string) => { const d = new Date(`${ymd.slice(0, 4)}-${ymd.slice(4, 6)}-${ymd.slice(6)}T12:00:00Z`); d.setUTCDate(d.getUTCDate() + 1); return d.toISOString().slice(0, 10).replace(/-/g, ""); };
@@ -589,15 +587,13 @@ export async function fullGames(env: Env, games: GameRow[], fetcher: typeof fetc
 }
 /** Who among these games' teams is hurt, ready to open his card. The page does without when the list can't be read. */
 const tapsFor = async (env: Env, games: { home: { id: string }; away: { id: string } }[], now: Date, visitor: boolean) => hurtTap((await hurtOn(env, [...new Set(games.flatMap((g) => [String(g.home.id), String(g.away.id)]))]).catch((e) => { console.warn("injury cards:", e); return []; })), now, visitor);
-/** A later night, as saved. One that is not in the row of days says its date and has the way back, as a night gone by does. Null when it is the night home is about, over, or not known. `done` = tonight's games are all over: tomorrow's then open their pages. */
-export const aheadBoard = (a: Ahead, w: Week, night: string, from: string, who: string | null, done: boolean, hurt?: HurtTap): string | null => { const n = night > from ? aheadOf(a, w, night) : null, strip = n && weekStrip(w, from, night); return n && strip ? renderBoard(n.games, night, Date.parse(a.at), { ...n.today, hurt, opens: done && night === nextDay(from) }, new Map(), who, "", strip + (inRow(w, from, night) ? "" : `<div class="hd dl">${dayHead(night, from)}</div>`), calButton(w, from)) : null; };
-const longDay = (night: string) => new Date(`${night.slice(0, 4)}-${night.slice(4, 6)}-${night.slice(6)}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric", timeZone: "UTC" }), dayHead = (night: string, from: string) => `<h2>${esc(longDay(night))}</h2><button type="button" data-day="${from}">Back to today</button>`;
-/** A night gone by, in place under the row of days: its results, as on its own page (/games/2026-12-28). Null when it isn't one we have. */
+/** A later night, as saved. Null when it is the night home is about, over, or not known. `done` = tonight's games are all over: tomorrow's then open their pages. */
+export const aheadBoard = (a: Ahead, w: Week, night: string, from: string, who: string | null, done: boolean, hurt?: HurtTap): string | null => { const n = night > from ? aheadOf(a, w, night) : null; return n && w.strip.nights.some((x) => x.night === from) ? renderBoard(n.games, night, Date.parse(a.at), { ...n.today, hurt, opens: done && night === nextDay(from) }, new Map(), who, "", dayLine(w, from, night), "", from) : null; };
+/** A night gone by, in place under the line on top: its results, as on its own page (/games/2026-12-28). Null when it isn't one we have. */
 export async function pastBoard(env: Env, week: Week | null, night: string, from: string, who: string | null): Promise<string | null> {
-  const strip = pastNights(week, from).includes(night) && weekStrip(week, from, night); if (!strip) return null;
-  const iso = `${night.slice(0, 4)}-${night.slice(4, 6)}-${night.slice(6)}`, d = longDay(night), head = dayHead(night, from);
-  const l = await nightResults(env, iso, false, head, who);
-  return `<div data-state="post" data-night="${night}" data-ahead data-past>${boardTop(strip && calButton(week, from), d)}${strip}${l ? l.replace('class="hd"', 'class="hd dl"') : `<div class="hd dl">${head}</div><p class="sub">No finished games saved for this night.</p>`}</div>`;
+  if (!week?.strip.nights.some((n) => n.night === from) || !pastNights(week, from).includes(night)) return null;
+  const l = await nightResults(env, `${night.slice(0, 4)}-${night.slice(4, 6)}-${night.slice(6)}`, false, "", who, false, dayWord(night, from));
+  return `<div data-state="post" data-night="${night}" data-ahead data-past>${dayLine(week, from, night)}${l || heroHead("No finished games saved", "nap")}</div>`;
 }
 /** Whose marks a list shows: the reader's own (Daston and Deanna share theirs), nobody's for a visitor. */
 const marksOf = (who: string | null) => ownerOf(who ?? "");
@@ -622,11 +618,11 @@ export async function boardFragment(env: Env, who: string | null = null, fetcher
     const begun = games.some((g) => g.state !== "pre"), [today, hurt, full, before, past] = await Promise.all([todaysPicks(env, games, now, marksOf(who)).catch((e) => { console.warn("picks for the list:", e); return null; }), tapsFor(env, games, now, !who), fullGames(env, games, fetcher, now), begun ? earlier(env, day, now).catch((e) => { console.warn("best performances tonight:", e); return null; }) : null, begun ? "" : storiesMorning(env, now).catch((e) => { console.warn("last night's stories:", e); return ""; })]);
     if (today) today.hurt = hurt;
     const over = games.length > 0 && games.every((g) => g.state === "post");
-    return renderBoard(games, day, now.getTime(), today, full, who, before ? bestTonight([...full.values()], before, now, over) : "", weekStrip(week, day, day), week ? calButton(week, day) : "", over ? storiesTonight([...full.values()], games.length, today?.margins ?? new Map(), before?.faces ?? {}) : past);
+    return renderBoard(games, day, now.getTime(), today, full, who, before ? bestTonight([...full.values()], before, now, over) : "", dayLine(week, day, day, begun), over ? storiesTonight([...full.values()], games.length, today?.margins ?? new Map(), before?.faces ?? {}) : past);
   } catch (e) { return errBox(e); }
 }
 
-/** Tonight's games, finished or not, until 6 AM (`nightOf`): the one answer to "which games is the list about". Tomorrow's are a tap away in the row of days. */
+/** Tonight's games, finished or not, until 6 AM (`nightOf`): the one answer to "which games is the list about". Tomorrow's are a tap away in the top line. */
 export async function slateNow(fetcher: typeof fetch, now: Date): Promise<{ games: GameRow[]; day: string }> {
   const day = nightOf(now); return { games: parseScoreboard(await espnJson(`${ESPN}/scoreboard?dates=${day}`, fetcher, now.getTime())), day };
 }
@@ -739,7 +735,7 @@ export async function gamesPage(env: Env, who: string | null = null, peek = fals
   return homeHtml(board, last, before, note ?? "");
 }
 /** `note` = who wants to join, for Daston: a dot on the way to the account, which says who. `before` = the night on the list, so the page can tell when the list has moved on and last night with it (LIST_JS). */
-export const homeHtml = (board: string, last: string, before: string, note = "") => page(NAME, `${nav("games")}<div id="days"${note ? ` data-ask="${esc(note)}"` : ""}>${COMEBACK}<div id="live" data-src="/api/live/board" data-home>${livePart(board)}</div><section class="last" data-b="${before.replace(/-/g, "")}">${last}</section><p class="yp" id="yp" aria-live="polite"></p></div>`, { link: "Tonight’s NBA games", css: HURT_CARD_CSS + LIVE_CSS + STORY_CSS + LIST_CSS + BEST_CSS + STORIES_CSS + WEEK_CSS + COMEBACK_CSS, script: HASH + POLL + LIST_JS, lion: true });
+export const homeHtml = (board: string, last: string, before: string, note = "") => page(NAME, `${nav("games")}<div id="days"${note ? ` data-ask="${esc(note)}"` : ""}>${COMEBACK}<div id="live" data-src="/api/live/board" data-home>${livePart(board)}</div><section class="last" data-b="${before.replace(/-/g, "")}">${last}</section><p class="yp" id="yp" aria-live="polite"></p></div>`, { link: "Tonight’s NBA games", css: HURT_CARD_CSS + LIVE_CSS + STORY_CSS + LIST_CSS + BEST_CSS + STORIES_CSS + WEEK_CSS + COMEBACK_CSS + HOMETOP_CSS, script: HASH + POLL + LIST_JS, lion: true });
 /** Links made before Ask had its own page (Dec 27 2026) point at /#ask. */
 const HASH = `if(location.hash.startsWith("#ask"))location.replace("/ask"+location.hash);`;
 /** An earlier night's results. */

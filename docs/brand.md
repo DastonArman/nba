@@ -65,6 +65,7 @@ His picks, Dec 29 2026. Never mix them: a percentile has no % sign, and a place 
 - One drawn line does the work: it divides, it turns into Lion, and it is a game's lead. No boxes inside boxes.
 - "Don't add visuals for no reason." A picture or chart stays only if it tells the reader something the words don't.
 - A tap never moves the page.
+- Home follows the moment: before games, during, right after, the next morning. The buttons keep their places, and only the words and what Lion does change. Nothing changes order while you look at it, except the game you tapped.
 
 ## Voice: plain, with a rare dry joke
 
