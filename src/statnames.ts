@@ -56,6 +56,8 @@ export const AWARD = {
   "6MOY": ["Sixth Man", `The best player who doesn’t start games. Five men start, and he is the sixth. He has to come off the bench in more games than he starts. ${PANEL}`],
   COY: ["Coach of the Year", `The coach who did the best job, often with a team that won more than people expected. ${PANEL}`],
   CLUTCH: ["Clutch Player", `The best player at the end of close games, when the result is still open. Coaches name the candidates, then reporters and broadcasters vote.`],
+  NBA: ["All-NBA", `The 15 best players of the season, in three teams of five, whatever their position. ${PANEL} ${GAMES_65}`],
+  STARS: ["All-Stars", `The players picked for the All-Star Game in February, 12 from each conference. Fans, players and reporters choose five starters in each, with fans counting for half, and coaches choose the other seven.`],
 } as const satisfies Record<string, Named>;
 /** A team's rating on the team rankings (src/ranklists.ts). Never plain "net rating": that is points scored minus points allowed with nothing taken out (`net` in teamnums.ts, used by Ask and the pregame read), and the two differ by about 2 points for the best teams. */
 export const NET = ["Adj. net rating", "How many points better or worse a team is than an average team over one full game, about 100 possessions.", "Adjusted for how good the opponents were. Minutes after a game was already decided don’t count."] as const;

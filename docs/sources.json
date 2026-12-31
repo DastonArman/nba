@@ -320,6 +320,24 @@
    ],
    "instead": "Nothing to replace.",
    "without": "Fewer names place themselves."
+  },
+  {
+   "id": "fan-vote",
+   "name": "All-Star fan vote (NBA)",
+   "gives": "The five most voted men in each conference, ten names, no counts",
+   "hosts": [],
+   "rows": [],
+   "kept": "VOTE in src/awardteams.ts, typed in by hand",
+   "money": "ask",
+   "terms": [
+    {
+     "says": "NBA.com's terms not read for this. Ten names from a public announcement, no numbers, no automatic reading",
+     "url": null,
+     "read": null
+    }
+   ],
+   "instead": "Empty the list: the chances were as good without it on five past seasons.",
+   "without": "A popular starter such as Curry reads lower than he should until starters are named."
   }
  ],
  "notData": {

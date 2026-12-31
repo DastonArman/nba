@@ -12,6 +12,7 @@
  * One row a day and award in `award_odds`, as sent. What the pages show is worked out when a new day arrives and saved in `kb_report` key `awards:latest`, so a page reads one row.
  */
 import { headline, SHORT, verdict, whys } from "./awardsay";
+import { allNbaHtml, allStarsHtml, POSTERS_CSS, readTeams, starsOpen } from "./awardteams";
 import { STRIP_WIDTHS, textWidth } from "./charts";
 import { apart, readable } from "./gameline";
 import type { Env } from "./ingest";
@@ -119,12 +120,12 @@ const nameOf = (key: string) => AWARDS.find((a) => a.key === key)!.name, newest 
 const say = (d: string) => `<p class="awd">Chance to win, from US betting odds, ${day(d)}.</p>`;
 
 /** The Awards page under the Stats tab: a poster for each award, always in the same place, the MVP's across the top. A race last priced on an earlier day says which. */
-export function awardList(a: Awards): string {
+export function awardList(a: Awards, /** the posters of All-NBA and the All-Stars, after the seven */ more = ""): string {
   const last = newest(a), short = shortNames(a.races.map((r) => r.men[0].name));
   return `${say(last)}<div class="pg">${a.races.map((r, i) => {
     const m = r.men[0], wide = !i, c = heroColors(m.team), size = wide ? 176 : 128, d = r.days.at(-1)!, name = esc(wide ? m.name : short.get(m.name) ?? m.name);
     return `<a class="pc${wide ? " w" : ""}" href="${awardHref(r.key)}" style="background:${c.back};color:${c.ink}"><span class="pa">${SHORT[r.key]}</span><b>${name}</b><em>${pc(m.now)}</em><span class="pw">${verdict(r)}${d === last ? "" : `<br>${day(d)}`}</span><span class="pp">${standing(m.pid, c.jersey, size) || cutout({ pid: null }, c.jersey, size)}</span></a>`;
-  }).join("")}</div>`;
+  }).join("")}${more}</div>`;
 }
 /** A color for each line: his jersey, or the color behind it when a teammate or a team much like his has that already. */
 export function lineColors(men: { team: string | null }[]): string[] {
@@ -163,12 +164,13 @@ export function awardHtml(a: Awards, r: Race): Response {
   return page(nameOf(r.key), `${nav("stats")}${back("/stats/awards", "Awards")}<div data-row><h1>${opens("aq", nameOf(r.key), esc(what[0]), `<p>${esc(what[1])}</p>`)}</h1><p class="dw">${esc(headline(r))}.</p>${r.why ? `<p class="dy">${esc(r.why)}</p>` : ""}<p class="aqs">Tap the award to see what it’s for.</p></div>${say(r.days.at(-1)!)}${r.days.length > 1 ? `<div class="ac" data-race="${touched(r)}">${STRIP_WIDTHS.map((w) => draw(r, w)).join("")}</div><div class="lh"><span>${month(r.days[0])}</span><span>Now</span></div>` : ""}<ul class="aw${r.days.length > 1 ? "" : " one"}">${r.men.filter((m) => m.now !== null).map(row).join("")}</ul>`, { css: ".aq{all:unset;cursor:pointer;touch-action:manipulation}.aq:active{opacity:.55}.aq:focus-visible{outline:2px solid var(--fg);outline-offset:3px}.aqs{margin:0 0 14px;font-size:16px;line-height:1.4}" + AWARD_CSS + TOUCH_CSS + RACE_CSS, script: r.days.length > 1 ? RACE_JS : "", about: "Who is favored, and how it has moved" });
 }
 export async function awardPage(env: Env, key: string, now = new Date()): Promise<Response> {
+  const team = key.toUpperCase(); if (team === "NBA" || team === "STARS") { const d = await readTeams(env, now); if (d && (team === "NBA" || starsOpen(d, now))) return team === "NBA" ? allNbaHtml(d) : allStarsHtml(d); }
   const a = await readAwards(env, now), r = a?.races.find((x) => x.key === key.toUpperCase());
   return a && r ? awardHtml(a, r) : emptyPage("Not found", `${nav("stats")}<h1>No odds for this award</h1>${goRows(["/stats/awards", "All awards"])}`);
 }
 /** The day under a finger is said in the line over the graph and on a tag, so there is room for the tag between them. Nothing glides: two names that trade places slid through each other, and a line that glided behind the finger disagreed with the numbers for a moment (his recordings, Dec 29 2026). */
 const RACE_CSS = `.awd{margin-bottom:32px}.ac .held>circle,.ac .held>.e,.ac .held>.h,.ac .solo>circle,.ac .solo>.e,.ac .solo>.h{visibility:hidden}.ac .solo>path{stroke:#dfe3e9;stroke-width:2}.ac .v{font-weight:700;paint-order:stroke;stroke:#fff;stroke-width:4px;stroke-linejoin:round}.ac text.tg{fill:#fff;font-weight:600}.ac .cur{stroke:#0c1220}`;
-export const AWARD_CSS = `.awd{color:var(--mut);font-size:14px;margin:0 0 16px}.aw{list-style:none;margin:0;padding:0}.aw li{border-top:1px solid var(--line)}.aw a:active{opacity:.55}.dw{font-size:18px;line-height:1.35;font-weight:700;margin:0 0 4px}.dy{color:var(--mut);line-height:1.4;margin:0 0 20px}
+export const AWARD_CSS = `${POSTERS_CSS}.awd{color:var(--mut);font-size:14px;margin:0 0 16px}.aw{list-style:none;margin:0;padding:0}.aw li{border-top:1px solid var(--line)}.aw a:active{opacity:.55}.dw{font-size:18px;line-height:1.35;font-weight:700;margin:0 0 4px}.dy{color:var(--mut);line-height:1.4;margin:0 0 20px}
 .pg{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;max-width:560px}.pc{position:relative;display:block;height:206px;border-radius:16px;overflow:hidden;padding:12px 14px;box-sizing:border-box;text-decoration:none}.pc:active{opacity:.7}.pc>*{position:relative;z-index:1;display:block}.pa{font-size:14px;line-height:1.3}.pc b{font-size:18px;line-height:1.25;font-weight:700}.pc em{font-style:normal;font-size:28px;font-weight:700;line-height:1.15;margin-top:4px;font-variant-numeric:tabular-nums}.pw{font-size:14px;line-height:1.25;width:62px}.pc .pp{position:absolute;right:-14px;bottom:-6px;z-index:0;line-height:0}
 .pc.w{grid-column:1/-1}.pc.w b{font-size:22px}.pc.w em{font-size:44px}.w .pw{width:110px}.pc.w .pp{right:-4px;bottom:-9px}@media(max-width:350px){.pc{height:216px}.pc.w{height:206px}.pc .pp{right:-26px}.pc:not(.w) .pp svg{width:104px;height:104px}.pc.w .pp{right:-14px}}
 .wh{flex:1;min-width:0}.wh b{display:block;font-size:18px;font-weight:600;line-height:1.3}.wh small{display:block;font-size:14px;color:var(--mut);line-height:1.35}

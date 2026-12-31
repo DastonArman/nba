@@ -8,6 +8,8 @@ import { apart, onWhite } from "../src/gameline";
 import { awardsHtml, statsHtml } from "../src/statspage";
 import { implied } from "../src/titleodds";
 import { visitorRoutes } from "../src/visitor";
+import { allNbaHtml, allStarsHtml, teamPosters } from "../src/awardteams";
+import { teamsNow } from "./awardteams-world";
 import { awardsNow, awardWorld } from "./award-world";
 let fails = 0, n = 0; const ok = (c: unknown, msg: string, more?: unknown) => { n++; if (!c) { fails++; console.log("FAIL", msg, more === undefined ? "" : JSON.stringify(more)); } };
 const market = (name: string, odds: string) => ({ name, displayName: name, futures: [{ provider: { name: "DraftKings" }, books: odds.split(" ").map((x) => { const [id, value] = x.split(":"); return { athlete: { $ref: `http://sports.core.api.espn.com/v2/sports/basketball/leagues/nba/seasons/2027/athletes/${id}?lang=en&region=us` }, value }; }) }] });
@@ -80,7 +82,8 @@ const SAID = [
   { const h = await awardsHtml(b).text(), s = await statsHtml(null, null, b).text(); ok(h.includes("<h1>Awards</h1>") && h.includes('href="/award/mvp"') && h.includes('href="/stats"') && s.includes('class="tl" href="/stats/awards"') && !/7\d%/.test(text(s)), "the seven races are a page of their own, and the tile to it holds no numbers"); ok((await go("/stats/awards")).status === 200 && (await go("/stats/nope")).status !== 200, "a visitor can open it, and nothing else under Stats"); }
   const h = process.argv.indexOf("--html"); if (h > 0) {
     const dir = process.argv[h + 1], font = `data:font/woff2;base64,${Buffer.from(await fontFile().arrayBuffer()).toString("base64")}`, d = await awardsNow();
-    fs.writeFileSync(`${dir}/awards.html`, (await awardsHtml(d).text()).replaceAll(FONT_PATH, font));
+    fs.writeFileSync(`${dir}/awards.html`, (await awardsHtml(d, teamPosters(teamsNow(), new Date("2026-12-30T21:10:00Z"))).text()).replaceAll(FONT_PATH, font));
+    fs.writeFileSync(`${dir}/allnba.html`, (await allNbaHtml(teamsNow()).text()).replaceAll(FONT_PATH, font)); fs.writeFileSync(`${dir}/allstars.html`, (await allStarsHtml(teamsNow()).text()).replaceAll(FONT_PATH, font));
     for (const [k, name] of [["MVP", "award"], ["MIP", "awardfaded"], ["COY", "awardcoach"], ...(process.argv[h + 2] ? [["ROY", "awardroy"], ["DPOY", "awarddpoy"], ["6MOY", "award6"], ["CLUTCH", "awardclutch"]] : [])]) fs.writeFileSync(`${dir}/${name}.html`, (await awardHtml(d, race(d, k)).text()).replaceAll(FONT_PATH, font));
   }
   console.log(fails ? `${fails} of ${n} failed` : `awards: ${n} checks passed`); process.exit(fails ? 1 : 0);
