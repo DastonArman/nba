@@ -17,7 +17,7 @@ const by = (f = welcomeFixture()) => { const l = postersOf(f); return { l, get: 
     ok(l.map((p) => p.tag).join() === "Every night’s games,Every final score,Ask your own,The Daily Lion,Stats", "five, one for each part of the site", l.map((p) => p.tag));
     ok(new Set(l.map((p) => p.pid)).size === l.length, "nobody stands on two");
     const g = get("Every night’s games")!; ok(g.piece.kind === "games" && g.piece.games.length <= 3 && g.piece.games.every((x, i, a) => !i || a[i - 1].start <= x.start) && g.piece.games.some((x) => g.href.endsWith(x.id)), "tonight's best games, in time order, the named one among them", g);
-    ok(get("Every final score")!.q === "Were the Nuggets that bad last night?" && get("Every final score")!.a === "No, they just shot cold", "a loss by 12 that was even on shots", get("Every final score"));
+    ok(get("Every final score")!.q === "Were the Nuggets that bad last night?" && get("Every final score")!.a === "No, their shots just didn’t fall", "a loss by 12 that was even on shots", get("Every final score"));
     const s = get("Stats")!; ok(s.q === "Are the 76ers that good?" && s.a === "Not quite" && s.piece.kind === "places" && s.piece.rows.map((r) => r.place).join() === "5,18", "the record that misleads most", s); }
   { const f = welcomeFixture(); f.now = new Date("2026-12-30T04:00:00Z"); f.games = f.games.map((g) => ({ ...g, state: "in" })); ok(!by(f).get("Every night’s games"), "nothing to choose once every game has started"); }
   { const f = welcomeFixture(); f.today!.stars = {}; ok(!by(f).get("Every night’s games"), "no star list, no games poster"); }
