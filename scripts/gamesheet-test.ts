@@ -24,11 +24,11 @@ const part = (h: string, k: string) => { const at = h.indexOf(`data-p="${k}"`), 
     const h = renderGame(g); ok(!table(h) && !/>Top scorers<|>Most fouls</.test(h.replace(part(h, "players"), "")), `${what}: once a game starts the stats table is off the Game tab`);
     ok(part(h, "game").includes('class="gc') && part(h, "teams").includes('class="gaps"') && part(h, "players").includes(">Box score<") && !part(h, "game").includes(">Box score<"), `${what}: each part is under its own tab`);
     ok((h.match(/class="gt"/g) ?? []).length === 3 && (h.match(/data-tab-to=/g) ?? []).length === 3 && h.indexOf('class="tb"') < h.indexOf('data-p="game"'), `${what}: three tabs, under the score`);
-    ok(h.indexOf('class="hl"') > 0 && h.indexOf('class="hl"') < h.indexOf('class="gc'), `${what}: the space for the headline is there even with nothing to say`);
+    ok((what === "over" ? h.indexOf(`class="fp"`) : h.indexOf(`class="hl"`)) > 0 && Math.max(h.indexOf(`class="fp"`), h.indexOf(`class="hl"`)) < h.indexOf(`class="gc`), `${what}: the headline comes first even with nothing to say`);
   }
   // the lead first, said once, with its space held before the first baskets
   { const h = renderGame(live), first = part(h, "game"); ok(first.indexOf('class="hl"') < first.indexOf('class="gc"') && first.indexOf('class="gc"') < first.indexOf('class="hr rr"'), "live: headline, lead, reasons");
-    ok(/The Spurs lead by 5, down from 16, thanks to/.test(text(h)) && !h.includes(live.why!.title), "one headline tells the lead and how it got there", text(h).slice(0, 300)); ok(renderGame(done).includes(done.why!.title), "a finished game keeps the graph's title");
+    ok(/The Spurs lead by 5, down from 16, thanks to/.test(text(h)) && !h.includes(live.why!.title), "one headline tells the lead and how it got there", text(h).slice(0, 300)); ok(!renderGame(done).includes(done.why!.title) && !/chance to win|Win chance/i.test(renderGame(done)) && /class="fp"/.test(renderGame(done)), "a finished game opens with the poster, and has no win chance and no title that tells it twice");
     ok(renderGame({ ...live, period: 1, why: null, wp: [] } as LiveGame).includes("gc soon") && !renderGame({ ...live, why: null, wp: [] } as LiveGame).includes("gc soon"), "the graphs' space is held only at the start");
     ok(h.includes("See it on ESPN") && h.split('class="pbx"').length === 3, "ESPN has a row of its own, and both teams a box score"); }
   { const g = (h: number, a: number) => ({ state: "in", home: { ...live.home, score: h }, away: { ...live.away, score: a } }), E = { home: [], away: ["Hot three-point shooting"] }, t = (m: any, h = 74, a = 79) => topLines(g(h, a), E, null, m).head;

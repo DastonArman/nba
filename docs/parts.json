@@ -322,6 +322,27 @@
    ]
   },
   {
+   "id": "finished-game",
+   "name": "Game page once the game is over: the poster, the numbered moments on the lead graph",
+   "kind": "page",
+   "state": "not checked",
+   "bar": 1,
+   "daston": [
+    {"day": "2026-12-31", "words": "I just don't want the poster disconnected from how the postgame page reads or emphasizes", "about": "a tapped tile on Games and the page it opens"},
+    {"day": "2026-12-31", "words": "The moments that decided it (or effectively making the game into a narrative to simply understand) is a really good ideas as well", "about": "a version he had not picked; it became the part under the poster"},
+    {"day": "2026-12-31", "words": "1. The poster opens it (card)", "about": "what comes first once a game is over, over numbered moments first and both teams' stars"},
+    {"day": "2026-12-31", "words": "1. Numbered moments (card)", "about": "how the story reads under the poster, over the graph top to bottom and four rows by quarter"}
+   ],
+   "proof": "The rules read on 60 real finished games (Dec 21 to 29): two moments in 4 games, three in 18, four in 38, the poster's man has one in all of them. All 60 drawn by the real code at 390 and 320 px in Chromium: no two numbers cover each other or a team's name. About ten looked at. Not on an iPhone, not right after a real buzzer.",
+   "estimates": [
+    {"what": "How much each kind of moment counts, and who stands for a game without a story, are set by hand", "since": "2026-12-31"}
+   ],
+   "next": "The next morning's reasons in the same rows as at night (his pick, Dec 30), one row for what we said before tip, and how much of the page stays (card open).",
+   "files": ["src/finalgame.ts", "src/moments.ts"],
+   "pages": ["/game/ID"],
+   "tests": ["scripts/moments-test.ts"]
+  },
+  {
    "id": "game-news",
    "name": "Home before tip: the one piece of news on a game's row",
    "kind": "page",
