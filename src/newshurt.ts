@@ -31,6 +31,9 @@ export function backOn(n: Pick<HurtNote, "c" | "lc" | "ra"> & { status?: string 
   for (const game of c.matchAll(new RegExp(`\\b(${DAYS.join("|")})(?:'s\\b|(?= (?:night |evening )?(?:against|versus|vs|at|in|to face)\\b))`, "gi"))) {
     // the named weekday on or after the report; one more than four days off is the game just played
     const ahead = (DAYS.indexOf(game[1].toLowerCase()) - new Date(from * DAY).getUTCDay() + 7) % 7, d = from + (ahead <= 4 ? ahead : ahead - 7), when = d === tonight ? "tonight" : cap(game[1].toLowerCase());
+    // "a possibility that he could return for Saturday's game" (Curry, Dec 31 2026: the list said "Not Saturday")
+    const hope = /\b(?:could|might|may|chance|possibility|hop(?:es|ing|eful)|aim(?:s|ing)|target(?:s|ing))\b(?! (?:not|miss|sit)\b)(?:(?!\b(?:not|miss|out)\b)[^.])*\b(?:return|play|suit up|debut|be back|come back|get back)\b[^.]*$/i.test(c.slice(0, game.index));
+    if (d >= today && hope && !sure) return `Maybe ${when}`;
     if (d >= today) return sure === "questionable" ? `Maybe ${when}` : sure === "probable" ? `Likely ${when}` : sure === "doubtful" ? `Doubtful ${when}` : `Not ${when}`;
   }
   if (/\ball-star break\b/i.test(c)) return "All-Star or later";
