@@ -40,7 +40,7 @@ const run = { id: 1, qid: 1, user_id: "daston", team: null, question: "Why?", mo
   for (const [k, r] of Object.entries(pages)) {
     const h = await r.text(), js = /<script data-page[^>]*>([\s\S]*?)<\/script>/.exec(h)?.[1] ?? "", bare = h.replace(/<script[\s\S]*?<\/script>/g, "");
     ok(/<\/main><div class="nav">/.test(bare) && bare.split('class="nav"').length === 2, `${k}: the bottom bar sits outside the part that is swapped`);
-    ok((bare.match(/<style data-page>/g) ?? []).length === 1 && (bare.match(/id="sheet"/g) ?? []).length === 1, `${k}: one page style and one slide-up card`);
+    ok((bare.match(/<style data-page>/g) ?? []).length === 1 && (bare.match(/id="sheet"/g) ?? []).length === 1, `${k}: one page style and one box in the middle`);
     ok(h.includes('rel="manifest"') && h.includes('rel="apple-touch-icon"'), `${k}: can go on a home screen`);
     ok(!js || js.startsWith("app.run("), `${k}: its script runs through app.run`);
     ok(!loose(js).length, `${k}: nothing keeps running after the page is left: ${loose(js).join(", ")}`);

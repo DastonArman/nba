@@ -17,7 +17,7 @@ import { playerHref } from "./links";
 import { who } from "./livewhy";
 import { cutout, duo, hasPoster, heroColors, looks, poster, standing } from "./playerart";
 import { nick } from "./rows";
-import { goFace, manOf, pageButtons } from "./nametap";
+import { goFace } from "./nametap";
 import { shortNames } from "./shortnames";
 import { playingOf, type Playing, type Star } from "./stars";
 import type { Best } from "./statspage";
@@ -193,7 +193,7 @@ const MOST_OF: Partial<Record<Habit, string>> = { ast: "to+", threes: "tp+", ftr
 function styleRows(g: G, t: Tonight, said: string[]): string {
   const h = t.styles?.teams, a = h?.[g.away.abbr], b = h?.[g.home.abbr]; if (!a || !b) return "";
   const face = (c: Clash, x: string, much: boolean) => { const s: S = nick(g.away) === x ? "away" : "home", r = { side: s, say: "", under: "", more: [], w: 0, k: (much && MOST_OF[c.k]) || "offense" }; return { pid: behind(r, g, t)?.pids[0] ?? null, team: g[s].id }; };
-  const row = (c: Clash) => { const f = c.teams.map((x, i) => face(c, x, !i)), pic = f.length > 1 ? `<span class="pl2">${f.map((m) => goFace(m.pid, poster(m, 28, true, true))).join("")}</span>` : goFace(f[0].pid, poster(f[0], 48, true, true)); return opens("hr rr", `${pic}<span><b>${typo(c.title)}</b><small>${typo(c.under)}</small></span>`, typo(c.title), `<p>${typo(`${c.under}.`)}</p><p>Something to watch for. This season, how two styles differ has said nothing about who wins.</p>${pageButtons(f.flatMap((m) => (m.pid ? manOf(m.pid) : [])))}`); };
+  const row = (c: Clash) => { const f = c.teams.map((x, i) => face(c, x, !i)), pic = f.length > 1 ? `<span class="pl2">${f.map((m) => goFace(m.pid, poster(m, 28, true, true))).join("")}</span>` : goFace(f[0].pid, poster(f[0], 48, true, true)); return opens("hr rr", `${pic}<span><b>${typo(c.title)}</b><small>${typo(c.under)}</small></span>`, typo(c.title), `<p>${typo(`${c.under}.`)}</p><p>Something to watch for. This season, how two styles differ has said nothing about who wins.</p>`); };
   const l = clashes({ nick: nick(g.away), h: a }, { nick: nick(g.home), h: b }, said); return l.length ? `<div class="sec">How the styles match up</div>${l.map(row).join("")}` : "";
 }
 
@@ -203,9 +203,9 @@ export function beforeTip(g: G, t: Tonight, full = "", /** the week’s idea, wh
   // like the live page, nobody stands alone twice: at his second reason the next man joins him
   const row = (r: Reason) => {
     const b = behind(r, g, t, pairs), own = shown(r), pids = own.length ? own : b ? (b.alone && !was.has(b.pids[0]) ? b.pids.slice(0, 1) : b.pids) : [], team = g[r.man?.of ?? r.of ?? r.side].id; if (b && pids.length === 1) was.add(pids[0]); if (pids.length > 1) pairs.add(pairOf(pids));
-    return opens("hr rr", `${pids.length > 1 ? duo(pids[0], pids[1], team, goFace) : goFace(pids[0], poster({ pid: pids[0], team }, 48, true, true))}<span><b>${typo(r.say)}</b><small>${typo(r.under)}</small></span>${r.num === undefined ? "" : `<strong>${typeof r.num === "number" ? placeMark(r.num) : esc(r.num)}<small>${esc(r.unit!)}</small></strong>`}`, typo(r.say), [...r.more, ...(b ? [b.why] : [])].map((x) => `<p>${typo(x)}</p>`).join("") + pageButtons([...new Set([...pids, ...(r.man?.pids ?? [])])].flatMap(manOf)));
+    return opens("hr rr", `${pids.length > 1 ? duo(pids[0], pids[1], team, goFace) : goFace(pids[0], poster({ pid: pids[0], team }, 48, true, true))}<span><b>${typo(r.say)}</b><small>${typo(r.under)}</small></span>${r.num === undefined ? "" : `<strong>${typeof r.num === "number" ? placeMark(r.num) : esc(r.num)}<small>${esc(r.unit!)}</small></strong>`}`, typo(r.say), [...r.more, ...(b ? [b.why] : [])].map((x) => `<p>${typo(x)}</p>`).join(""));
   };
-  return `${head ? `<p class="bhd">${typo(head)}</p>` : ""}${picture(g, t)}${groups.map((x) => `<div class="sec">${typo(x.head)}</div>${x.rows.map(row).join("")}`).join("")}${styleRows(g, t, groups.flatMap((x) => x.rows.map((r) => r.k)))}${idea}${full ? opens("hr fold", "Full preview", "Full preview", full) : ""}`;
+  return `${head ? `<p class="bhd">${typo(head)}</p>` : ""}${picture(g, t)}${groups.map((x) => `<div class="sec">${typo(x.head)}</div>${x.rows.map(row).join("")}`).join("")}${styleRows(g, t, groups.flatMap((x) => x.rows.map((r) => r.k)))}${idea}${full}`;
 }
 /** Both teams' men with this season's averages, by ESPN team id. */
 export async function menFor(env: Env, teams: string[], season: string): Promise<Record<string, TeamMan[]>> {

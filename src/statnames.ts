@@ -89,7 +89,7 @@ export const HEAD_CSS = ".hb{all:unset;box-sizing:border-box;cursor:pointer;disp
 
 /** "Non-rim" never ends up on two lines. */
 export const unsplit = (h: string) => h.replace(/(?<= )[^\s<>]+-[^\s<>]+/g, '<span style="white-space:nowrap">$&</span>');
-/** A name you can tap: the slide-up card says what it measures, and the real number when there is one. Safe HTML. */
+/** A name you can tap: a bubble beside it says what it measures, and the real number when there is one. Safe HTML. */
 export const nameTap = (x: Named, real = ""): string => opens("nmb", / \S+-/.test(x[0]) ? `<span>${unsplit(esc(x[0]))}</span>` : esc(x[0]), esc(x[0]), `<p>${esc(x[1])}</p>${real ? `<p><b>${esc(real)}</b></p>` : ""}`);
 export const NAME_CSS = ".tap{margin:0 0 14px;font-size:16px;line-height:1.4;color:var(--fg)}.nmb{all:unset;box-sizing:border-box;cursor:pointer;flex:1;min-width:0;min-height:44px;display:flex;align-items:center;text-align:left;font-size:16px;line-height:1.25;color:var(--fg)}.nmb:active{opacity:.55}.nmb:focus-visible{outline:2px solid var(--fg);outline-offset:-2px;border-radius:6px}";
 

@@ -12,7 +12,7 @@
 import type { LiveGame, PlayerLine } from "./live";
 import { besideUsual, usualBy } from "./livewhy";
 import type { GameMen } from "./gamemen";
-import { goFace, pageButtons } from "./nametap";
+import { goFace } from "./nametap";
 import { duo, hasPoster, poster } from "./playerart";
 import { nick } from "./rows";
 import { esc, opens, typo } from "./ui";
@@ -56,6 +56,6 @@ export function halftime(g: LiveGame, men: GameMen): string {
       card = `<p>${r.men.map((x) => `${esc(x.name)} has ${x.pf} fouls${min(x) ? ` and usually plays ${min(x)} minutes a game` : ""}.`).join(" ")}</p><p>A sixth foul ends a player’s night. Of the regulars with 3 or more at the half this season, about 1 in 3 got to 5 and 1 in 14 fouled out.</p>`;
       if (many && two.every((x) => hasPoster(pid(x)))) pic = duo(pid(two[0]!), pid(two[1]!), g[p.side].id, goFace);
     }
-    return opens("hr rr", `${pic}<span><b>${typo(say)}</b>${under ? `<small>${typo(under)}</small>` : ""}</span><strong>${esc(num)}<small>${unit}</small></strong>`, typo(say), card + pageButtons(r.men));
+    return opens("hr rr", `${pic}<span><b>${typo(say)}</b>${under ? `<small>${typo(under)}</small>` : ""}</span><strong>${esc(num)}<small>${unit}</small></strong>`, typo(say), card);
   }).join("")}`;
 }

@@ -13,7 +13,7 @@ import type { Why, WhyRow } from "./livewhy";
 import { edgeMark } from "./charts";
 import type { GameMen } from "./gamemen";
 import { gameNumbers } from "./gamesheet";
-import { goFace, pageButtons } from "./nametap";
+import { goFace } from "./nametap";
 import { played, standing, type Norms } from "./norms";
 import { duo, hasPoster, poster } from "./playerart";
 import { esc, opens, typo } from "./ui";
@@ -37,6 +37,6 @@ export function reasonList(w: Why, g: LiveGame, men: GameMen = {}, norms: Norms 
     const under = (r.of ? [call, men1 ?? r.under] : [r.under, call]).filter(Boolean).join(". ");
     const who = (one ? [l!.ids[0]] : two ? l!.ids : [id]).flatMap((x) => g.players.find((p) => p.id === x) ?? []); // the men in the picture
     const row = `${drawn.length > 1 ? duo(drawn[0], drawn[1], g[side].id, goFace) : goFace(drawn[0], poster({ pid: drawn[0], team: g[side].id }, 48, true, true))}<span><b>${say.replace(/mid-range/g, `<span class="nb">mid-range</span>`)}</b>${under ? `<small>${whole(typo(under), r.led?.ids.flatMap((x) => g.players.find((p) => p.id === x)?.name ?? []))}</small>` : ""}</span>${r.num ? `<strong>${numberOf(r, g, norms)}<small>${esc(r.unit ?? "")}</small></strong>` : ""}`;
-    return `${top}${opens("hr rr", row, say, `<p>${r.say ? `<b>${esc(r.fact)}</b> ` : ""}${esc(r.sub)}${call ? ` ${r.of ? "These shooters usually make" : "He usually makes"} ${r.call!.replace("usually ", "")}.` : ""}</p>${pageButtons(who)}`)}`;
+    return `${top}${opens("hr rr", row, say, `<p>${r.say ? `<b>${esc(r.fact)}</b> ` : ""}${esc(r.sub)}${call ? ` ${r.of ? "These shooters usually make" : "He usually makes"} ${r.call!.replace("usually ", "")}.` : ""}</p>`)}`;
   }).join("");
 }

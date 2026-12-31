@@ -188,10 +188,10 @@ const send=async(g,was)=>{const v=mine[g].v;try{const r=await post(g);if(r.statu
 // a tap: the ball changes and the game is carried to its place (motion.carry). A second tap in the same spot right after takes the first one back, whatever has moved under the thumb by then: another game's ball, a heading, or a link that would have opened a game
 let last=null;const flip=r=>{const g=r.dataset.g,v=+r.dataset.v,to=!lit(r),n=rest(r.dataset)===to?0:to?1:-1,was=wait[g]?wait[g].was:v;failed=false;mine[g]={v:n,till:Infinity};if(wait[g])clearTimeout(wait[g].id);wait[g]={was,id:setTimeout(()=>{delete wait[g];if(mine[g].v===was)mine[g].till=0;else send(g,was)},900)};motion.carry(r,()=>[...L.firstElementChild.children,S],()=>show(r),to)};
 D.addEventListener("click",e=>{const b=e.target.closest("[data-tap]"),r=b&&b.closest(".vt"),l=last;if(l&&l.r!==r&&l.r.isConnected&&e.detail&&Date.now()-l.at<700&&Math.hypot(e.clientX-l.x,e.clientY-l.y)<26){e.preventDefault();e.stopPropagation();last=null;flip(l.r)}else if(b){flip(r);last={r,at:Date.now(),x:e.clientX,y:e.clientY}}},true);
-D.addEventListener("click",e=>{const c=e.target.closest("[data-cal]");if(c){c.nextElementSibling.innerHTML=calendar(c.dataset.cal);shut();requestAnimationFrame(()=>{const s=document.getElementById("sheet"),m=s.querySelector(".cm [aria-current]")?.closest(".cm").previousElementSibling;if(m)s.scrollTop=m.offsetTop-s.querySelector(".cw").offsetHeight-32})}
+D.addEventListener("click",e=>{const c=e.target.closest("[data-cal]");if(c){c.nextElementSibling.innerHTML=calendar(c.dataset.cal);requestAnimationFrame(()=>{const s=document.querySelector("#tb>div"),m=s?.querySelector(".cm [aria-current]")?.closest(".cm").previousElementSibling;if(m)s.scrollTop=m.offsetTop-s.querySelector(".cw").offsetHeight-8})}
 const b=e.target.closest(".dayo [data-day]");if(b)pick(b.dataset.day)});
-// a day tapped on the calendar: the card goes, and the page is at its top with that day
-when(document,"click",e=>{const b=e.target.closest?.("#sheet .cm button");if(!b)return;document.querySelector("#sheet .grab").click();later(b.dataset.day)});
+// a day tapped on the calendar: it goes, and the page is at its top with that day
+when(document,"click",e=>{const b=e.target.closest?.("#tb .cm button");if(!b)return;shut();later(b.dataset.day)});
 // opening the tab again is about tonight; going back to it finds the night that was left
 const home=()=>{if(L.dataset.day)pick(nowDay(),true)};L.closest("main").addEventListener("opened",home);
 const more=()=>fetch("/api/live/week",{cache:"no-store"}).then(r=>r.ok?r.json():{}).then(j=>{Object.assign(nights,j)}).catch(()=>{});

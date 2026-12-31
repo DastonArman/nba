@@ -47,7 +47,7 @@ const part = (h: string, k: string) => { const at = h.indexOf(`data-p="${k}"`), 
     ok(t({ side: null, mid: "after 9 lead changes" }, 80, 80) === "Tied game after 9 lead changes", "tied"); }
   for (const s of ["away", "home"] as const) { const x = gameNumbers(live, s); ok(2 * (x.rim!.m + x.rest!.m) + 3 * x.three.m + x.ft.m === live[s].score, `the first four rows add up to the score (${s})`); }
   for (const g of [{ ...live, points: null }, { ...live, teams: null }] as LiveGame[]) ok(!/undefined|NaN/.test(renderGame(g)), "what ESPN doesn't send leaves no holes");
-  ok(renderGame(live, "WHAT WE SAID").indexOf("WHAT WE SAID") > 0 && part(renderGame(live, "WHAT WE SAID"), "game").includes("What we said before tip") && !renderGame(live).includes("What we said before tip"), "the pregame read is one tap away, and has no row without a read");
+  ok(!renderGame(live, "WHAT WE SAID").includes("WHAT WE SAID") && renderGame(live, "WHAT WE SAID").includes(`/game/${live.id}/preview`) && part(renderGame(live, "WHAT WE SAID"), "game").includes("What we said before tip") && !renderGame(live).includes("What we said before tip"), "the pregame read is one tap away, and has no row without a read");
   // nothing was dropped: every reason, with its second half in the card
   for (const r of live.why!.rows) ok(renderGame(live).includes(r.fact.replace(/&/g, "&amp;").replace(/'/g, "&#39;")), `reason kept: ${r.fact}`);
   // each reason opens with what happened, its own team's numbers under it; never the old label

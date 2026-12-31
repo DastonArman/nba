@@ -106,6 +106,7 @@ import { askFacts, askTick } from "./askstart";
 import { SEEN, welcomeTick } from "./welcome";
 import { friendTick } from "./friendfill";
 import { build, emptyPage, goRows, loginPage, nav } from "./ui";
+import { logoFile } from "./teamlogo";
 import { FONT_EXT_PATH, FONT_PATH, fontFile } from "./font";
 import { appFile } from "./appicon";
 import { reportTick } from "./gamereport";
@@ -113,7 +114,7 @@ import { storyTick } from "./gamestory";
 import { CALLBACK, callback, callbackCf, standIn, standInPage } from "./google";
 import { codePage } from "./homelink";
 import { hasNames, loadMen, withNames } from "./nametap";
-import { tapRoute, boardFragment, weekBoards, gameFragment, gamePage, gamesPage, nightPage, keepReadsFresh, liveReadTick, queuedReadTick, readyReadTick } from "./live";
+import { tapRoute, boardFragment, weekBoards, gameFragment, gamePage, previewPage, gamesPage, nightPage, keepReadsFresh, liveReadTick, queuedReadTick, readyReadTick } from "./live";
 
 export default {
   async fetch(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
@@ -310,6 +311,7 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
     }
 
     if (url.pathname === FONT_PATH) return fontFile();
+    if (req.method === "GET") { const lg = await logoFile(url.pathname); if (lg) return lg; }
     if (url.pathname === FONT_EXT_PATH) return fontFile(true);
     const af = req.method === "GET" || req.method === "HEAD" ? appFile(url.pathname) ?? (await offlineFile(env, url.pathname)) : null; if (af) return af;
     if (url.pathname.startsWith("/login/face")) { const wait = await tooFast(env, "STRANGERS", await network(req, env.SESSION_SECRET)), r = wait ?? (await faceLogin(req, env, url)); if (r) return r; }
@@ -394,6 +396,7 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
     if (gn) return nightPage(env, gn[1], liveOpts.peek, user.id);
     const gm = url.pathname.match(/^\/game\/(\d{6,12})$/);
     if (gm) return gamePage(env, gm[1], liveOpts);
+    const pm = url.pathname.match(/^\/game\/(\d{6,12})\/preview$/); if (pm) return previewPage(env, pm[1], liveOpts);
     const frag = (html: string) => new Response(html, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "x-build": build.id } });
     if (url.pathname === "/api/live/board") return frag(await boardFragment(env, user.id, fetch, new Date(), url.searchParams.get("day")));
     if (url.pathname === "/api/live/week") return Response.json(await weekBoards(env, user.id), { headers: { "cache-control": "no-store" } });

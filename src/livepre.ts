@@ -266,5 +266,7 @@ export function readParts(r: PreRead, g: { away: Side; home: Side }, /** visitor
 export function renderRead(r: PreRead, g: { away: Side; home: Side }, bare = false, costs?: Costs, asked = false, tap?: HurtTap): string {
   const p = readParts(r, g, bare, costs, asked, tap); return p ? `${p.verdict ? `<p class="pv">${esc(p.verdict)}</p>` : ""}${p.season}${p.out}${p.watch}${p.players}${p.foot}` : "";
 }
+/** The preview page (`previewPage` in src/live.ts): the shape it had in the card, with the page's own title over it. */
+export const PREVIEW_CSS = ".pvp{margin-top:18px}.pvp>.hr:first-child,.pvp>.sec:first-child{border-top:0;margin-top:0}";
 export const READ_CSS = `.qt{margin:8px 0 0}.by{font-size:14px;color:var(--mut)}
-#sheet .pv{font-size:22px;font-weight:700;line-height:1.24;letter-spacing:-.02em;margin:0;max-width:none;color:var(--fg);text-wrap:pretty}.why td>em{font-style:normal;background:var(--pale);color:var(--fg);font-weight:600;font-size:14px;padding:1px 6px;border-radius:4px;white-space:nowrap}`;
+.pv{font-size:22px;font-weight:700;line-height:1.24;letter-spacing:-.02em;margin:0;max-width:none;color:var(--fg);text-wrap:pretty}.why td>em{font-style:normal;background:var(--pale);color:var(--fg);font-weight:600;font-size:14px;padding:1px 6px;border-radius:4px;white-space:nowrap}`;

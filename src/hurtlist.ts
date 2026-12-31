@@ -10,7 +10,7 @@ import { teamNick } from "./rows";
 import type { Env } from "./ingest";
 import { manyNights, recordOf } from "./gamelog";
 import { onlyTraded } from "./hurt";
-import { day, hurtCard, HURT_CARD_CSS, ny, typo, wrong, type HurtMan, type Spell } from "./hurtcard";
+import { day, faced, hurtCard, HURT_CARD_CSS, ny, typo, wrong, type HurtMan, type Spell } from "./hurtcard";
 import { seasonOf } from "./live";
 import { caught } from "./log";
 import { backOn, soonest } from "./newshurt";
@@ -92,7 +92,7 @@ export function renderHurt(d: HurtList | null, now: Date, visitor: boolean, team
   const all = d.men.map((m) => { const b = backOn(m, now); return { m, b, g: groupOf(b, now) }; }), names = groupNames(all.map((x) => x.b)), seen = new Date(d.seen), late = +now - +seen > 6 * 3600_000;
   const plain = (g: number, b: string) => (g === 0 && /^Maybe/.test(b) && !/next game/.test(names[0])) || g === 1 || (g === 2 && !/next game/.test(names[2])) || g > 4; // the group's name already says it
   const order = [...all].sort((x, y) => x.g - y.g || (x.g === 4 ? soonest(x.b, now) - soonest(y.b, now) : 0)), at = new Map(order.map((x, i) => [x, i])); // best first inside a group: `men` is, and the sort keeps it
-  const rows = all.map((x, i) => { const { m, b, g } = x, face = poster({ pid: m.pid, team: m.team }, 44, true, true); return `<li data-t="${esc(m.nick)}" data-g="${g}" data-o="${at.get(x)}">${opens(`hm${plain(g, b) ? " q" : ""}`, `${i < FACES ? face : face.replace("<image href=", "<image data-f=")}<span><b>${typo(m.name)}</b><small><i>${esc(m.nick)}, </i><u>${typo(wrong(m.c, m.lc)) || "no reason given"}</u></small></span><em>${b}</em>`, typo(m.name), hurtCard(m, now, visitor))}</li>`; }).join("");
+  const rows = all.map((x, i) => { const { m, b, g } = x, face = poster({ pid: m.pid, team: m.team }, 44, true, true); return `<li data-t="${esc(m.nick)}" data-g="${g}" data-o="${at.get(x)}">${opens(`hm${plain(g, b) ? " q" : ""}`, faced(i < FACES ? face : face.replace("<image href=", "<image data-f="), m.espn) + `<span><b>${typo(m.name)}</b><small><i>${esc(m.nick)}, </i><u>${typo(wrong(m.c, m.lc)) || "no reason given"}</u></small></span><em>${b}</em>`, typo(m.name), hurtCard(m, now, visitor, { row: true }))}</li>`; }).join("");
   const when = seen.toLocaleString("en-US", { ...(late ? { weekday: "long" as const } : {}), hour: "numeric", minute: "2-digit", timeZone: "America/New_York" }).replace(/^(\w+day)(?:,| at)? /, "$1, ");
   const told = topStories(hurtStories(d.men, teams, now));
   return `${top}${told ? `${told}<h2 class="t2">Everyone</h2>` : ""}<p class="sub hs1">${d.men.length} players, as of ${when}.</p><div class="sg" id="hs" role="group" aria-label="Sort by">${["Stars first", "Return date", "By team"].map((x, i) => `<button type="button" aria-pressed="${!i}"><span>${x}</span></button>`).join("")}</div><div id="hl" data-names="${esc(JSON.stringify(names))}"><ul>${rows}</ul></div>`;

@@ -338,6 +338,26 @@
    ],
    "instead": "Empty the list: the chances were as good without it on five past seasons.",
    "without": "A popular starter such as Curry reads lower than he should until starters are named."
+  },
+  {
+   "id": "team-logos",
+   "name": "Team logos (NBA, read from ESPN)",
+   "gives": "The logo beside each team's name in the list that picks a team on Best players, and nowhere else",
+   "hosts": [
+    "a.espncdn.com"
+   ],
+   "rows": [],
+   "kept": "nothing in a database: src/teamlogo.ts reads a picture when a phone asks for it, kept a week in the cache",
+   "money": "ask",
+   "terms": [
+    {
+     "says": "The logos belong to the NBA, whose terms ask for written permission. He was told so on the card and picked them for a few friends",
+     "url": null,
+     "read": null
+    }
+   ],
+   "instead": "The names alone with a dot in the team's color, as before Dec 31 2026.",
+   "without": "Each team shows a round block of its color beside its name, by itself."
   }
  ],
  "notData": {
