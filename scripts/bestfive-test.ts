@@ -58,8 +58,8 @@ ok(also(box({ pts: 18, reb: 15, ast: 7, stl: 5 }), 1) === "18 points, 7 assists,
   ok((await bestOf(env, "2026-12-01", [])) === "" && (await bestOf(env, `x"') --`, [])) === "", "nothing for a night that isn't worked out");
   const set = (m: number) => { db.exec("DELETE FROM pregame_estimates"); db.prepare("INSERT INTO pregame_estimates VALUES (?,?,?)").run(r.id, m, JSON.stringify({ rating: { home: 5, away: -2 }, lost: { home: 0, away: 0 } })); }, page = () => nightResults(env, r.night);
   put("401910179", r.night, []); set(7.4); db.prepare("INSERT INTO pregame_estimates VALUES ('401910179',-10,?)").run(JSON.stringify({ rating: { home: 5, away: -2 }, lost: { home: 0, away: 0 } }));
-  const p = await page(); ok(p.indexOf("Unexpected") >= 0 && p.indexOf("Unexpected") < p.indexOf("Best performances") && p.indexOf("Best performances") < p.indexOf("Went as expected"), "between Unexpected and Went as expected (his pick)");
-  set(-10); const q = await page(); ok(q.indexOf("Best performances") > q.indexOf("Went as expected") && q.split("Best performances").length === 2, "after the games on a night with no surprise, and once");
+  const p = await page(); ok(p.indexOf("Unexpected") >= 0 && p.indexOf("Unexpected") < p.indexOf("Best performances") && p.indexOf("Best performances") < p.indexOf(">Other games<"), "between Unexpected and the rest (his pick)");
+  set(-10); const q = await page(); ok(q.indexOf("Best performances") > q.indexOf(">All games<") && q.includes(">All games<") && q.split("Best performances").length === 2, "after the games on a night with no surprise, and once");
 
   const pid = [...Array(3000).keys()].find((i) => hasPoster(i))!, seen = { by: { [top.id]: flat(5) }, past: { [top.id]: STATS.map(() => flat(2)) }, faces: {} as Record<string, number> }, live = { ...r, state: "in", period: 4, clock: "3:00" } as any, L = bestTonight([live], seen, new Date("2026-12-24T03:00:00Z"));
   ok(/Best so far tonight/.test(L) && /Still playing: /.test(L) && !/Best of his|best game/.test(L), "during a game it says he is still playing");

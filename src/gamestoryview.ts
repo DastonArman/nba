@@ -1,7 +1,7 @@
 /** How a written explanation looks on a finished game's page, and the list of a night's results. The numbers come from the saved report; the words from gamestory.ts. */
 import { lionHead } from "./lion";
 import { heroHead } from "./hometop";
-import { nightStories } from "./nightstories";
+import { nightStories, scoreGrid } from "./nightstories";
 import { inShort, plainName, shortName, writtenOut } from "./shortnames";
 import type { Env } from "./ingest";
 import { esc, opens, teamDot } from "./ui";
@@ -84,9 +84,9 @@ export function storyLast(s: GameStory, g: LiveGame): string {
 }
 export const storySources = (s: GameStory) => (s.sources.length ? opens("hr fold", "Sources", "Sources", `<ul class="so">${s.sources.map((x) => `<li>${x.url ? `<a href="${esc(x.url)}" rel="noopener">${typo(x.name)}</a>` : typo(x.name)}, ${day(x.date)}</li>`).join("")}<li>Box score and plays: ESPN. Season numbers: PBPStats.</li></ul>`) : "");
 
-/** A night's finals, biggest surprise first (src/surprise.ts), then a quiet list of the games that went about as expected. A night from before margins were saved is a plain list in time order. `head` is the heading, so the order can be named beside it. `peek` shows explanations that are not live yet. */
+/** A night's finals, biggest surprise first (src/surprise.ts), then the rest: Close games and Other games, never "Went as expected" (Daston, Dec 31 2026, on Rockets 105, Warriors 106 under it: "that is expected in a way, sure"). A night from before margins were saved is a plain list in time order. `head` is the heading, so the order can be named beside it. `peek` shows explanations that are not live yet. */
 /** `who` = the person signed in, who sees what each of them marked. Nobody signed in: no marks, no names. */
-export async function nightResults(env: Env, night: string, peek = false, head = "", who: string | null = null, /** under tonight's games: its own title, and Lion stays with tonight */ home = false, /** on home, opened from the line on top: "last night", "on Nov 21". Its headline is the night's biggest story, and no group repeats it */ day = ""): Promise<string> {
+export async function nightResults(env: Env, night: string, peek = false, head = "", who: string | null = null, /** on home, opened from the line on top: "last night", "on Nov 21". Its headline is the night's biggest story, and no group repeats it */ day = ""): Promise<string> {
   const l = await findReports(env, { night, limit: 16 }).catch(() => [] as GameReport[]); if (!l.length) return "";
   const [said, saved, taps, best, then] = await Promise.all([Promise.all(l.map(async (r) => [r.id, await readStory(env, r.id, peek)] as const)).then((x) => new Map(x)), outlooks(env.DB, l.map((r) => r.id)).catch((e) => { console.warn("expected margins for a night:", e); return new Map<string, Outlook>(); }),
     who ? tapsOn(env, l.map((r) => r.id), ownerOf(who)).catch((e) => { console.warn("marks for a night:", e); return new Map() as Awaited<ReturnType<typeof tapsOn>>; }) : new Map() as Awaited<ReturnType<typeof tapsOn>>, bestOf(env, night, l).catch((e) => { console.warn("best performances of a night:", e); return ""; }), starsThen(env, night).catch((e) => { console.warn("stars of a night:", e); return () => []; })]);
@@ -96,21 +96,25 @@ export async function nightResults(env: Env, night: string, peek = false, head =
   const duo = (g: GameReport, line = false) => bothTeams(g, (t) => then(g, t), undefined, line), last = (g: GameReport) => { const x = `${ot(g) ? "<b>Overtime.</b> " : ""}${typo(firstSentence(why(g)))}`; return x && `<span class="y">${x}</span>`; };
   const row = (g: GameReport, inside: string, cls = "") => `<div class="nr1 hasgo${cls}"><a class="rowgo" href="${href(g)}" aria-label="${esc(`${nick(g.away)} at ${nick(g.home)}`)}"></a>${inside}</div>`; // the names on it open the players (src/nametap.ts)
   const top = big.map(({ g, s }) => row(g, `<span class="sv1"><b>${s.tag}</b><span>${esc(surpriseWords(s, g))}</span>${mark(g)}</span>${duo(g, true)}${rowLine(g, 58)}${last(g)}`)).join("");
-  const low = quiet.map(({ g }) => row(g, `${duo(g)}${ot(g) ? `<span class="y">Overtime</span>` : ""}${mark(g)}`, " qr")).join("");
+  const gap = (g: GameReport) => Math.abs(g.home.score - g.away.score), tight = (g: GameReport) => g.period > 4 || gap(g) <= CLOSE, calm = (l: { g: GameReport }[]) => l.map(({ g }) => row(g, `${duo(g)}${ot(g) ? `<span class="y">Overtime</span>` : ""}${mark(g)}`, " qr")).join(""), near = quiet.filter((x) => tight(x.g)).sort((a, b) => gap(a.g) - gap(b.g)), far = quiet.filter((x) => !tight(x.g));
   const plain = rest.map((r) => row(r, `${duo(r, true)}${rowLine(r, 58)}${last(r)}${mark(r)}`)).join("");
-  const over = (t: string, pose: "sniff" | "nap") => (home || day ? `<h2 class="gh">${t}</h2>` : lionHead(t, pose));
+  const over = (t: string, pose: "sniff" | "nap") => (day ? `<h2 class="gh">${t}</h2>` : lionHead(t, pose));
+  const low = `${near.length ? `<h2 class="gh cg">Close games</h2>${calm(near)}` : ""}${far.length ? (top || near.length ? over("Other games", "nap") : day ? "" : over("All games", "nap")) + calm(far) : ""}`;
   const first = day ? nightStories(l, new Map([...saved].map(([id, o]) => [id, o.margin])))[0] : undefined;
-  if (day) return `${first ? heroHead(esc(first.short), "sniff") : ranked ? heroHead(`No surprises ${day}`, "nap") : heroHead(`${l.length === 1 ? "One game" : `${l.length} games`} ${day}`)}${top}${top ? best : ""}${low ? (top ? over("Went as expected", "nap") : "") + low : ""}${ranked && plain ? `<h2 class="gh qh">No estimate for these</h2>` : ""}${plain}${top ? "" : best}`;
+  if (day) return `${first ? heroHead(esc(first.short), "sniff") : ranked ? heroHead(`No surprises ${day}`, "nap") : heroHead(`${l.length === 1 ? "One game" : `${l.length} games`} ${day}`)}${top}${top ? best : ""}${low}${ranked && plain ? `<h2 class="gh qh">No estimate for these</h2>` : ""}${plain}${top ? "" : best}`;
   const open = `<div class="hd">${head}</div>${top ? over("Unexpected", "sniff") : ""}`;
-  return `${open}${top}${top ? best : ""}${low ? over("Went as expected", "nap") + low : ""}${ranked && plain ? `<h2 class="gh qh">No estimate for these</h2>` : ""}${plain}${top ? "" : best}`;
+  return `${open}${top}${top ? best : ""}${low}${ranked && plain ? `<h2 class="gh qh">No estimate for these</h2>` : ""}${plain}${top ? "" : best}`;
 }
+/** A game decided by this much or in overtime was close: the league's own line for clutch time. */
+const CLOSE = 5;
 const longDay = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
-/** Under tonight's games until the first tip: the last finished night. Earlier ones open from the line on top (src/hometop.ts). Nothing until the explanations are live. */
-export async function lastNight(env: Env, before: string, peek = false, who: string | null = null): Promise<string> {
+/** Under tonight's games until the first tip: the last finished night's best performances, and its scores whenever they aren't on top already (STORIES_CSS in src/nightstories.ts hides these then). The night in full, with everyone's stars, opens from the line on top (src/hometop.ts). Nothing until the explanations are live. */
+export async function lastNight(env: Env, before: string, peek = false): Promise<string> {
   const m = await storyMode(env); if (m === "off" || (m === "preview" && !peek)) return "";
-  const nights = (await env.DB.prepare("SELECT DISTINCT night FROM game_reports WHERE status = 'ok' AND night < ? ORDER BY night DESC LIMIT 1").bind(before).all<{ night: string }>().catch(() => ({ results: [] as { night: string }[] }))).results.map((x) => x.night); if (!nights.length) return "";
+  const night = (await env.DB.prepare("SELECT MAX(night) night FROM game_reports WHERE status = 'ok' AND night < ?").bind(before).first<{ night: string | null }>().catch(() => null))?.night, l = night ? await findReports(env, { night, limit: 16 }).catch(() => [] as GameReport[]) : []; if (!night || !l.length) return "";
   const was = new Date(Date.parse(`${before}T12:00:00Z`) - 86400_000).toISOString().slice(0, 10); // the last finished night can be days ago
-  return `${await nightResults(env, nights[0], peek, `<h2 class="lnh">${nights[0] === was ? "Last night" : longDay(nights[0])}</h2>`, who, true)}`;
+  const best = await bestOf(env, night, l).catch((e) => { console.warn("best performances of a night:", e); return ""; }), title = `<h2 class="lnh">${night === was ? "Last night" : longDay(night)}</h2>`;
+  return best ? `${title}<div class="mgs">${scoreGrid(l)}</div>${best}` : `<div class="mgs">${title}${scoreGrid(l)}</div>`;
 }
 export const nightTitle = longDay;
 
@@ -118,7 +122,7 @@ export const STORY_CSS = `.sn{margin:8px 0 0;font-size:14px;color:var(--mut)}.rr
 .hd{display:flex;justify-content:space-between;align-items:center;gap:12px}.hd h1{margin:0}.hd span{color:var(--mut);font-size:14px;white-space:nowrap}.hd+.nr1,.lh+.nr1,.gh+.nr1{border-top:0}
 .nr1{display:block;position:relative;padding:14px 0;border-top:1px solid var(--line);text-decoration:none}.nr1 .gl{margin-top:9px}.nr1 .gl svg{border-radius:7px}.nr1 .y{display:block;margin-top:9px;font-size:16px;line-height:1.38;color:var(--body)}.nr1 .y b{color:var(--fg);font-weight:600}.nr1 .sv1{margin-bottom:9px}
 .sv1{display:grid;gap:1px;position:relative}.sv1>.mks{position:absolute;right:0;top:-2px}.sv1:has(.mks){padding-right:44px;min-height:52px;align-content:start}.sv1 b{font-size:22px;font-weight:700;letter-spacing:-.02em;line-height:1.2}.sv1 span{font-size:16px;color:var(--body)}
-.qh{margin-top:22px;color:var(--mut)}.nr1>.mks{position:absolute;right:0;top:9px}.nr1:has(>.mks) .pt{padding-right:44px}.nr1:has(>.mks){min-height:50px}.qr{padding:11px 0}.qr .y{margin-top:4px}
+.cg{min-height:0;margin-bottom:8px;padding-bottom:3px;border-bottom:1.9px solid var(--fg)}.qh{margin-top:22px;color:var(--mut)}.nr1>.mks{position:absolute;right:0;top:9px}.nr1:has(>.mks) .pt{padding-right:44px}.nr1:has(>.mks){min-height:50px}.qr{padding:11px 0}.qr .y{margin-top:4px}
 .st ol,.st ul{margin:0;padding:0;list-style:none}.st li{padding:0 0 15px;font-size:18px;line-height:1.48;color:#262f3e}.st li b{color:var(--fg);font-weight:700}.shc{font-size:16px;color:var(--mut);margin:6px 0 0}
 .two{display:grid;gap:22px}.two h3{display:flex;align-items:center;gap:9px;margin:4px 0 0;font-size:18px}
 .hb p{margin:12px 0 0;color:var(--mut);font-size:14px}.hb ul{list-style:none;margin:0;padding:0}.hb li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 12px;align-items:baseline;padding:8px 0}.hb li+li{border-top:1px solid var(--line)}.hb b{font-weight:600}.hb strong{font-size:22px;letter-spacing:-.03em;line-height:1.2;white-space:nowrap}.hb small{font-size:16px;font-weight:500;letter-spacing:0}.hb li span{grid-column:1/3;font-size:16px;line-height:1.38;color:var(--body)}

@@ -9,6 +9,7 @@
 import { facesOf, gameScore, HUGE, type Faces } from "./bestfive";
 import { findReports } from "./gamereport";
 import type { Env } from "./ingest";
+import { dotOf } from "./gamelist";
 import { nightOf, seasonOf, type LiveGame, type PlayerLine } from "./live";
 import { heroHead } from "./hometop";
 import { bigFact } from "./livewhy";
@@ -23,7 +24,7 @@ type S = "home" | "away";
 export interface NightStory { game: string; /** whose story it is */ side: S; /** ESPN id of the man in the picture */ man: string | null; head: string; line: string; /** the headline on a tile */ short: string; /** the headline of that game's own page: what the tile said, with its detail */ page: string; /** how big, only for the order */ size: number }
 export const MOST_STORIES = 3;
 /** Raise when a rule or its words change, so the saved morning is worked out again. */
-const STORIES_V = 3;
+const STORIES_V = 4;
 
 const other = (s: S): S => (s === "home" ? "away" : "home");
 /** His line without his points, which the headline has. */
@@ -79,6 +80,14 @@ export function storiesTonight(games: G[], all: number, expected: Map<string, nu
 }
 
 /* ---------- the morning after ---------- */
+/** What a score needs once its night is over. */
+export type Final = Pick<LiveGame, "id" | "start" | "home" | "away">;
+const by = (g: Final) => Math.abs(g.home.score - g.away.score);
+/**
+ * Every score of a night, two side by side, the closest game first (his pick "1. Scores under the story", Dec 31 2026, over one row to tap and over last night's full list above today's, after "I was having a harder time than I thought to
+ * go catch up on last night's games"). The one list of games without faces beside the teams, said on the card he tapped: the same games with faces are Last night in the line on top. Each score opens its game.
+ */
+export const scoreGrid = (l: Final[]) => `<div class="mg">${[...l].sort((a, b) => by(a) - by(b) || a.start.localeCompare(b.start) || a.id.localeCompare(b.id)).map((g) => `<a href="/game/${esc(g.id)}">${(["away", "home"] as const).map((s) => `<span${g[s].score > g[other(s)].score ? ' class="w1"' : ""}>${dotOf(g, s)}<b>${esc(nick(g[s]))}</b><i>${g[s].score}</i></span>`).join("")}</a>`).join("")}</div>`;
 const KEY = "night:stories", dash = (ymd: string) => ymd.replace(/^(\d{4})(\d\d)(\d\d)$/, "$1-$2-$3"), before = (now: Date) => new Date(Date.parse(`${dash(nightOf(now))}T12:00:00Z`) - 86400_000).toISOString().slice(0, 10);
 /** Cron, every five minutes: last night's stories, worked out again when one of its games was added or corrected, so home reads one small row. */
 export async function nightStoriesTick(env: Env, now = new Date()): Promise<boolean> {
@@ -86,17 +95,20 @@ export async function nightStoriesTick(env: Env, now = new Date()): Promise<bool
   const night = before(now), r = await env.DB.prepare("SELECT COUNT(*) n, MAX(saved_at) at FROM game_reports WHERE status='ok' AND season=? AND night=?").bind(seasonOf(now), night).first<{ n: number; at: number | null }>(); if (!r?.n) return false;
   const sig = `${STORIES_V}:${night}:${r.n}:${r.at}`; if ((await env.DB.prepare("SELECT json_extract(value,'$.sig') sig FROM kb_report WHERE key = ?").bind(KEY).first<{ sig: string }>())?.sig === sig) return false;
   const games = await findReports(env, { night, limit: 16 }), [saved, faces] = await Promise.all([outlooks(env.DB, games.map((g) => g.id)), facesOf(env)]);
-  await env.DB.prepare("INSERT OR REPLACE INTO kb_report (key, value) VALUES (?, ?)").bind(KEY, JSON.stringify({ sig, night, l: draw(nightStories(games, new Map([...saved].map(([id, o]) => [id, o.margin]))), games, faces) })).run();
+  await env.DB.prepare("INSERT OR REPLACE INTO kb_report (key, value) VALUES (?, ?)").bind(KEY, JSON.stringify({ sig, night, l: draw(nightStories(games, new Map([...saved].map(([id, o]) => [id, o.margin]))), games, faces), scores: games.map((g): Final => ({ id: g.id, start: g.start, home: g.home, away: g.away })) })).run();
   return true;
 }
 /** Until when the morning looks back: by late afternoon the evening is what matters. */
 const TILL = 16;
-/** The same stories as at night, side by side over today's games (his pick "1. Three faces", the same night). From 6 AM to 4 PM in New York, and only for the night just gone. */
+/** The same stories as at night, side by side over today's games (his pick "1. Three faces", the same night), and every score under them. A night without a story is its scores alone, with Lion asleep. From 6 AM to 4 PM in New York, and only for the night just gone. */
 export async function storiesMorning(env: Env, now = new Date()): Promise<string> {
   const h = +new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hour: "numeric", hourCycle: "h23" }).format(now); if (h < 6 || h >= TILL) return "";
-  const r = await env.DB.prepare("SELECT value FROM kb_report WHERE key = ?").bind(KEY).first<{ value: string }>(), d = r && (JSON.parse(r.value) as { night: string; l: Drawn[] }); if (!d?.l.length || d.night !== before(now)) return "";
-  return `${heroHead(d.l.length > 1 ? "Last night’s biggest stories" : "Last night’s biggest story", "sniff")}${drawAll(d.l)}`;
+  const r = await env.DB.prepare("SELECT value FROM kb_report WHERE key = ?").bind(KEY).first<{ value: string }>(), d = r && (JSON.parse(r.value) as { night: string; l: Drawn[]; scores?: Final[] }); if (!d || d.night !== before(now)) return "";
+  const all = d.scores?.length ? scoreGrid(d.scores) : "", title = "Last night’s scores"; if (!d.l.length) return all && `${heroHead(title, "nap")}${all}`;
+  return `${heroHead(d.l.length > 1 ? "Last night’s biggest stories" : "Last night’s biggest story", "sniff")}${drawAll(d.l)}${all && `<h2 class="gh">${title}</h2>${all}`}`;
 }
-export const STORIES_CSS = `.s3{display:grid;grid-template-columns:72px minmax(0,1fr);gap:14px;align-items:center;padding:13px 0;border-top:1px solid var(--line);text-decoration:none;color:inherit}.s3:active{opacity:.55}.lh+.s3{border-top-color:transparent}.s3 b{display:block;font-size:22px;line-height:1.18;letter-spacing:-.02em;text-wrap:balance}.s3 small{display:block;margin-top:3px;font-size:16px;line-height:1.35;color:var(--body)}
+export const STORIES_CSS = `/* the scores are on the page once: over today's games in the morning, under them from late afternoon until the first tip */
+.mg{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:28px;margin-bottom:10px}#live:has(.mg)~.last .mgs{display:none}.mg a{display:block;padding:9px 0;border-top:1px solid var(--line);text-decoration:none;color:var(--body);touch-action:manipulation}.mg a:active{opacity:.55}.mg a:nth-child(-n+2){border-top:0}.mg span{display:flex;align-items:center;gap:8px;font-size:16px;line-height:24px}.mg b{flex:1;min-width:0;font-weight:500}.mg span>i:last-child{font-style:normal;font-variant-numeric:tabular-nums}.mg .w1{color:var(--fg)}.mg .w1 :is(b,i){font-weight:700}
+.s3{display:grid;grid-template-columns:72px minmax(0,1fr);gap:14px;align-items:center;padding:13px 0;border-top:1px solid var(--line);text-decoration:none;color:inherit}.s3:active{opacity:.55}.lh+.s3{border-top-color:transparent}.s3 b{display:block;font-size:22px;line-height:1.18;letter-spacing:-.02em;text-wrap:balance}.s3 small{display:block;margin-top:3px;font-size:16px;line-height:1.35;color:var(--body)}
 .t3{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:7px;margin:12px 0 8px}.t3 a{position:relative;display:block;overflow:hidden;height:196px;padding:12px 7px 12px 9px;border-radius:16px;text-decoration:none;touch-action:manipulation;-webkit-tap-highlight-color:transparent;transition:transform .18s}.t3 a:active{transform:scale(.96);filter:brightness(.93);opacity:1}.t3 b{position:relative;z-index:1;display:block;font-size:16px;line-height:1.2;font-weight:700;letter-spacing:-.035em;text-wrap:balance}.t3 svg{position:absolute;left:50%;bottom:-6px;transform:translateX(-50%)}
 @media(max-width:380px){.t3 b{font-size:14px}}@media(prefers-reduced-motion:reduce){.t3 a{transition:none}.t3 a:active{transform:none}}`;
