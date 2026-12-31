@@ -21,8 +21,8 @@ export const fmtDate = (iso: string | null) =>
  * Color means one thing each: a team's color is that team, a word or two on soft gray (--pale) is our own judgment (his pick over yellow, Dec 28 2026), red (--warn) is something broken. Nothing else is colored.
  */
 const CSS = `
-@font-face{font-family:Wix;src:url(${FONT_PATH}) format("woff2");font-weight:400 800;font-display:swap}
 @font-face{font-family:Wix;src:url(${FONT_EXT_PATH}) format("woff2");font-weight:400 800;font-display:swap;unicode-range:U+0100-02BA,U+1E00-1E9F}
+@font-face{font-family:Wix;src:url(${FONT_PATH}) format("woff2");font-weight:400 800;font-display:swap}
 :root{color-scheme:light;--bg:#fff;--card:#fff;--fg:#0c1220;--mut:#5b6474;--body:#3a4352;--line:#e8eaee;--pale:#eef1f5;--chip:#eef1f5;--acc:#0c1220;--warn:#b3261e;--dock:63px}
 @view-transition{navigation:auto}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}html{-webkit-text-size-adjust:100%}body{overflow-wrap:break-word;margin:0;background:var(--bg);color:var(--fg);font:16px/1.45 Wix,system-ui,sans-serif}body:has(>.nav){min-height:100lvh}
