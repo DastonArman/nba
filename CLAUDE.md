@@ -2,6 +2,10 @@
 
 Three Workers: `src/` is `nba-kb` (the site; merging to `main` deploys it), `stats/` is `nba-stats` (writes the stats database; deploys on merge when `stats/` changes, after its own tests) and `guard/` is `nba-guard` (nightly backups, alert emails, see `guard/README.md`; deploys on merge). `src/` may import from `stats/src/`, and only reads the stats database.
 
+## The standard, read first
+
+Before drawing, building or wording anything someone sees, read `docs/standard.md` (Daston, Dec 31 2026: a guide to "enforce standards like this across all new features we add always"). The first line of it: "not just show numbers, but like do the analysis for them and give them the insight from it". Hold a mock up against it before he sees it, and a page before it goes live: when a page looks different, the pull request's text needs `Read cold:` and `Exceptions:`, a new page also `Job:` and a line for each base principle (`node scripts/standard.mjs form`), or the check `standard` is red. An exception is fine on purpose, written in the part's row. When he corrects how something reads or looks, sharpen the guide's line in the same change.
+
 ## One home for each fact
 
 Two features that show the same fact call the same code. Before computing a number, look here. If the fact is missing, add its home and a row in the same change.
@@ -208,7 +212,7 @@ Two features that show the same fact call the same code. Before computing a numb
 
 ## Polish
 
-Every part has a row in `docs/parts.json`: how good it is, what was looked at, what is still an estimate, what to improve next, and Daston's own words about it. Read the row before changing a part (`node scripts/parts.mjs show live.ts`) and update it in the same change. The minimum each part must clear is in `docs/polish.md`. "Done" is Daston's word, never yours.
+Every part has a row in `docs/parts.json`: how good it is, what was looked at, what is still an estimate, what to improve next, and Daston's own words about it. Read the row before changing a part (`node scripts/parts.mjs show live.ts`) and update it in the same change. The minimum each part must clear is in `docs/standard.md` (pages and answers) and `docs/polish.md` (data and safety). "Done" is Daston's word, never yours.
 
 ## Tests
 

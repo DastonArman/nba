@@ -1,5 +1,5 @@
 {
- "bar": 2,
+ "bar": 3,
  "parts": [
   {
    "id": "nametap",
@@ -391,7 +391,7 @@
    "kind": "page",
    "state": "meets",
    "checked": "2026-12-30",
-   "bar": 1,
+   "bar": 1, "exceptions": [{"line": "P2", "why": "A tapped ball carries its game to the group it now belongs to; a second tap in the same spot still undoes it", "whose": "his pick", "day": "2026-12-30"}],
    "daston": [{"day": "2026-12-27", "words": "look through all the games, and then we pick out the ones we might want to watch", "about": "what home is for"}, {"day": "2026-12-27", "words": "we def need to rank starts within this list better", "about": "the order of each team's stars"}, {"day": "2026-12-27", "words": "im not perfectly in love with our circle idea and im still considering changing to either thumbs up/down or something else", "about": "how a game is tapped"}, {"day": "2026-12-27", "words": "1. + and × (card)", "about": "how a game is tapped, over thumbs and × only on our picks"}, {"day": "2026-12-27", "words": "im not in love with the yellow callout things you are doing here visually", "about": "yellow boxes around our reasons; he picked a thin yellow edge instead (card)"}, {"day": "2026-12-27", "words": "i really hate when i tap on a button like the + or x buttons you proposed and then the UI elements all shift", "about": "every button on the site"}, {"day": "2026-12-27", "words": "when we tap + or x on a game, the yellow bar should change too, and all changes like this should be live for all viewers of the site", "about": "the yellow edge"}, {"day": "2026-12-27", "words": "the overlap time is not reallly improtant to show", "about": "the line under the games you want; removed"}, {"day": "2026-12-27", "words": "i didnt expect to see win % as the default line actually, i assume it would be the score line haha.", "about": "the unlabeled win chance line on a live game; he then chose to keep win chance, clearly labeled (card)"}, {"day": "2026-12-27", "words": "i do wonder if itd be nice to have abilit yto swap to score on the home page like how we do it on the game pages", "about": "the Win chance / Lead switch beside On now"}, {"day": "2026-12-27", "words": "it should be more clear wchich games I have x'd because i was confused why some games are light grey vs regular", "about": "a game marked ×; now the × fills in like the +, and the whole row fades, note included"}, {"day": "2026-12-27", "words": "can we make \"lead\" the default view on the home page, but win chance i want still as option", "about": "the live line on home; replaces win chance first, for home only"}, {"day": "2026-12-28", "words": "you are putting spurs by 1 and  san anton leads by 1 twice here, redunandant. same with all the other games too", "about": "the lead said over and under a live game's line; now once, with only the biggest reason under it"},
    {"day": "2026-12-28", "words": "each line has independent y axis, so theres no sense of \"oh this game was close the whole time\" vs \"oh this game had huge swings the entire game\"", "about": "every lead graph now has one scale, 20 points each way"},
    {"day": "2026-12-28", "words": "i do want to not cut off values if they go beyond 20. iw ant to auto adjust to show the full trend in those cases", "about": "a game whose lead passed 20 stretches its own graph"},
@@ -1044,8 +1044,8 @@
    "id": "hurtlist",
    "name": "Everyone who's hurt",
    "kind": "page",
-   "state": "not checked",
-   "bar": 1,
+   "state": "below",
+   "bar": 3, "proof": "Dec 31, held up against docs/standard.md: the first two screens drawn at 390 px and looked at by a thread that did not build it.", "misses": ["B1: 108 names in a row, and nothing says which injuries change the most for a team"], "checked": "2026-12-31",
    "estimates": [
     {
      "what": "\"Within a month\" counts the earliest date a note gives; \"weeks\" with no number counts as a month",
@@ -1075,7 +1075,7 @@
     "about": "the mock's hint under injured names: there is none now"
    }
    ],
-   "next": "Faces past the first 20 load while scrolling, because the site stops an address asking for 100 things in 10 seconds. Read a week of notes against what the page says (back, what is wrong, who is left off). Past seasons' injuries have no source yet.",
+   "next": "Open Everyone who's hurt with the injuries that cost a team most, from src/teamsnow.ts. Faces past the first 20 load while scrolling, because the site stops an address asking for 100 things in 10 seconds. Read a week of notes against what the page says (back, what is wrong, who is left off). Past seasons' injuries have no source yet.",
    "files": [
     "src/hurtlist.ts",
     "src/hurtcard.ts"
@@ -1230,7 +1230,7 @@
     }],
    "proof": "Each check proves on every run that it can fail (a list that jumps, an overlap, a line that changed color, a page that grew). A 1 px shift and a slightly darker line planted in two pages were both found, and nothing on the other 28. look-check catches each of 14 known flaws and leaves the good twin beside each alone; on the 104 drawn pages it found his cramped End line by itself.",
    "next": "Safari's engine on GitHub's machine is not an iPhone: finger drags, the space behind the clock and the home screen are still only tried in Chromium. When his recording shows a break the checks passed, add the check that would have caught it. look-check measures the real site only as a visitor sees it, not signed in. Its WAITING list should be empty.",
-   "files": ["scripts/page-checks.mjs", "scripts/pictures.mjs", "scripts/draw-pages.mjs", "scripts/pages-server.mjs", "scripts/browser.mjs", "scripts/tap-check.mjs", "scripts/layout-check.mjs",
+   "files": ["scripts/standard.mjs", "docs/standard.md", "scripts/page-checks.mjs", "scripts/pictures.mjs", "scripts/draw-pages.mjs", "scripts/pages-server.mjs", "scripts/browser.mjs", "scripts/tap-check.mjs", "scripts/layout-check.mjs",
     "scripts/look-check.mjs", "scripts/app-check.mjs", ".github/workflows/pages.yml",
     ".github/workflows/look.yml"]
   },
@@ -1632,7 +1632,7 @@
    "id": "pairs",
    "name": "Two teammates with and without each other",
    "kind": "page",
-   "state": "not checked",
+   "state": "below",
    "pages": [
     "/pair"
    ],
@@ -1644,8 +1644,8 @@
    "tests": [
     "scripts/pairs-test.ts"
    ],
-   "bar": 1,
-   "proof": "Dec 29: the job's own code read all 1,690 regular-season games of 2025-26 and 2026-27; all 30 teams have a pair, and Luka and Reaves come out like the mocks, which came from separate code. Thinking Basketball's Reaves number (20 to 30 points without Luka) agrees with ours (20 to 31). Dec 30, drawn at 390 px: every number in the pair table is one size, and the rank table's headings share a line. The note on top is one line with an i. On a player's page the table says which seasons it covers, since Butler's stood under 'He hasn't played this season'.",
+   "bar": 3, "misses": ["B1: the page of two teammates opens with a table of 16 numbers, and no sentence says what happens when one of them sits"], "checked": "2026-12-31",
+   "proof": "Dec 29: the job's own code read all 1,690 regular-season games of 2025-26 and 2026-27; all 30 teams have a pair, and Luka and Reaves come out like the mocks, which came from separate code. Thinking Basketball's Reaves number (20 to 30 points without Luka) agrees with ours (20 to 31). Dec 30, drawn at 390 px: every number in the pair table is one size, and the rank table's headings share a line. The note on top is one line with an i. On a player's page the table says which seasons it covers, since Butler's stood under 'He hasn't played this season'. Dec 31, held up against docs/standard.md: the first two screens drawn at 390 px and looked at by a thread that did not build it.",
    "estimates": [
     {
      "what": "Where the team would rank in each of the four cases is pulled toward what teams usually do with both, one or neither star on. Defense is the rougher end. The other numbers are counted, not estimated",
@@ -1653,7 +1653,7 @@
      "ends": "Stays"
     }
    ],
-   "next": "The last view he said yes to, the league, is on /stats/with (its own row).",
+   "next": "Open the page of two teammates with a sentence, in the words With and without already uses. The last view he said yes to, the league, is on /stats/with (its own row).",
    "daston": [
     {"day": "2026-12-29", "words": "All three (card)", "about": "color on points, FTA and assists here, and color that stays on a team's seasons when they show numbers"},
     {
@@ -1732,7 +1732,7 @@
    "id": "chapters",
    "name": "Each team's season in chapters",
    "kind": "page",
-   "state": "not checked",
+   "state": "below",
    "pages": [
     "/team/x/season",
     "/stats/chapters"
@@ -1744,8 +1744,8 @@
    "tests": [
     "scripts/chapters-test.ts"
    ],
-   "bar": 1,
-   "proof": "Dec 31: the rules ran on all 492 games played through Dec 30 and every team's chapters were read by eye. Season pages of the Warriors, Pistons, Nuggets, Thunder and Bulls, the list of thirty, the block on the Pistons' page and the tile were drawn at 390 or 320 px and looked at, with the games opened. He tried a test copy on his phone, and what his recording showed was fixed. Dec 31, bug hunt: the Cup final was counted, so the Celtics' season said 25-8 and thirteen wins in a row where the standings, the rankings and home's news say 24-8 and twelve (Spurs 29-7 for 29-6); it is in no chapter now, and a test compares both records with the standings.",
+   "bar": 3, "misses": ["B1: the page of all thirty starts with rows, and nothing says which team's season just turned", "T1: no lead story on the page of all thirty"], "checked": "2026-12-31",
+   "proof": "Dec 31: the rules ran on all 492 games played through Dec 30 and every team's chapters were read by eye. Season pages of the Warriors, Pistons, Nuggets, Thunder and Bulls, the list of thirty, the block on the Pistons' page and the tile were drawn at 390 or 320 px and looked at, with the games opened. He tried a test copy on his phone, and what his recording showed was fixed. Dec 31, bug hunt: the Cup final was counted, so the Celtics' season said 25-8 and thirteen wins in a row where the standings, the rankings and home's news say 24-8 and twelve (Spurs 29-7 for 29-6); it is in no chapter now, and a test compares both records with the standings. Dec 31, held up against docs/standard.md: the first two screens drawn at 390 px and looked at by a thread that did not build it.",
    "estimates": [
     {
      "what": "A swing with no known reason can be luck: shuffled seasons give about 1.5 to 2 for the league, the real one gave 3.",
@@ -1756,7 +1756,7 @@
      "since": "2026-12-31"
     }
    ],
-   "next": "See how often a new chapter opens over January, and whether one ever reads wrong on a day a star's status changes.",
+   "next": "A lead story on the page of all thirty: the newest chapter that matters most. See how often a new chapter opens over January, and whether one ever reads wrong on a day a star's status changes.",
    "daston": [
     {
      "day": "2026-12-31",
@@ -1864,7 +1864,7 @@
    "id": "styles",
    "name": "How teams play: all 30 by kind, How they play on a team’s page, and how two styles match up before a game",
    "kind": "page",
-   "state": "not checked",
+   "state": "below",
    "pages": [
     "/stats/styles",
     "/team/ABBR",
@@ -1878,12 +1878,12 @@
    "tests": [
     "scripts/styles-test.ts"
    ],
-   "bar": 1,
-   "proof": "Dec 31: on 493 games the habits repeat from odd to even games (.64 to .95 on offense, .61 to .80 on defense), 3P% does not (.09); how two styles differ says nothing about the winner. Every line for all 30 teams and all 435 pairs checked by rule; drawn at 390 px, the ruler finds nothing.",
+   "bar": 3, "misses": ["B1: How teams play is thirty rows in groups, and nothing says what is unusual this season", "T1: no stories above the groups"], "checked": "2026-12-31",
+   "proof": "Dec 31: on 493 games the habits repeat from odd to even games (.64 to .95 on offense, .61 to .80 on defense), 3P% does not (.09); how two styles differ says nothing about the winner. Every line for all 30 teams and all 435 pairs checked by rule; drawn at 390 px, the ruler finds nothing. Dec 31, held up against docs/standard.md: the first two screens drawn at 390 px and looked at by a thread that did not build it.",
    "estimates": [
     { "what": "What experts say was read and put into words by hand (19 teams, takes since Nov 10); nothing checks it weekly yet", "since": "2026-12-31" }
    ],
-   "next": "From about Jan 3: a model reads new takes once a week and proposes new sentences (src/spend.ts, about $1 to $2 a month). Watch whether the kinds stay put week to week, and tell him when a team changes kind often.",
+   "next": "One to three stories on top of How teams play: the team furthest from everyone else, and which style is winning. From about Jan 3: a model reads new takes once a week and proposes new sentences (src/spend.ts, about $1 to $2 a month). Watch whether the kinds stay put week to week, and tell him when a team changes kind often.",
    "daston": [
     {
      "day": "2026-12-31",
@@ -2187,13 +2187,12 @@
    "id": "rankings",
    "name": "Stats tab: find a player or team, a tile for each view, the offense and defense map, the four team rankings, and every regular player with EPM at both ends",
    "kind": "page",
-   "state": "not checked",
-   "checked": "2026-12-29",
-   "proof": "The tiles (Dec 29) are drawn and checked at 390 and 320 px, not yet seen live. The four team rankings are live since Dec 28 (looked at on the live page). The players table is new and not yet seen live. Drawn from the real rankings through Dec 27 and about 220 real players at 390 and 320 px: nothing cut off, the map's letters cover no other letters or dots, 272 taps moved nothing, moving between pages keeps its place. Not yet looked at on the live site or a real phone. Dec 30, from his recording: the Stats box has a cross, keeps its words on the way back and is empty when the tab is opened; a place past 200 stays on one line. Dec 30, drawn at 390 px: the notes under the map, the lists and Best players are one line each, the rest on a tap. Dec 30, drawn at 390 and 320 px with that night's real numbers: Points is now Adj. net rating with a tap that explains it, and the overall place stands beside offense and defense. Dec 30, Best players opens with four stories (his pick), drawn at 390 and 320 px with real players of Dec 29, nothing cut off. Dec 31, the tiles are color posters with one star each, drawn at 390 and 320 px with that night's real names, nothing cut off; not yet seen live.",
-   "misses": [],
-   "bar": 1,
+   "state": "below",
+   "checked": "2026-12-31",
+   "proof": "The tiles (Dec 29) are drawn and checked at 390 and 320 px, not yet seen live. The four team rankings are live since Dec 28 (looked at on the live page). The players table is new and not yet seen live. Drawn from the real rankings through Dec 27 and about 220 real players at 390 and 320 px: nothing cut off, the map's letters cover no other letters or dots, 272 taps moved nothing, moving between pages keeps its place. Not yet looked at on the live site or a real phone. Dec 30, from his recording: the Stats box has a cross, keeps its words on the way back and is empty when the tab is opened; a place past 200 stays on one line. Dec 30, drawn at 390 px: the notes under the map, the lists and Best players are one line each, the rest on a tap. Dec 30, drawn at 390 and 320 px with that night's real numbers: Points is now Adj. net rating with a tap that explains it, and the overall place stands beside offense and defense. Dec 30, Best players opens with four stories (his pick), drawn at 390 and 320 px with real players of Dec 29, nothing cut off. Dec 31, the tiles are color posters with one star each, drawn at 390 and 320 px with that night's real names, nothing cut off; not yet seen live. Dec 31, held up against docs/standard.md: the first two screens drawn at 390 px and looked at by a thread that did not build it.",
+   "bar": 3, "misses": ["B1: Team rankings opens with a map of 30 dots, and nothing says who is best, who moved or whose record misleads", "T1: no stories above the lists on Team rankings; Best players has them"],
    "estimates": [{"what": "A rating is good to about 2 points either way. The page calls a run of teams close when no neighbor is 0.8 points ahead, a cutoff set by eye on Dec 26", "since": "2026-12-27", "ends": "A cutoff worked out from the ratings' own error"}, {"what": "Players are ordered by one number, EPM, which is an estimate itself; only players with regular minutes (12.5 a team game, the same rule and places as on a player's own page) are listed", "since": "2026-12-29", "ends": "Never: he wants this table (\"just looking at EPM, offense and defense for players, that's a very, very valuable look for me\", Dec 28)"}],
-   "next": "Look at it on his phone once live: the keyboard over the list of names, and the map on a 320 px screen.",
+   "next": "Stories above the map on Team rankings, from what src/rankings.ts already knows (records that mislead, who has moved in four weeks). Look at it on his phone once live: the keyboard over the list of names, and the map on a 320 px screen.",
    "files": ["src/rankings.ts", "src/ranklists.ts", "src/statspage.ts", "src/listfind.ts",
    "src/playerstories.ts"],
    "pages": ["/stats", "/stats/teams", "/stats/players", "/stats/awards", "/rankings"],
@@ -2260,7 +2259,7 @@
    "name": "Game page: the lead, the reasons with faces, and the tabs Game, Teams, Players",
    "kind": "page",
    "state": "not checked",
-   "bar": 1,
+   "bar": 1, "exceptions": [{"line": "B1", "why": "The Teams and Players tabs open with numbers: the Game tab is the synthesized info, these are for when you want a more intentional look", "whose": "his words", "day": "2026-12-29"}],
    "checked": "2026-12-29",
    "proof": "Two real games (Spurs at Knicks live, Jazz at Knicks final) and two before tip, every tab, at 390 and 320 px in Chromium: the table starts at the same height in all of them, no text overlaps, no tap moves the page, and a tab, its place and a held thumb survive the page's own updates. The longest of 26 written verdicts fits the headline's space. Not seen on a real iPhone or during a real game. Dec 29: the colors for unusual numbers looked at on the same two games at 390 and 320 px; a colored number finished on that side of normal 9 times in 10 from halftime on (464 games), so nothing is colored before. Dec 29, the lead first: the live headline read on 1,245 real moments of the Dec 21 and 22 games; Game and Players tabs looked at in Chromium at 390 and 320 px, live and final. The reasons' opening sentences read on 431 real moments of the same games. Dec 29, tonight's three 7 PM games (Bulls at Hawks, Magic at Hornets, Clippers at Pacers) redrawn from their saved plays at 7 minutes, after the 1st, at halftime, with 4 minutes left and final: the longest name ran to the edge of the page, fixed; nothing else broke. Dec 29, the reasons with faces: the same three games and Heat at Mavs drawn from saved plays at 5 minutes, after the 1st, at halftime, after the 3rd, with 4 minutes left and final, at 390 and 320 px; Flagg opens Dallas's reasons from the 1st quarter on, and a threes row for the team that made fewer of them was wrong and is fixed. Dec 30, faces in place of the jersey: the 13 games of Dec 28 and 29 replayed from their saved plays after the 1st, at halftime, with 4 minutes left and final. Of 167 team reasons, 68 have one face and 99 two, none a jersey; every line read, 9 pages looked at in Chromium at 390 and 320 px. Not on an iPhone.",
    "next": "Teams and Players rebuilt Dec 29 (looked at in Chromium at 390 and 320 px, live and final, all three views; not on a phone or a real live game). The spread for all twos together (`twos` in `GAP`), used only when a game has no split of them, is worked out and not measured. Watch it through a real game on his phone: is the lead first right, and is anything he looks for often on the wrong tab? When a game ends the table drops about 30 px, because the graph gets its title back.",

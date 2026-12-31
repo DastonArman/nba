@@ -9,10 +9,9 @@ import { appendFileSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { engine, launch, open } from "./browser.mjs";
 import { names, servePages } from "./pages-server.mjs";
+import { named } from "./standard.mjs";
 
 const WIDTH = 390, AT = +(process.env.DRAW_NOW || Date.now());
-/** The pages someone said would change: null when nobody said so, "all" for every page. */
-export const named = (text) => { const m = [...String(text ?? "").replace(/<!--[\s\S]*?-->/g, "").matchAll(/^[\s>*_-]*looks different[*_]*:[*_]*\s*(.+)$/gim)].map((x) => x[1].toLowerCase()).join(","); const l = m.split(/[^a-z0-9-]+/).filter(Boolean); return l.includes("all") ? "all" : new Set(l); };
 
 async function shoot(browser, dir) {
   const site = await servePages(dir), out = new Map(), list = names(dir); let next = 0;
