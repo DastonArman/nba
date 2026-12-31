@@ -36,7 +36,8 @@ import { invited, withSignIn } from "../src/signin";
 import { postersOf, withWelcome } from "../src/welcome";
 import { askPoster } from "../src/friendask";
 import { doneFixture, welcomeFixture } from "./welcome-fixture";
-import { calButton, starsFar, weekStrip, type Week } from "../src/week";
+import { starsFar, type Week } from "../src/week";
+import { dayLine } from "../src/hometop";
 import { SHOT_CSS, shotSub, STRIP_CSS } from "../src/charts";
 
 const dir = process.argv[2]; fs.mkdirSync(dir, { recursive: true });
@@ -53,8 +54,8 @@ const today = { picks: new Map(games.map((g, i) => [g.id, { score: 50, pick: i %
 const NIGHTS = ["20261227", "20261228", "20261229", "20261230", "20261231", "20270101", "20270102"], idOf = (id: string, i: number) => (i ? id.replace("4019000", `40190${30 + i}`) : id);
 const PAST = Array.from({ length: 68 }, (_, i) => new Date(Date.UTC(2026, 11, 26 - i, 12)).toISOString().slice(0, 10).replace(/-/g, "")).filter((n) => !["20261224", "20261209", "20261126", "20261103"].includes(n)); // every night but the four without games
 const NEXT = Array.from({ length: 105 }, (_, i) => new Date(Date.UTC(2026, 11, 28 + i, 12)).toISOString().slice(0, 10).replace(/-/g, "")).filter((n) => n !== "20261231" && !(n > "20270211" && n < "20270218")); // to April 11, without the All-Star break
-const week: Week = { taps: today.taps, strip: { at: at(0), nights: NIGHTS.map((night, i) => ({ night, ids: i === 4 ? [] : games.map((g) => idOf(g.id, i)) })), past: PAST, next: NEXT } }, days = (on: string) => weekStrip(week, NIGHTS[0], on), cal = calButton(week, NIGHTS[0]); (today as any).big = new Set(week.strip.nights.flatMap((n) => n.big));
-const aheadDay = (i: number) => renderBoard(i === 4 ? [] : games.map((g) => ({ ...g, id: idOf(g.id, i) })), NIGHTS[i], Date.now(), { ...today, picks: new Map([...today.picks].map(([id, p]) => [idOf(id, i), p])), ahead: true }, new Map(), "daston", "", days(NIGHTS[i]), cal);
+const week: Week = { taps: today.taps, strip: { at: at(0), nights: NIGHTS.map((night, i) => ({ night, ids: i === 4 ? [] : games.map((g) => idOf(g.id, i)) })), past: PAST, next: NEXT } }, days = (on: string, begun = false) => dayLine(week, NIGHTS[0], on, begun);
+const aheadDay = (i: number) => renderBoard(i === 4 ? [] : games.map((g) => ({ ...g, id: idOf(g.id, i) })), NIGHTS[i], Date.now(), { ...today, picks: new Map([...today.picks].map(([id, p]) => [idOf(id, i), p])), ahead: true }, new Map(), "daston", "", days(NIGHTS[i]), "", NIGHTS[0]);
 const inputs = JSON.parse(gunzipSync(fs.readFileSync("scripts/fixtures/game-401910178.json.gz")).toString()), done = buildReport(inputs, Date.now()), live = { ...done, state: "in", detail: "Q4 4:00" } as typeof done;
 const xmas = parseSummary(JSON.parse(gunzipSync(fs.readFileSync("scripts/fixtures/live-401909097.json.gz")).toString()).g, new Map()); // Spurs at Knicks, 3:46 left
 const words = "They give up the third fewest shots at the rim and rebound almost everything, which is why the first six minutes matter so much.";
@@ -113,15 +114,15 @@ const line = (tag: string) => ({ tag, bold: "One thing to know", rest: words, co
   const espn = { prepare: () => ({ all: async () => ({ results: Object.entries(drawnMen).map(([id, pid]) => ({ id, pid })) }) }) }; await nightStoriesTick({ ...env, STATS_DB: espn } as any, new Date("2026-12-26T14:04:00Z")); const morning = await storiesMorning(env, new Date("2026-12-26T14:05:00Z")); if (!morning.includes('class="t3"')) throw new Error("no tiles drawn"); db.exec("DELETE FROM game_reports WHERE night = '2026-12-25'");
   const news = { ...today, news: new Map([[games[0].id, "Warriors are trading for AD"], [games[1].id, "Celtics have won 13 straight"], [games[2].id, "Two of the top 5 teams"]]) } as Today;
   const pages: Record<string, Response> = {
-    ...(await accountPages(async () => homeHtml(renderBoard(games, "20261227", Date.now(), today, new Map(), null, "", days(NIGHTS[0]), cal), last, "2026-12-27"), () => askPage({ id: "v:new", name: "You", team: "" }, { ...budget, deeper_ok: false }, true, startFrom(askFixture())), await alertPanel(env))),
+    ...(await accountPages(async () => homeHtml(renderBoard(games, "20261227", Date.now(), today, new Map(), null, "", days(NIGHTS[0])), last, "2026-12-27"), () => askPage({ id: "v:new", name: "You", team: "" }, { ...budget, deeper_ok: false }, true, startFrom(askFixture())), await alertPanel(env))),
     lastnight: await nightPage(env, "2026-12-26", false, "daston"),
-    homelive: await homeHtml(renderBoard(board, "20261227", Date.now(), night, new Map(on.map((g) => [g.row.id, g.full])), "daston", best, days(NIGHTS[0]), cal), last, "2026-12-27"),
+    homelive: await homeHtml(renderBoard(board, "20261227", Date.now(), night, new Map(on.map((g) => [g.row.id, g.full])), "daston", best, days(NIGHTS[0], true)), last, "2026-12-27"),
     // 1:30 AM, the last game is over: still tonight
-    homelate: await homeHtml(renderBoard(over.map((g) => g.row), "20261227", Date.now(), night, new Map(over.map((g) => [g.row.id, g.full])), "daston", final, days(NIGHTS[0]), cal, tonightIs), last, "2026-12-27"),
+    homelate: await homeHtml(renderBoard(over.map((g) => g.row), "20261227", Date.now(), night, new Map(over.map((g) => [g.row.id, g.full])), "daston", final, days(NIGHTS[0], true), tonightIs), last, "2026-12-27"),
     // 9 AM: last night as three tiles, and news on tonight's games
-    homemorning: await homeHtml(renderBoard(games, "20261227", Date.now(), news, new Map(), "daston", "", days(NIGHTS[0]), cal, morning), last, "2026-12-27"),
+    homemorning: await homeHtml(renderBoard(games, "20261227", Date.now(), news, new Map(), "daston", "", days(NIGHTS[0]), morning), last, "2026-12-27"),
     homeoff: await homeHtml(renderBoard([], "20261224", Date.now()), last, "2026-12-24"),
-    home: await homeHtml(renderBoard(games, "20261227", Date.now(), today, new Map(), "daston", "", days(NIGHTS[0]), cal), last, "2026-12-27"), homevisitor: await homeHtml(renderBoard(games, "20261227", Date.now(), today, new Map(), null, "", days(NIGHTS[0]), cal), last, "2026-12-27"), homeday: await homeHtml(aheadDay(2), last, "2026-12-27"), homequiet: await homeHtml(aheadDay(4), last, "2026-12-27"), homepast: await homeHtml((await pastBoard(env, week, "20261226", NIGHTS[0], "daston"))!, last, "2026-12-27", "Sam wants to join"), homeolder: await homeHtml((await pastBoard(env, week, "20261121", NIGHTS[0], "daston"))!, last, "2026-12-27"),
+    home: await homeHtml(renderBoard(games, "20261227", Date.now(), today, new Map(), "daston", "", days(NIGHTS[0])), last, "2026-12-27"), homevisitor: await homeHtml(renderBoard(games, "20261227", Date.now(), today, new Map(), null, "", days(NIGHTS[0])), last, "2026-12-27"), homeday: await homeHtml(aheadDay(2), last, "2026-12-27"), homequiet: await homeHtml(aheadDay(4), last, "2026-12-27"), homepast: await homeHtml((await pastBoard(env, week, "20261226", NIGHTS[0], "daston"))!, last, "2026-12-27", "Sam wants to join"), homeolder: await homeHtml((await pastBoard(env, week, "20261121", NIGHTS[0], "daston"))!, last, "2026-12-27"),
     pre: before(["GS", "Warriors", "#c48a10"], ["PHX", "Suns", "#29127a"]), predoubt: before(["MEM", "Grizzlies", "#5d76a9"], ["SA", "Spurs", "#0c1220"]), prenone: before(["BOS", "Celtics", "#008348"], ["MIN", "Wolves", "#266092"]), prewait: before(["BOS", "Celtics", "#008348"], ["MIN", "Wolves", "#266092"], "wait"), preunread: before(["BOS", "Celtics", "#008348"], ["MIN", "Wolves", "#266092"], "none"),
     finished: game(done, renderRead(read, done), "", planHtml(PLAN.jazz, done)), live: game(live, renderRead(read, done), askBox(factsOf(inputs.espn, live, new Map())), planHtml(PLAN.jazz, live)), christmas: game(xmas, "", "", planHtml(PLAN.spurs, xmas)),
     gone: emptyPage("Not found", `${nav("none")}<h1>There’s no page here</h1>${goRows(["/", "Tonight’s games"], ["/ask", "Ask a question"])}`),
