@@ -77,12 +77,11 @@ ok(ph.includes("Pregame read") && !ph.includes("Injury report"), "before tip the
     { id: "q", name: "C. D", side: "away" as const, min: 20, pts: 4, reb: 0, ast: 0, to: 0, pf: 0, fgm: 2, fga: 10, tpm: 0, tpa: 3, pm: 0 }];
   const bs = new Map<string, Baseline>([["p", { ppg: 20, fg: 45, tp: 35, tpa: 100, gp: 20 }], ["q", { ppg: 12, fg: 47, tp: 34, tpa: 80, gp: 20 }]]);
   const lv = pickMoments({ state: "in", period: 3, clock: "5:00", home: sd("1", "H"), away: sd("2", "A") }, [], pl, bs);
-  ok(lv.find((m) => m.kind === "hot")?.call === "likely to cool", "live hot vs season: likely to cool");
-  ok(lv.find((m) => m.kind === "cold")?.call === "likely to warm up", "live cold vs season: likely to warm up");
+  ok(lv.some((m) => m.kind === "hot") && !/likely|\bhot from|due/.test(JSON.stringify(lv).replace(/class=[^>]*/g, "")), "shooting is told as it happened, never as a forecast");
   const ps = pickMoments({ state: "post", period: 4, clock: "0.0", home: sd("1", "H"), away: sd("2", "A") }, [], pl, bs);
   ok(ps.length > 0 && !ps.some((m) => m.call), "final: same facts, no calls"); }
 ok(!f.moments.some((m) => m.call), "no calls after the final");
-ok(whyRow({ side: "home", kind: "hot", pri: 1, html: "X <b>5-6</b>", call: "likely to cool" }).includes('<td class="k">Shooting<em>likely to cool</em></td>'), "why row: tag + red call");
+ok(whyRow({ side: "home", kind: "hot", pri: 1, html: "X <b>5-6</b>" }).includes('<td class="k">Shooting</td>'), "why row: its tag");
 ok(!whyRow({ side: "home", kind: "run", pri: 1, html: "HOU run" }).includes("<em>"), "why row: no call, no red");
 ok(/clip-path="url\(#w[^)]*u\)"/.test(renderGame(g)) && /class="an sd"[^>]*>Rockets</.test(renderGame(g)), "no play-by-play: falls back to the win line, shaded by team side");
 ok(ph.includes("League Pass") && !ph.includes("Space City"), "TV: local-only game shows League Pass");
@@ -170,7 +169,7 @@ const ZERO = { fgm: 1, fga: 2, tpm: 0, tpa: 1, ftm: 0, fta: 1, oreb: 1, dreb: 1,
   ok(Math.abs(Object.values(full).reduce((a, b) => a + b, 0) - (J.H() - J.A())) < 1e-9, "parts add up to the margin exactly");
   ok(full.threes > 0 && full.oreb < 0, "threes favor HOU, the glass favors MEM");
   { const t3 = w.rows.filter((r) => r.f === "threes" || /from three/.test(r.fact));
-    ok(t3.length === 1 && t3[0].key === "threes" && t3[0].call === "likely to even out" && new RegExp(`${gj.players.find((p) => p.id === "2")!.name.split(" ").pop()} \\d of \\d`).test(t3[0].sub), `one row about threes, with the hot shooter inside it (${t3.map((r) => `${r.key}: ${r.sub} ${r.call}`)})`); }
+    ok(t3.length === 1 && t3[0].key === "threes" && /^usually \d+ of \d+$/.test(t3[0].call ?? "") && new RegExp(`${gj.players.find((p) => p.id === "2")!.name.split(" ").pop()} \\d of \\d`).test(t3[0].sub), `one row about threes, with the hot shooter inside it (${t3.map((r) => `${r.key}: ${r.sub} ${r.call}`)})`); }
   { const s = gj.second!, h = renderGame({ ...gj, teams: { home: { ...ZERO }, away: { ...ZERO } } });
     ok(s.home === bx.second.home && s.away === bx.second.away && h.indexOf(">From turnovers<") > 0 && h.indexOf(">From turnovers<") < h.indexOf(">Second chances<") && !renderGame({ ...gj, second: null, teams: { home: { ...ZERO }, away: { ...ZERO } } }).includes("Second chances<"), `second-chance points sit with the other ways to score (${s.away}, ${s.home})`); }
   { // Heat at Mavs, Dec 29 2026: 13 of 24 against 11 of 24 was called a reason for an 18-point lead, and Flagg's 31 wasn't
@@ -195,9 +194,10 @@ const P = t.points!, sum = (q: typeof P.home) => 2 * (q.rim.m + q.paint.m + q.mi
     ok(/<b>Threes<\/b>.*?>30 <small>pts<\/small>.*?>15 <small>pts<\/small>.*?10 of 36 made.*?5 of 27 made/.test(T) && /<b>Free throws<\/b>.*?17 of 22 made.*?5 of 7 made/.test(T) && !/<b>Assists<\/b>.*?<\/button>/.exec(T)![0].includes("<small>"), "every number says what it is: points, and shots made under the shooting rows only");
     ok(/^\*?19 15$/.test(row("From turnovers")!), "points off turnovers are credited to the team that scored them");
     ok(h.indexOf('class="vd') < h.indexOf('class="gc"') && h.indexOf('class="gc"') < h.indexOf('class="hr rr"') && h.indexOf('class="hr rr"') < h.indexOf('data-p="teams"') && h.indexOf('data-p="teams"') < h.indexOf('class="gaps"') && !renderGame(gj).includes('class="gaps"'), "the full comparison is on the Teams tab, and is absent when ESPN sends no team stats"); }
+  ok(!/\b(hot|cold|cool\w*|warm\w*|due|likely)\b/i.test(JSON.stringify([w.rows, w.verdict, w.edges])), "no reason calls anyone hot, cold or due");
   ok(w.verdict.startsWith("The Rockets") && !/undefined|NaN/.test(JSON.stringify(w)), w.verdict);
   const html = renderGame(gj);
-  ok(html.includes('class="vd') && /<small>(?:(?!<\/small>).)*Likely to even out<\/small>/.test(html) && html.includes('class="ct"') && html.indexOf('class="vd') < html.indexOf('class="hr rr"'), "page: verdict, tagged rows, titled win line");
+  ok(html.includes('class="vd') && /<small>Usually (?:<span class="nb">)?\d+ of \d+(?:<\/span>)?(?:\. |<\/small>)/.test(html) && html.includes('class="ct"') && html.indexOf('class="vd') < html.indexOf('class="hr rr"'), "page: verdict, tagged rows, titled win line");
   { // replay every scoring play: the verdict may reuse an older read's reasons, but never an older lead or leader
     const wrong: string[] = [], st = J.header.competitions[0].status, was = { ...st }, cs = J.header.competitions[0].competitors, end = [J.H(), J.A()];
     for (const p of J.plays.filter((p: any) => p.scoringPlay)) {

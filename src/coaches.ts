@@ -30,7 +30,7 @@ interface ManIn { start: boolean; pts: number; secs: number; /** minutes in each
 interface TeamGame { night: string; len: number; subs: number; bench: number; five: number; all: number; /** seconds counted, and those with each pair of men both off */ off: (a: string, b: string) => number; men: Map<string, ManIn>; close: boolean }
 export interface Coach { id: string; name: string; team: string; abbr: string; nick: string }
 export interface Man { espn: string; pid: number; name: string; team: string }
-export interface HabitRow { /** without a subject: "sends out five bench players at once" */ does: string; under: string; /** the short form, when it isn't the headline */ small: string; val: string; unit: string; men: Man[] }
+export interface HabitRow { /** null: a man who plays a whole quarter, which isn’t one of the five */ k: Habit | null; /** without a subject: "sends out five bench players at once" */ does: string; under: string; /** the short form, when it isn't the headline */ small: string; val: string; unit: string; men: Man[] }
 export interface CoachView extends Coach {
   games: number; /** he took over during the season */ since: string | null; v: Record<Habit, number | null>; place: Record<Habit, number | null>;
   /** what he does most differently, then up to two more; none when nothing stands out or he has too few games */ habits: HabitRow[];
@@ -38,7 +38,7 @@ export interface CoachView extends Coach {
   /** null: too few games to compare */ changed: (Man & { was: number; now: number; under: string })[] | null;
   /** none before ten games, or while the plays are still being read */ signs?: Signs | null;
 }
-export interface CoachStory { id: string; does: string; under: string }
+export interface CoachStory { id: string; k: Habit | "ch"; does: string; under: string }
 export interface Coaches { v: number; sig: string; season: string; through: string; avg: Record<Habit, number>; coaches: CoachView[]; stories: CoachStory[]; /** the league's average for each sign */ signs?: SignAvg | null }
 
 const on = (st: [number, number][], from: number, to: number) => st.reduce((n, [a, b]) => n + Math.max(0, Math.min(b, to) - Math.max(a, from)), 0);
@@ -77,7 +77,7 @@ function says(k: Habit, high: boolean, first: boolean, pair: string): string {
 function under(k: Habit, n: number, avg: number): string {
   if (k === "subs") return `${r0(n)} substitutions a game. The average coach makes ${r0(avg)}.`;
   if (k === "bench") return `His bench gets ${r0(n)}% of all minutes. The average bench gets ${r0(avg)}%.`;
-  return `${k === "none" ? "Both rest at the same time for " : k === "all" ? "No starter is on the floor for " : "All five play together for "}${w(n)} a game. The average ${k === "none" ? "for a team’s top two scorers" : "coach"}: ${w(avg)}.`;
+  return `${k === "none" ? "Both rest at the same time for " : k === "all" ? "No starter is on the floor for " : "All five play together for "}${w(n)} a game. The average is ${w(avg)}.`;
 }
 const Q = ["1st", "2nd", "3rd", "4th"];
 
@@ -98,11 +98,11 @@ export function coachesOf(list: (Coach & { since: string | null })[], men: Man[]
     const ends = HABITS.flatMap((k) => {
       const n = v[k]; if (n === null || col[k].length < 20) return []; const high = n > avg[k], at = high ? place[k]! : 1 + col[k].filter((x) => x < n).length, alike = col[k].filter((x) => (high ? r0(x) >= r0(n) : r0(x) <= r0(n))).length;
       if (at > 5 || alike > 7 || r0(n) === r0(avg[k]) || (k === "all" && (!high || n < 2)) || (k === "none" && !high && n >= 1.5)) return [];
-      return [{ k, z: Math.abs(far(k, n)), row: { does: says(k, high, at === 1, names(pair)), under: under(k, n, avg[k]), small: `The average: ${k === "subs" ? r0(avg[k]) : shown(k, avg[k])}.`, val: k === "subs" ? `${r0(n)}` : shown(k, n), unit: UNIT[k], men: k === "none" ? pair.map((p) => who.get(p)!) : [] } }];
+      return [{ k, z: Math.abs(far(k, n)), row: { k, does: says(k, high, at === 1, names(pair)), under: under(k, n, avg[k]), small: `The average: ${k === "subs" ? r0(avg[k]) : shown(k, avg[k])}.`, val: k === "subs" ? `${r0(n)}` : shown(k, n), unit: UNIT[k], men: k === "none" ? pair.map((p) => who.get(p)!) : [] } }];
     }).sort((a, b) => b.z - a.z).filter((x, i, l) => !((x.k === "all" || x.k === "bench") && l.slice(0, i).some((y) => y.k === "all" || y.k === "bench")));
     // a man who plays a whole quarter nearly every night, and what happens right after
-    const quarter = [...here].flatMap(([id, l]) => { const L = l.slice(-15); return L.length < MIN ? [] : [0, 1, 2].map((q) => ({ id, q, n: mean(L.map((m) => m.q[q])), rest: mean(L.map((m) => m.open[q])) <= 30 })); }).filter((x) => x.n >= 11).sort((a, b) => +b.rest - +a.rest || b.n - a.n)[0], habits = ends.slice(0, 3).map((x) => x.row);
-    if (quarter && G.length >= MIN) habits.splice(habits.length ? 1 : 0, 0, { does: `plays ${called(quarter.id)} for ${quarter.n >= 11.5 ? "the whole" : "almost all of the"} ${Q[quarter.q]} quarter`, under: `${quarter.n >= 11.5 ? "" : `${r0(quarter.n)} of its 12 minutes. `}${quarter.rest ? `Then he sits to start the ${Q[quarter.q + 1]}. ` : ""}That is his average over the last 15 games.`, small: quarter.rest ? `Then he sits to start the ${Q[quarter.q + 1]}.` : "In his last 15 games.", val: `${r0(quarter.n)} min`, unit: `of the ${Q[quarter.q]}`, men: [who.get(quarter.id)!] });
+    const quarter = [...here].flatMap(([id, l]) => { const L = l.slice(-15); return L.length < MIN ? [] : [0, 1, 2].map((q) => ({ id, q, n: mean(L.map((m) => m.q[q])), rest: mean(L.map((m) => m.open[q])) <= 30 })); }).filter((x) => x.n >= 11).sort((a, b) => +b.rest - +a.rest || b.n - a.n)[0], habits: HabitRow[] = ends.slice(0, 3).map((x) => x.row);
+    if (quarter && G.length >= MIN) habits.splice(habits.length ? 1 : 0, 0, { k: null, does: `plays ${called(quarter.id)} for ${quarter.n >= 11.5 ? "the whole" : "almost all of the"} ${Q[quarter.q]} quarter`, under: `${quarter.n >= 11.5 ? "" : `${r0(quarter.n)} of its 12 minutes. `}${quarter.rest ? `Then he sits to start the ${Q[quarter.q + 1]}. ` : ""}That is his average over the last 15 games.`, small: quarter.rest ? `Then he sits to start the ${Q[quarter.q + 1]}.` : "In his last 15 games.", val: `${r0(quarter.n)} min`, unit: `of the ${Q[quarter.q]}`, men: [who.get(quarter.id)!] });
     const tight = G.filter((g) => g.close).length, fin = tight < 5 ? [] : [...here].flatMap(([id, l]) => { const e = l.flatMap((m) => (m.end === null ? [] : [m.end])); return e.length >= tight / 2 ? [{ id, share: mean(e), starts: l.filter((m) => m.start).length, of: l.length }] : []; }).sort((a, b) => b.share - a.share), five = fin.filter((m) => m.share >= 0.4).slice(0, 5);
     const extra = five.filter((m) => m.share >= 0.6 && m.starts <= m.of * 0.67 && m.of >= MIN).sort((a, b) => a.starts / a.of - b.starts / b.of)[0], sits = fin.filter((m) => m.share <= 0.5 && m.starts >= m.of * 0.8 && m.of >= MIN).sort((a, b) => a.share - b.share)[0];
     const finish = five.length < 3 ? null : { games: tight, men: five.map((m) => ({ ...who.get(m.id)!, pct: r0(100 * m.share) })),
@@ -117,14 +117,14 @@ export function coachesOf(list: (Coach & { since: string | null })[], men: Man[]
   // one story a habit, about the coach furthest out; nobody twice
   const told = new Set<string>(), stories = ([["subs", 1], ["all", 1], ["none", -1], ["five", 1], ["bench", 1]] as [Habit, 1 | -1][]).map(([k, up]) => ({ k, up, z: Math.max(0, ...col[k].map((n) => up * far(k, n))) })).sort((a, b) => b.z - a.z).flatMap(({ k, up }): CoachStory[] => {
     const l = base.filter((b) => b.v[k] !== null).sort((a, b) => up * (b.v[k]! - a.v[k]!)), b = l[0]; if (l.length < 20 || told.has(b.c.id) || r0(b.v[k]!) === r0(avg[k])) return []; told.add(b.c.id);
-    const as = l.slice(1).filter((x) => r0(x.v[k]!) === r0(b.v[k]!)); return [{ id: b.c.id, does: says(k, up > 0, true, names(b.pair)), under: `${under(k, b.v[k]!, avg[k])}${k === "all" && as.length === 1 ? ` Only ${lastName(as[0].c.name)} does it as much.` : ""}` }];
+    const as = l.slice(1).filter((x) => r0(x.v[k]!) === r0(b.v[k]!)); return [{ id: b.c.id, k, does: says(k, up > 0, true, names(b.pair)), under: `${under(k, b.v[k]!, avg[k])}${k === "all" && as.length === 1 ? ` Only ${lastName(as[0].c.name)} does it as much.` : ""}` }];
   });
   return { avg, coaches, stories };
 }
 /** Puts the signs of good coaching on each coach, and the one who gains the most from challenges on top of the stories, in place of the weakest. */
 export function withSigns<T extends Pick<Coaches, "coaches" | "stories">>(d: T, raw: Map<string, RawSigns>, avg: SignAvg): T & { signs: SignAvg } {
   const placed = placeSigns(d.coaches, raw), coaches = d.coaches.map((c) => ({ ...c, signs: placed.get(c.id) ?? null })), top = coaches.filter((c) => c.signs?.place.ch === 1), s = top[0]?.signs;
-  const stories = top.length !== 1 || placed.size < 20 ? d.stories : [{ id: top[0].id, does: "gains the most from challenges", under: `He has won ${s!.won} of ${s!.of}, worth about ${r0(s!.v.ch!)} points. The average coach has gained ${r0(avg.ch)}.` }, ...d.stories.filter((x) => x.id !== top[0].id).slice(0, 4)];
+  const stories = top.length !== 1 || placed.size < 20 ? d.stories : [{ id: top[0].id, k: "ch" as const, does: "gains the most from challenges", under: `He has won ${s!.won} of ${s!.of}, worth about ${r0(s!.v.ch!)} points. The average coach has gained ${r0(avg.ch)}.` }, ...d.stories.filter((x) => x.id !== top[0].id).slice(0, 4)];
   return { ...d, coaches, stories, signs: avg };
 }
 export const lastName = (full: string) => full.split(" ").slice(1).join(" ") || full;

@@ -1,16 +1,16 @@
 A~33.54,36.36,11.97,1.36,4.54
-S~3233~sends out five bench players at once~No starter is on the floor for 6 minutes a game. The average coach: 1 minute. Only Lue does it as much.
+S~3233~sends out five bench players at once~No starter is on the floor for 6 minutes a game. The average is 1 minute. Only Lue does it as much.
 S~425~changes players the most~48 substitutions a game. The average coach makes 34.
-S~3067059~keeps his starters together longest~All five play together for 17 minutes a game. The average coach: 12 minutes.
+S~3067059~keeps his starters together longest~All five play together for 17 minutes a game. The average is 12 minutes.
 S~5277133~plays his bench the most~His bench gets 43% of all minutes. The average bench gets 36%.
-S~6809~almost always keeps Mitchell or Harden on the floor~Both rest at the same time for less than a minute a game. The average for a team’s top two scorers: 5 minutes.
+S~6809~almost always keeps Mitchell or Harden on the floor~Both rest at the same time for less than a minute a game. The average is 5 minutes.
 C~52120~Quin Snyder~1~ATL~Hawks~~31~25.91,34.52,14.89,0.35,7.61~29,21,3,21,5
 C~2232684~Joe Mazzulla~2~BOS~Celtics~~34~36.63,42.43,8.78,0.45,1.56~10,2,29,18,18
 C~4058088~Jordi Fernandez~17~BKN~Nets~~32~33.31,37.97,13.85,2.83,~15,13,7,5,
 C~3062~Charles Lee~30~CHA~Hornets~~30~37.22,36.76,10.28,0.92,10.23~9,15,23,12,1
 C~3233~Tiago Splitter~4~CHI~Bulls~~32~39.35,40.44,14.42,6.15,~3,3,5,1,
-h~sends out five bench players at once~No starter is on the floor for 6 minutes a game. The average coach: 1 minute.~The average: 1 min.~6 min~a game~
-h~keeps his starters together~All five play together for 14 minutes a game. The average coach: 12 minutes.~The average: 12 min.~14 min~a game~
+h~sends out five bench players at once~No starter is on the floor for 6 minutes a game. The average is 1 minute.~The average: 1 min.~6 min~a game~
+h~keeps his starters together~All five play together for 14 minutes a game. The average is 12 minutes.~The average: 12 min.~14 min~a game~
 h~changes players a lot~39 substitutions a game. The average coach makes 34.~The average: 34.~39~subs a game~
 f~14~Claxton often finishes close games~He has started 8 of his 22 games.~2595516|83|Norman Powell|90;4871145|77|Josh Giddey|73;4432822|82|Isaac Okoro|68;4278067|74|Nic Claxton|62;4397189|86|Jalen Smith|59
 C~6809~Kenny Atkinson~5~CLE~Cavaliers~~33~30.13,34.53,12.4,0.36,0.45~22,20,12,20,22
@@ -22,14 +22,14 @@ m~4397882|158|Tolu Smith~5~19~Always off the bench
 m~2596112|145|Javonte Green~18~9~Started 0 of the last 6, 2 of 21 before
 C~425~Steve Kerr~9~GS~Warriors~~33~47.7,39.88,8.6,0.41,1.76~1,7,30,19,17
 h~changes players the most~48 substitutions a game. The average coach makes 34.~The average: 34.~48~subs a game~
-h~rarely plays all five starters together~All five play together for 9 minutes a game. The average coach: 12 minutes.~The average: 12 min.~9 min~a game~
+h~rarely plays all five starters together~All five play together for 9 minutes a game. The average is 12 minutes.~The average: 12 min.~9 min~a game~
 f~10~Who finishes close games~~3975|163|Stephen Curry|91;4709138|173|Brandin Podziemski|88;5175737|167|Yaxel Lendeborg|81;4066436|169|De'Anthony Melton|57;4997536|176|Gui Santos|53
 m~4997536|176|Gui Santos~20~26~Started 10 of the last 10, 9 of 20 before
 C~866~Ime Udoka~10~HOU~Rockets~~32~30.58,30.81,13.87,0.16,3.05~21,30,6,27,12
 C~4661~Rick Carlisle~11~IND~Pacers~~31~38.11,40.29,9.66,2.22,9.75~6,4,27,7,2
 C~489~Tyronn Lue~12~LAC~Clippers~~29~26.78,40.14,14.76,6.07,~27,6,4,2,
 C~3024~JJ Redick~13~LAL~Lakers~~33~32.76,34.96,12.28,0.34,0.77~17,18,14,22,21
-h~almost always keeps Luka or Reaves on the floor~Both rest at the same time for 1 minute a game. The average for a team’s top two scorers: 5 minutes.~The average: 5 min.~1 min~a game~3945274|233|Luka Doncic;4066457|244|Austin Reaves
+h~almost always keeps Luka or Reaves on the floor~Both rest at the same time for 1 minute a game. The average is 5 minutes.~The average: 5 min.~1 min~a game~3945274|233|Luka Doncic;4066457|244|Austin Reaves
 h~plays Luka for the whole 1st quarter~Then he sits to start the 2nd. That is his average over the last 15 games.~Then he sits to start the 2nd.~12 min~of the 1st~3945274|233|Luka Doncic
 f~15~Ziaire Williams often finishes close games~He has started 8 of his 30 games.~3945274|233|Luka Doncic|100;4066457|244|Austin Reaves|98;4433136|238|Walker Kessler|80;4433137|249|Ziaire Williams|71;4397014|234|Quentin Grimes|58
 m~4278580|241|Sandro Mamukelashvili~22~16~Always off the bench
@@ -44,12 +44,12 @@ C~2142798~Sean Sweeney~19~ORL~Magic~~31~32.88,32.4,10.36,0.26,2.18~16,26,21,24,1
 C~52085~Nick Nurse~20~PHI~76ers~~34~29.92,31.04,13.47,0.11,2.56~23,29,10,28,14
 C~4061667~Jordan Ott~21~PHX~Suns~~31~31.51,38.24,12.35,1,7.06~19,11,13,11,6
 C~2487822~Micah Nori~22~POR~Trail Blazers~~32~38.58,36.43,10.34,0.76,8.06~5,16,22,14,4
-h~often rests Deni and Dame together~Both rest at the same time for 8 minutes a game. The average for a team’s top two scorers: 5 minutes.~The average: 5 min.~8 min~a game~4683021|426|Deni Avdija;6606|436|Damian Lillard
+h~often rests Deni and Dame together~Both rest at the same time for 8 minutes a game. The average is 5 minutes.~The average: 5 min.~8 min~a game~4683021|426|Deni Avdija;6606|436|Damian Lillard
 h~changes players a lot~39 substitutions a game. The average coach makes 34.~The average: 34.~39~subs a game~
 f~12~Jrue Holiday finishes close games~He has started 1 of his 27 games.~4431736|427|Toumani Camara|95;3995|433|Jrue Holiday|86;4683021|426|Deni Avdija|81;6606|436|Damian Lillard|78;5105565|430|Donovan Clingan|65
 m~4431736|427|Toumani Camara~31~36~Always a starter
 C~6398~Mike Woodson~23~SAC~Kings~2026-12-03~10~29.7,33.46,15.05,2.15,~24,22,2,8,
-h~keeps his starters together~All five play together for 15 minutes a game. The average coach: 12 minutes.~The average: 12 min.~15 min~a game~
+h~keeps his starters together~All five play together for 15 minutes a game. The average is 12 minutes.~The average: 12 min.~15 min~a game~
 n
 C~4401170~Mitch Johnson~24~SA~Spurs~~34~35.42,33.22,10.94,0.31,5.3~11,23,17,23,10
 f~12~Who finishes close games~~4395630|475|Devin Vassell|100;5104157|476|Victor Wembanyama|97;4845367|463|Stephon Castle|96;4066259|465|De'Aaron Fox|93;5037871|467|Dylan Harper|87

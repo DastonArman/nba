@@ -45,7 +45,8 @@ const all = [okc, mavs, sixers, pacers, hornets], margins = new Map([["13", 7.99
     ["an upset", game("1", "Bucks", 120, "Thunder", 103, "0:0 2880:-17"), 21, "Bucks upset the Thunder by 17, 38 points better than expected"], ["a loss by only", game("1", "Bucks", 101, "Thunder", 103, "0:0 100:3 2880:2"), 21, "Bucks lost by only 2, 19 points better than expected"]];
   for (const [what, g, e, want] of kinds) {
     const s = storyOf(g, e)!, page = { ...base, id: g.id, home: { ...base.home, ...g.home }, away: { ...base.away, ...g.away }, period: g.period, players: g.players, why: { ...base.why!, diff: g.why.diff, line: g.why.line } } as any, night = renderGame(page, "", null, "", null, "", null, {}, e), day = renderGame(page, "", written, "", null, "", null, {}, e);
-    is(top(night), want, `${what}: the page opens with it`); is(top(day), want, `${what}: and the next morning too`); ok(day.includes("They made their shots. The other side did not."), `${what}: the written verdict follows whole`);
+    const post = (h: string) => (/<div class="fp"[^>]*><div><b>(.*?)<\/b>/s.exec(h)?.[1] ?? top(h)).replace(/<[^>]+>/g, "").replace(/\u2011/g, "-"), tile = page.players.length ? s.short : want;
+    is(post(night), tile, `${what}: the page opens with the tile's own words`); is(post(day), tile, `${what}: and the next morning too`); ok(day.includes("They made their shots. The other side did not."), `${what}: the written verdict follows whole`);
     ok(want.startsWith(s.head.replace(/ in OT$/, "")), `${what}: in the tile's words`, s.head); const said = `${s.head} ${s.line}`; ok((want.match(/\d+/g) ?? []).every((x) => said.includes(x)), `${what}: no number the tile didn't have`, said);
     ok(s.side === (page.home.score > page.away.score ? "home" : "away") || !night.includes("Thanks to:"), `${what}: the winner's reasons aren't given to the loser`);
   }

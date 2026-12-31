@@ -19,7 +19,6 @@ import { readable } from "./gameline";
 import { readStories, type Stories } from "./pairstories";
 import { readChanged, type Changed } from "./changed";
 import { readRim, type Rim } from "./rim";
-import { coachFace, FACE_CSS as COACH_CSS } from "./coachpage";
 import { readCoaches, type Coaches } from "./coaches";
 import { readYoung, type Young } from "./young";
 import { regularMinutes } from "../stats/src/seasonmarks";
@@ -27,7 +26,7 @@ import type { Env } from "./ingest";
 import { findBar, findBox, FIND_BOX_CSS, FIND_JS, LIST_FIND_CSS, LIST_FIND_JS, plainKey } from "./listfind";
 import { playerHref, teamHref } from "./links";
 import { seasonOf } from "./live";
-import { poster } from "./playerart";
+import { coachPid, cutout, heroColors, poster } from "./playerart";
 import { SORTED, METRIC } from "./statnames";
 import { STORY_PAGE_CSS } from "./changetable";
 import { yearsOld } from "./insights";
@@ -37,7 +36,7 @@ import { day, readRankings, type RankedTeam } from "./rankings";
 import { RANK_CSS, RANK_JS, rankLists } from "./ranklists";
 import { shortName, shortNames } from "./shortnames";
 import { STYLES, readStyles } from "./stylespage";
-import type { Styles } from "./styles";
+import { kindOf, type Styles } from "./styles";
 import { readNow, type TeamsNow } from "./teamsnow";
 import { readTitleOdds, type TitleOdds } from "./titleodds";
 import { back, emptyPage, esc, goRows, ICON, nav, opens, page, tapNote, topLine } from "./ui";
@@ -153,15 +152,15 @@ function playersPart(p: People | null, teamOf: (abbr: string) => { name: string;
 }
 
 const DOT_CSS = `.td{width:11px;height:11px;border-radius:6px;flex:none;display:inline-block;margin-right:8px}`;
-const FRONT_CSS = `${COACH_CSS}.cfs{display:flex;gap:4px}h1{margin-bottom:12px}#sb[hidden],.fr[hidden]{display:none}
+const FRONT_CSS = `h1{margin-bottom:12px}#sb[hidden],.fr[hidden]{display:none}
 ${FIND_BOX_CSS}
 .fr{margin-top:6px;min-height:60vh}.fr a{display:flex;align-items:center;min-height:52px;border-bottom:1px solid var(--line);text-decoration:none;font-size:18px;font-weight:600}.fr a:active{opacity:.55}.fr small{margin-left:auto;padding-left:10px;font-weight:400;font-size:14px;color:var(--mut);white-space:nowrap}.fr p{color:var(--mut);margin:14px 0}
 ${DOT_CSS}
 .tm,.tl{box-sizing:border-box;border-radius:18px;background:var(--pale);text-decoration:none;touch-action:manipulation}.tm:active,.tl:active{opacity:.55}.tm h2,.tl h2{margin:0}
-.tm{display:flex;align-items:center;gap:8px;height:124px;margin-top:10px;padding:0 16px}.tm:first-child{margin-top:14px}.tm>span:first-child{flex:1;min-width:0}.tm p{margin:2px 0 0;max-width:140px;font-size:14px;line-height:1.3;color:var(--mut)}.tm>svg{flex:none}
-.gd{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;margin-top:10px}.tl{display:flex;flex-direction:column;height:112px;padding:12px 14px 14px;overflow:hidden}.tl h2{font-size:16px;font-weight:600;line-height:22px;white-space:nowrap}.tl>span{flex:1;display:flex;align-items:flex-end;justify-content:center}
-.gf{display:flex;align-items:flex-end}.gf svg{position:relative;box-shadow:0 0 0 2px var(--pale);border-radius:50%}.gf svg+svg{margin-left:-11px}.fs{display:flex;flex:none}.fs svg{position:relative;box-shadow:0 0 0 2px var(--pale)}.tm .fs svg{width:64px;height:64px}.tm .fs svg+svg{margin-left:-15px}.fs svg:nth-child(1){z-index:3}.fs svg:nth-child(2){z-index:2}.tl .fs svg{width:54px;height:54px}.tl .fs svg+svg{margin-left:-5px;opacity:.32}
-@media(max-width:374px){.tl{padding:12px 12px 14px}.tl h2{letter-spacing:-.045em}.tm .fs svg{width:49px;height:49px}.tm .fs svg+svg{margin-left:-11px}}`;
+.tm{position:relative;overflow:hidden;display:flex;align-items:center;gap:8px;height:124px;margin-top:10px;padding:0 16px}.tm:first-child{margin-top:14px}.tm>span:first-child{flex:1;min-width:0}.tm p{margin:2px 0 0;text-wrap:balance;font-size:14px;line-height:1.3;color:var(--mut)}.tm>svg{flex:none}.tm[href$=teams]{background:#0c1220;color:#fff}.tm[href$=teams] p{color:#c3cad4}.tm circle{stroke:#fff;stroke-width:1.1}.tm[href$=players]{background:#bfe1f6}.tm[href$=players] p{color:#33405a}
+.gd{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;margin-top:10px}.tl{position:relative;isolation:isolate;display:flex;flex-direction:column;height:128px;padding:12px 14px 14px;overflow:hidden}.tl h2{position:relative;z-index:1;font-size:16px;font-weight:700;line-height:22px;white-space:nowrap}.tl>span:not(.mn,.wo){flex:1;display:flex;align-items:flex-end;justify-content:center}
+.mn{position:absolute;right:0;bottom:0;line-height:0}.fs{position:relative;align-self:stretch;flex:none;width:150px}.fs .mn:nth-child(1){right:76px;z-index:3}.fs .mn:nth-child(2){right:28px;z-index:2}.fs .mn:nth-child(3){right:-20px}.wo .mn:first-child{right:-8px;opacity:.38}.wo .mn:last-child{right:52px}.cup{position:absolute;right:18px;bottom:10px}
+@media(max-width:374px){.tl{padding:12px 12px 14px}.tl h2{font-size:14px;letter-spacing:-.045em}.mn{transform:scale(.86);transform-origin:100% 100%}.fs{width:126px}.fs .mn{transform:scale(.8)}.wo .mn:last-child{right:46px}.cup{right:14px;height:72px;width:auto}}`;
 const VIEW_CSS = `${DOT_CSS}
 ${MARK_CSS}
 .ms{margin:0 0 8px;min-height:56px}.ms a{display:inline-block;text-decoration:none;font-size:18px;line-height:26px}.ms a b:after{content:" ›";color:var(--mut);font-weight:400}.ms span{display:block;white-space:nowrap;color:var(--mut);font-size:16px}.ms .pl{margin:0 4px 0 8px}.ms span .pl:first-child{margin-left:0}.mk{margin:2px 0 0}
@@ -199,29 +198,31 @@ export interface Story { title: string; href: string; pid: number; without: numb
 /** "With and without" (src/withpage.ts): the man its lead story is about, beside the teammate he plays without. */
 export const withTile = (d: Stories | null): Story[] => { const s = d?.stories.find((q) => q.b); return s ? [{ title: "With and without", href: "/stats/with", pid: s.a.pid, without: s.b!.pid, team: s.team }] : []; };
 
-/** A view that only needs its name and a picture. Its picture is his to pick: the crossing lines for Most changed, the best rim defender's face for Rim defense (Dec 29 2026). */
-export interface Tile { title: string; href: string; picture: string }
-/** Last season on the left, this one on the right: one goes up, one goes down. */
-const SLOPES = `<svg width="86" height="62" viewBox="0 0 86 62" aria-hidden="true" fill="none" stroke-linecap="round" stroke-width="5"><path d="M10 14L76 48" stroke="#8db9e4"/><path d="M10 48L76 14" stroke="#f0893c"/><g stroke="none"><circle cx="10" cy="14" r="7" fill="#8db9e4"/><circle cx="76" cy="48" r="7" fill="#8db9e4"/><circle cx="10" cy="48" r="7" fill="#f0893c"/><circle cx="76" cy="14" r="7" fill="#f0893c"/></g></svg>`;
-export const changedTile = (d: Changed | null): Tile[] => (d?.stories.length ? [{ title: "Most changed", href: "/stats/changed", picture: SLOPES }] : []);
-/** Three who are rising, small to large (his pick "1. Growing faces", Dec 31 2026); with fewer than three nobody grows, so the first of the top 25 stand in. */
-export const youngTile = (d: Young | null): Tile[] => { if (!d) return []; const pids = [...new Set([...d.up.map((m) => m.pid), ...d.list])].slice(0, 3).reverse(), men = pids.flatMap((p) => d.men.filter((m) => m.pid === p)); return men.length === 3 ? [{ title: "Next stars", href: "/stats/next", picture: `<span class="gf">${men.map((m, i) => poster({ pid: m.pid, team: m.team }, [34, 44, 60][i], true, true)).join("")}</span>` }] : []; };
-export const rimTile = (d: Rim | null): Tile[] => (d?.men.length ? [{ title: "Rim defense", href: "/stats/rim", picture: faces([d.men[0]]) }] : []);
-/** The coaches of the first two stories, as initials until the tiles are drawn as one set: clip art was turned down ("These are all bad lol", Dec 31 2026). */
-export const coachTile = (d: Coaches | null): Tile[] => (d?.stories.length ? [{ title: "Coaches", href: "/stats/coaches", picture: `<span class="cfs">${d.stories.slice(0, 2).map((s) => coachFace(d.coaches.find((c) => c.id === s.id)!, 48)).join("")}</span>` }] : []);
+/**
+ * A view's tile: a poster in one team's color with one man on it, the one its page opens with (his picks "2. Color posters", then "3. One star each", Dec 31 2026, over painted things and over groups of
+ * faces, after "Icon kinda ugly tho" and "These are all bad lol" on pictures drawn in code: never draw one in code again). A new tile is `{ title, href, ...starOf(man) }`. Without `back` it stays gray.
+ */
+export interface Tile { title: string; href: string; picture: string; back?: string; ink?: string }
+/** One man on his team's color, standing on the bottom edge. */
+export const starOf = (m: { pid: number; team: string }): Pick<Tile, "picture" | "back" | "ink"> => { const h = heroColors(m.team); return { picture: `<span class="mn">${cutout(m, h.jersey, 92)}</span>`, back: h.back, ink: h.ink }; };
+export const changedTile = (d: Changed | null): Tile[] => (d?.stories.length ? [{ title: "Most changed", href: "/stats/changed", ...starOf(d.stories[0]) }] : []);
+export const rimTile = (d: Rim | null): Tile[] => (d?.men.length ? [{ title: "Rim defense", href: "/stats/rim", ...starOf(d.men[0]) }] : []);
+/** Next stars: the riser with the big spot on its page this morning, otherwise the first one there. */
+export const youngTile = (d: Young | null): Tile[] => { const pid = d && (d.led[d.led.length - 1] ?? d.up[0]?.pid ?? d.list[0]), m = d?.men.find((x) => x.pid === pid); return m ? [{ title: "Next stars", href: "/stats/next", ...starOf(m) }] : []; };
+/** Coaches: Steve Kerr on Warriors gold, the picture Daston said yes to (Dec 31 2026). Without him, the coach the page opens with. */
+export const coachTile = (d: Coaches | null): Tile[] => { if (!d?.stories.length) return []; const c = d.coaches.find((x) => x.name === "Steve Kerr") ?? d.coaches.find((x) => x.id === d.stories[0].id)!; return [{ title: "Coaches", href: "/stats/coaches", ...starOf({ pid: coachPid(c.id), team: c.team }) }]; };
 
-/** Where three teams' shots come from, rim, midrange and threes: the one that lives at the rim, the one in the midrange and the one from three. */
-export function shotBars(s: Styles): string {
-  const L = s.league, color = ["#f0893c", "#c9d0da", "#8db9e4"], bar = (a: string, y: number) => { const h = s.teams[a]; let x = 0; return [h.rim.v, h.mid.v, h.threes.v].map((v, i) => { const w = 1.24 * v, r = `<rect x="${f1(x)}" y="${y}" width="${f1(w - 2)}" height="14" rx="3" fill="${color[i]}"/>`; x += w; return r; }).join(""); };
-  return `<svg width="124" height="62" viewBox="0 0 124 62" aria-hidden="true">${[L.rim, L.mid, L.threes].map((l, i) => bar(l.most[0], 4 + i * 20)).join("")}</svg>`;
-}
-export const stylesTile = (s: Styles | null, picture = s ? shotBars(s) : ""): Tile[] => (s ? [{ title: STYLES, href: "/stats/styles", picture }] : []);
+/** How teams play: the best player after the three on Best players whose team has one clear way to play (Shai and the one on one Thunder on Dec 31 2026, the man in the picture Daston said yes to). */
+export const stylesTile = (s: Styles | null, best: Best[] = []): Tile[] => { if (!s) return []; const m = best.slice(3).find((b) => s.teams[b.abbr] && kindOf(s.teams[b.abbr]).habit); return [{ title: STYLES, href: "/stats/styles", picture: "", ...(m && starOf(m)) }]; };
 
 type Ranked = Awaited<ReturnType<typeof readRankings>>;
 const teamsOf = (d: Ranked, p: People | null) => { const ranked = new Map((d?.teams ?? []).map((t) => [t.abbr, t])), full = new Map(p?.teams ?? []); return (abbr: string) => ({ name: ranked.get(abbr)?.name ?? nickOf(full.get(abbr) ?? abbr), color: ranked.has(abbr) ? readable(ranked.get(abbr)!.color) : "#9aa3b0" }); };
-const tile = (href: string, title: string, picture: string) => `<a class="tl" href="${href}"><h2>${esc(title)}</h2><span>${picture}</span></a>`;
+const tile = (t: Tile) => `<a class="tl" href="${t.href}"${t.back ? ` style="background:${t.back};color:${t.ink}"` : ""}><h2>${esc(t.title)}</h2>${t.back ? t.picture : `<span>${t.picture}</span>`}</a>`;
 const main = (v: View, say: string, picture: string) => `<a class="tm" href="${viewHref(v)}"><span><h2>${VIEWS[v]}</h2><p>${esc(say)}</p></span>${picture}</a>`;
-const faces = (men: { pid: number; team: string }[]) => `<span class="fs">${men.map((m) => poster(m, 64, true, true)).join("")}</span>`;
+/** The best three side by side, the first one in front. */
+const three = (men: { pid: number; team: string }[]) => `<span class="fs">${men.map((m) => `<span class="mn">${cutout(m, heroColors(m.team).jersey, 98)}</span>`).join("")}</span>`;
+/** A man and the teammate he plays without, faded. */
+const without = (s: Story): Tile => { const h = heroColors(s.team), him = (pid: number, size: number) => `<span class="mn">${cutout({ pid }, h.jersey, size)}</span>`; return { title: s.title, href: s.href, back: h.back, ink: h.ink, picture: `<span class="wo">${him(s.without, 82)}${him(s.pid, 90)}</span>` }; };
 /** The map of the teams with no names on it: the same dots at the same real points, a point the same distance both ways. */
 export function smallMap(d: Ranked): string {
   const T = (d?.teams ?? []).filter((t) => typeof t.o === "number" && typeof t.d === "number"); if (T.length < 30) return "";
@@ -229,20 +230,20 @@ export function smallMap(d: Ranked): string {
   const X = (v: number) => f1(S / 2 + (v - mid(o)) * k), Y = (v: number) => f1(S / 2 + (v - mid(a)) * k), mean = (v: number[]) => v.reduce((s, x) => s + x, 0) / v.length;
   return `<svg width="${S}" height="${S}" viewBox="0 0 ${S} ${S}" aria-hidden="true"><path d="M${X(mean(o))} 0V${S}M0 ${Y(mean(a))}H${S}" stroke="#aab2be" stroke-width="1.3"/>${T.map((t) => `<circle cx="${X(t.o!)}" cy="${Y(t.d!)}" r="3.4" fill="${readable(t.color)}" stroke="#fff" stroke-width=".8"/>`).join("")}</svg>`;
 }
-/** The awards' picture (his pick "A trophy", Dec 29 2026, over the favorite's face): our own cup, no real trophy. */
-const TROPHY = `<svg width="62" height="62" viewBox="0 0 100 100" aria-hidden="true"><path d="M27 20H11c0 20 6 30 21 33M73 20h16c0 20-6 30-21 33" fill="none" stroke="#b98516" stroke-width="7"/><path d="M25 9h50c0 34-5 52-25 54C30 61 25 43 25 9z" fill="#e0ae36"/><path d="M50 9h25c0 34-5 52-25 54z" fill="#c89320" opacity=".56"/><path d="M33 16c0 18 2 29 8 36" fill="none" stroke="#f6dc92" stroke-width="5" stroke-linecap="round"/><path d="M45 62h10l3 15H42z" fill="#b98516"/><path d="M29 77h42v14H29z" fill="#2a3140"/><path d="M50 77h21v14H50z" fill="#1a202c"/></svg>`;
+/** The awards' picture (his pick "A trophy", Dec 29 2026, over the favorite's face), painted since Dec 31: our own cup, no real trophy. A new painting gets a new number: phones keep each one for a year. */
+const CUP = `<img class="cup" src="/f/cup-1.webp" width="65" height="84" alt="">`;
 
 /** The tab itself: the box, and a tile for each view: the main two, then the rest in pairs. */
 export function statsHtml(d: Ranked, p: People | null, awards: Awards | null = null, stories: Story[] = [], more: Tile[] = []): Response {
   const ranked = d?.teams ?? [], teamOf = teamsOf(d, p), names = p?.teams ?? ranked.map((t) => [t.abbr, t.name] as [string, string]);
   const find: Parameters<typeof findJs>[0] = [...names.map(([abbr, name]) => { const t = teamOf(abbr); return [plainKey(`${name} ${t.name} ${abbr}`), name, "Team", t.color, teamHref(abbr)] as [string, string, string, string, string]; }),
     ...(p?.players ?? []).map(([espn, name, abbr]) => { const t = teamOf(abbr), short = shortName(name); return [plainKey(short === name ? name : `${name} ${short}`), name, t.name, t.color, playerHref(espn)] as [string, string, string, string, string]; })];
-  const big = main("teams", ranked.length ? "All 30, offense and defense" : "Starts after ten games each", smallMap(d)) + main("players", p?.best.length ? "In order of EPM" : "Fills in by itself soon", p?.best.length ? faces(p.best.slice(0, 3)) : "");
-  const small = stories.map((s) => tile(s.href, s.title, faces([{ pid: s.pid, team: s.team }, { pid: s.without, team: s.team }]))).join("") + (awards ? tile(viewHref("awards"), VIEWS.awards, TROPHY) : "") + more.map((t) => tile(t.href, t.title, t.picture)).join("");
+  const big = main("teams", ranked.length ? "All 30, offense and defense" : "Starts after ten games each", smallMap(d)) + main("players", p?.best.length ? "In order of EPM" : "Fills in by itself soon", p?.best.length ? three(p.best.slice(0, 3)) : "");
+  const small = [...stories.map(without), ...(awards ? [{ title: VIEWS.awards, href: viewHref("awards"), picture: CUP, back: "#0c1220", ink: "#fff" }] : []), ...more].map(tile).join("");
   return page("Stats", `${nav("stats")}${topLine("<h1>Stats</h1>")}${findBox("fq", "Player or team", "Find a player or team")}<div class="fr" id="fr" hidden></div>
 <div id="sb">${big}${small ? `<div class="gd">${small}</div>` : ""}</div>`, { css: FRONT_CSS, script: findJs(find), about: "Every team and player, and how the league stands" });
 }
-export const statsPage = async (env: Env, now = new Date()): Promise<Response> => { const [d, p, awards, st, ch, rim, co, how, yg] = await Promise.all([readRankings(env, now), readPeople(env, now), readAwards(env, now), readStories(env, now), readChanged(env, now), readRim(env, now), readCoaches(env, now), readStyles(env, now), readYoung(env, now)]); return statsHtml(d, p, awards, withTile(st), [...changedTile(ch), ...rimTile(rim), ...coachTile(co), ...stylesTile(how), ...youngTile(yg)]); };
+export const statsPage = async (env: Env, now = new Date()): Promise<Response> => { const [d, p, awards, st, ch, rim, co, how, yg] = await Promise.all([readRankings(env, now), readPeople(env, now), readAwards(env, now), readStories(env, now), readChanged(env, now), readRim(env, now), readCoaches(env, now), readStyles(env, now), readYoung(env, now)]); return statsHtml(d, p, awards, withTile(st), [...changedTile(ch), ...rimTile(rim), ...coachTile(co), ...stylesTile(how, p?.best), ...youngTile(yg)]); };
 
 // ---------- the views ----------
 const view = (v: View, inner: string, css: string, script: string, about: string) => page(VIEWS[v], `${nav("stats")}${back("/stats", "Stats")}<h1>${VIEWS[v]}</h1>${inner}`, { css, script, about });

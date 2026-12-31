@@ -88,18 +88,6 @@ export function placeSigns(list: { id: string; since: string | null }[], raw: Ma
   const ranked = (k: Sign) => list.flatMap((c) => { const n = raw.get(c.id)?.v[k]; return n == null || (k === "ch" && c.since) ? [] : [{ id: c.id, n: asRead(k, n) }]; }), all = Object.fromEntries(SIGNS.map((k) => [k, ranked(k)])) as Record<Sign, ReturnType<typeof ranked>>;
   return new Map([...raw].map(([id, s]) => [id, { ...s, place: Object.fromEntries(SIGNS.map((k) => { const me = all[k].find((x) => x.id === id); return [k, me ? 1 + all[k].filter((x) => (LOW_FIRST[k] ? x.n < me.n : x.n > me.n)).length : null]; })) as Signs["place"] }]));
 }
-export interface SignLine { k: Sign; says: string; under: string; place: number | null; /** could be luck, so no color */ luck: boolean }
-/** The five lines on his page. */
-export function signLines(s: Signs, avg: SignAvg, since: string | null): SignLine[] {
-  const r = Math.round, end = (k: Sign) => (s.place[k]! <= 8 ? 1 : s.place[k]! >= 23 ? -1 : 0), n = (k: Sign) => asRead(k, s.v[k]!), gap = n("extra"), out: SignLine[] = [];
-  const pts = n("ch"), P = (x: number) => `${x} point${x === 1 ? "" : "s"}`;
-  out.push({ k: "ch", says: s.of ? `Won ${s.won} of ${s.of} challenge${s.of === 1 ? "" : "s"}` : "Hasn’t used a challenge", under: s.of ? `Gained his team about ${P(pts)}${since ? ` in his games here` : `. The average is ${P(r(avg.ch))}`}` : "", place: s.place.ch, luck: true });
-  if (s.v.ato !== null) out.push({ k: "ato", says: `Scores ${["little", "a normal amount", "well"][end("ato") + 1]} after timeouts`, under: `${n("ato")} points per 100 possessions, the average is ${r(avg.ato)}. Jumps around a lot, so it may be luck`, place: s.place.ato, luck: true });
-  out.push({ k: "extra", says: Math.abs(gap) < 0.5 ? "About as many shots as opponents" : `Gets ${gap > 0 ? "more" : "fewer"} shots than opponents`, under: gap ? `${Math.abs(gap).toFixed(1)} ${gap > 0 ? "more" : "fewer"} per 100 possessions, counting turnovers and rebounds` : "Counting turnovers and rebounds", place: s.place.extra, luck: false });
-  out.push({ k: "hard", says: ["Lets opponents take easy shots", "Opponents get normal shots", "Makes opponents take hard shots"][end("hard") + 1], under: "Going by the spots they shoot from", place: s.place.hard, luck: false });
-  out.push({ k: "ft", says: ["Sends opponents to the line a lot", "Fouls a normal amount", "Rarely sends opponents to the line"][end("ft") + 1], under: `${n("ft")} free throws for every 100 shots. The average is ${r(avg.ft)}`, place: s.place.ft, luck: false });
-  return out;
-}
 
 const DDL = "CREATE TABLE IF NOT EXISTS coach_games (event_id TEXT NOT NULL, team TEXT NOT NULL, season TEXT NOT NULL, night TEXT NOT NULL, v INTEGER NOT NULL, data TEXT NOT NULL, PRIMARY KEY (event_id, team)) WITHOUT ROWID", STATE = "coaches:games", PER_RUN = 40;
 /** Cron: every ten minutes it looks for new games, and every minute while games are waiting (a season takes about half an hour, once). $0: database reads. */

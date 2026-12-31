@@ -304,26 +304,14 @@ export function explain(g: WhyInput): Why | null {
   const sure = wpNow == null ? 0 : Math.max(wpNow, 1 - wpNow), am = Math.abs(margin);
   // "All but over" needs a lead the clock can't give back: (lead - 3)^2 past half the seconds left. ESPN's model alone called a 14-point lead that got tied.
   const over = live && frac > 0.5 && am >= 7 && (am - 3) ** 2 > 0.5 * left && (sure >= 0.985 || am >= 25);
-  const callable = live && !over && left >= 180;
   const rows: WhyRow[] = [], usual = (s: HA, k: "to" | "fta") => { const t = base.teams.get(g[s].id); return t && t.gp >= 5 ? t[k] * Math.min(1.1, frac) : null; };
   const push = (r: WhyRow) => { if (Math.abs(r.pts) > 0) rows.push(r); };
   const floor = frac < 0.12 ? 5 : frac < 0.3 ? 2 : 3; // points a reason must explain to get a row
   const byNow = live ? "by now" : "in a game";
 
   /* shooting: name the player when one shooter is most of it, else the team */
-  const flags = (evs2: Ev[]) => { // who looked hot or cold through these plays
-    const f = new Map<string, "hot" | "cold">();
-    for (const [id, p] of boxFrom(evs2).players) { const r = rate(base, id, "three"), { m, a } = p.three; if (a >= 3 && tail(m, a, r) < 0.12 && r < 0.4) f.set(id, "hot"); else if (a >= 5 && 1 - tail(m + 1, a, r) < 0.2) f.set(id, "cold"); }
-    return f;
-  };
-  const nowF = flags(evs), before = live ? null : flags(evs.filter((e) => e.t <= 2160));
-  const callFor = (id: string): string | undefined => {
-    if (live) { const f = nowF.get(id); return callable && f ? (f === "hot" ? "likely to cool" : "likely to warm up") : undefined; }
-    const f = before?.get(id); if (!f) return undefined;
-    const q4 = evs.filter((e) => e.t > 2160 && e.k === "three" && e.who === id), m = q4.filter((e) => e.made).length, r = rate(base, id, "three");
-    if (q4.length < 2) return undefined;
-    return f === "hot" ? (m / q4.length >= r + 0.1 ? "stayed hot" : m / q4.length < r ? "cooled off" : undefined) : m / q4.length >= r ? "warmed up late" : m / q4.length < 0.2 ? "never warmed up" : undefined;
-  };
+  // what these shooters usually make of so many threes. Never "is hot", "likely to cool" or "due": what a man just made says nothing about his next shot (497 games; his words, Dec 31 2026: "I don't want to fall into hot hand fallacy")
+  const usually = (m: number, exp: number, a: number) => (Math.abs(m - exp) >= 1.5 ? `usually ${Math.round(exp)} of ${a}` : undefined);
   const resid3 = [...box.players].map(([id, p]) => ({ id, p, d: 3 * (p.three.m - p.three.a * rate(base, id, "three")) }));
   const line3 = (id: string) => {
     const s = base.players.get(id)?.three;
@@ -347,13 +335,13 @@ export function explain(g: WhyInput): Why | null {
   // threes, one shooter at a time
   for (const s of ["home", "away"] as HA[]) for (const x of resid3.filter((x) => x.p.side === s && Math.abs(x.d) >= (frac < 0.3 ? 3 : 4) && (x.d > 0 ? x.p.three.m >= 3 : x.p.three.a >= 5)).sort((a, b) => Math.abs(b.d) - Math.abs(a.d)).slice(0, 2)) {
     const { m, a } = x.p.three, hot = x.d > 0;
-    push({ side: hot ? s : other(s), tag: "Shooting", f: "threes", key: `p3:${x.id}`, pts: Math.abs(x.d), say: hot ? `${nm(x.id)} ${t2("is", "was")} hot from three` : `${nm(x.id)} ${t2("can't", "couldn't")} hit a three`, num: `${m} of ${a}`, unit: "threes", under: `${x.p.pts} points`, fact: `${nm(x.id)} ${hot ? `${x.p.pts} pts, ` : ""}${m} of ${a} from three.`, sub: line3(x.id), call: callFor(x.id) });
+    push({ side: hot ? s : other(s), tag: "Shooting", f: "threes", key: `p3:${x.id}`, pts: Math.abs(x.d), say: hot ? `${nm(x.id)} ${t2("is hitting", "hit")} his threes` : `${nm(x.id)} ${t2("can't", "couldn't")} hit a three`, num: `${m} of ${a}`, unit: "threes", under: `${x.p.pts} points`, fact: `${nm(x.id)} ${hot ? `${x.p.pts} pts, ` : ""}${m} of ${a} from three.`, sub: line3(x.id), call: usually(m, a * rate(base, x.id, "three"), a) });
   }
   // a high-volume scorer missing everything: his whole night, not just the threes
   for (const [id, p] of box.players) {
     const m = p.three.m + p.rim.m + p.mid.m, a = p.three.a + p.rim.a + p.mid.a, d = residAll(id, p); if (a < 10 || d > -7) continue;
-    const ex = rows.findIndex((r) => r.key === `p3:${id}`), was = ex >= 0 ? rows[ex].call : undefined, call = was === "warmed up late" ? undefined : was, d3 = 3 * (p.three.m - p.three.a * rate(base, id, "three")); if (ex >= 0) rows.splice(ex, 1);
-    push({ side: other(p.side), tag: "Shooting", f: d3 < d / 2 ? "threes" : "twos", key: `cold:${id}`, pts: -d, say: `${nm(id)} ${t2("can't", "couldn't")} find his shot`, num: `${m} of ${a}`, unit: "shooting", under: `${p.pts} points${(base.players.get(id)?.gp ?? 0) >= 5 ? `, ${besideUsual(base.players.get(id)!.ppg, Math.min(1, frac), !live)}` : ""}`, fact: `${nm(id)} ${m} of ${a} from the floor.`, sub: p.ft.m >= 8 ? `${p.ft.m} of ${p.ft.a} at the line is how he has ${p.pts}.` : `That cost ${W[p.side].n} about ${Math.round(-d)} points compared with ${poss({ n: nm(id) })} usual shooting.`, call });
+    const ex = rows.findIndex((r) => r.key === `p3:${id}`), d3 = 3 * (p.three.m - p.three.a * rate(base, id, "three")); if (ex >= 0) rows.splice(ex, 1);
+    push({ side: other(p.side), tag: "Shooting", f: d3 < d / 2 ? "threes" : "twos", key: `cold:${id}`, pts: -d, say: `${nm(id)} ${t2("can't", "couldn't")} find his shot`, num: `${m} of ${a}`, unit: "shooting", under: `${p.pts} points${(base.players.get(id)?.gp ?? 0) >= 5 ? `, ${besideUsual(base.players.get(id)!.ppg, Math.min(1, frac), !live)}` : ""}`, fact: `${nm(id)} ${m} of ${a} from the floor.`, sub: p.ft.m >= 8 ? `${p.ft.m} of ${p.ft.a} at the line is how he has ${p.pts}.` : `That cost ${W[p.side].n} about ${Math.round(-d)} points compared with ${poss({ n: nm(id) })} usual shooting.` });
   }
   // threes, both teams side by side: always a candidate, because a headline that credits the threes must show them
   const luck = luckLine(g);
@@ -361,7 +349,7 @@ export function explain(g: WhyInput): Why | null {
   const share = (s: HA, ...zs: Zone[]) => { const of = (x: HA) => zs.reduce((n, z) => ({ m: n.m + box.teams[x][z].m, a: n.a + box.teams[x][z].a }), { m: 0, a: 0 }), A = of(s), B = of(other(s)); if (!A.a || !B.a) return ""; return `${pc(A.m / A.a)}% against ${pc(B.m / B.a)}%. About ${pc(zs.reduce((n, z) => n + expZ("home", z) + expZ("away", z), 0) / (A.a + B.a))}% is usual for these shooters.`; };
   const t3 = threesSeen(parts.threes, margin, (s) => box.teams[s].three, (s) => 3 * (box.teams[s].three.m - expZ(s, "three")));
   { const v = parts.threes, s: HA = v > 0 ? "home" : "away", o = other(s), A = box.teams[s].three, B = box.teams[o].three;
-    if (t3.pts >= 2 && A.a + B.a >= 3) push({ side: s, tag: "Threes", f: "threes", key: "threes", pts: t3.pts, ...(t3.alike && !(B.a >= 8 && B.m / B.a < 0.25) ? { say: `${T[s]} ${t2("are shooting", "shot")} better from three`, num: of(A), unit: "threes", under: `${T[o]} ${t2("are", "went")} ${of(B)} from three`, of: s, norm: { k: "three" as const, good: true } } : shots(s, 3 * (A.m - expZ(s, "three")), 3 * (B.m - expZ(o, "three")), A, B, { hot: t2("are hot from three", "were hot from three"), cold: t2("are cold from three", "were cold from three"), worst: t2("can't hit a three", "couldn't hit a three"), what: "threes" }, "three")), fact: `${N[s]} ${A.m} of ${A.a} from three, ${N[o]} ${B.m} of ${B.a}.`, sub: luck, call: callable && !t3.alike && t3.pts >= 4 ? "likely to even out" : undefined }); }
+    if (t3.pts >= 2 && A.a + B.a >= 3) push({ side: s, tag: "Threes", f: "threes", key: "threes", pts: t3.pts, ...(t3.alike && !(B.a >= 8 && B.m / B.a < 0.25) ? { say: `${T[s]} ${t2("are shooting", "shot")} better from three`, num: of(A), unit: "threes", under: `${T[o]} ${t2("are", "went")} ${of(B)} from three`, of: s, norm: { k: "three" as const, good: true } } : shots(s, 3 * (A.m - expZ(s, "three")), 3 * (B.m - expZ(o, "three")), A, B, { hot: t2("are hitting their threes", "hit their threes"), cold: t2("are missing their threes", "missed their threes"), worst: t2("can't hit a three", "couldn't hit a three"), what: "threes" }, "three")), fact: `${N[s]} ${A.m} of ${A.a} from three, ${N[o]} ${B.m} of ${B.a}.`, sub: luck, }); const x = rows[rows.length - 1]; if (x?.key === "threes" && x.of) { const q = box.teams[x.of].three; x.call = usually(q.m, expZ(x.of, "three"), q.a); } }
   /* one row about threes: when the teams' line is there, the shooters go inside it instead of getting rows of their own (his ask). A player's big
      game keeps its row, which is about all his points. */
   const byTeam = rows.find((r) => r.key === "threes"), folded: WhyRow[] = [];
@@ -374,7 +362,7 @@ export function explain(g: WhyInput): Why | null {
   for (const z of ["rim", "mid"] as const) {
     const dh = 2 * (box.teams.home[z].m - expZ("home", z)), da = 2 * (box.teams.away[z].m - expZ("away", z)), v = dh - da, s: HA = v > 0 ? "home" : "away", o = other(s), A = box.teams[s][z], B = box.teams[o][z];
     const size = Math.min(Math.abs(v) * 0.95, seenGap(A, B, 2)); if (size < 2.85 || A.a + B.a < 6) continue;
-    push({ side: s, tag: z === "rim" ? "Finishing" : "Shooting", f: "twos", key: z, pts: size, ...shots(s, s === "home" ? dh : da, s === "home" ? da : dh, A, B, z === "rim" ? { hot: t2("score at the rim", "scored at the rim"), cold: t2("keep missing at the rim", "kept missing at the rim"), what: "shots at the rim" } : { hot: t2("hit from mid-range", "hit from mid-range"), cold: t2("keep missing from mid-range", "kept missing from mid-range"), what: "mid-range shots" }, z === "rim" ? "rim" : "rest"), fact: `${N[s]} ${A.m} of ${A.a} ${z === "rim" ? "at the rim" : "from mid-range"}, ${N[o]} ${B.m} of ${B.a}.`, sub: share(s, z) });
+    push({ side: s, tag: z === "rim" ? "Finishing" : "Shooting", f: "twos", key: z, pts: size, ...shots(s, s === "home" ? dh : da, s === "home" ? da : dh, A, B, z === "rim" ? { hot: t2("score at the rim", "scored at the rim"), cold: t2("keep missing at the rim", "kept missing at the rim"), what: "shots at the rim" } : { hot: t2("are hitting from mid-range", "hit from mid-range"), cold: t2("keep missing from mid-range", "kept missing from mid-range"), what: "mid-range shots" }, z === "rim" ? "rim" : "rest"), fact: `${N[s]} ${A.m} of ${A.a} ${z === "rim" ? "at the rim" : "from mid-range"}, ${N[o]} ${B.m} of ${B.a}.`, sub: share(s, z) });
   }
 
   const twoOf = (x: HA): ShotBase => { const t = box.teams[x]; return { m: t.rim.m + t.mid.m, a: t.rim.a + t.mid.a }; }, up2: HA = parts.twos > 0 ? "home" : "away", twos = Math.sign(parts.twos) * Math.min(Math.abs(parts.twos), seenGap(twoOf(up2), twoOf(other(up2)), 2)); // like the threes, never more than a fan can see
@@ -432,7 +420,7 @@ export function explain(g: WhyInput): Why | null {
     const above = extra >= bar || far, sub = `He averages ${Math.round(b.ppg)}.${p.ft.a >= 6 ? ` ${p.ft.m} of ${p.ft.a} at the line.` : p.rim.m >= 5 ? ` ${p.rim.m} makes at the rim.` : ""}`;
     const ex = rows.find((r) => r.key === `p3:${id}`);
     const lead1 = carries || (extra >= 1.5 * bar && p.pts >= carry - 4); if (far) must.add(id); const pts = Math.max(extra * 0.6, p.pts - 1.14 * (fg.a + 0.44 * p.ft.a)); if (lead1) head.push({ id, side: p.side, pts: p.pts });
-    if (ex && !byTeam) { ex.pts = Math.max(ex.pts, pts); ex.big = Math.max(0.1, extra / bar); ex.far = far; if (!ex.call) ex.sub = sub; if (far) { ex.say = `${nm(id)} ${t2("is", "was")} hot`; ex.under = `${cap(besideUsual(b.ppg, now1, !live, " points"))}, ${ex.num} from three`; ex.num = String(p.pts); ex.unit = "points"; } continue; }
+    if (ex && !byTeam) { ex.pts = Math.max(ex.pts, pts); ex.big = Math.max(0.1, extra / bar); ex.far = far; ex.sub = sub; if (far) { ex.call = undefined; ex.say = `${nm(id)}'s big game`; ex.under = `${cap(besideUsual(b.ppg, now1, !live, " points"))}. ${t2("Has hit", "Hit")} ${ex.num} threes`; ex.num = String(p.pts); ex.unit = "points"; } continue; }
     push({ side: p.side, key: `sc:${id}`, tag: "Scoring", pts, big: Math.max(0.1, extra / bar), far, say: above ? `${nm(id)}'s big game` : `${nm(id)} ${t2("is carrying", "carried")} the scoring`, num: String(p.pts), unit: "points", under: Math.round(p.pts) >= Math.round(usualBy(b.ppg, now1)) + 3 ? cap(besideUsual(b.ppg, now1, !live, " points")) : next(id, p.side) > 0.67 * p.pts ? `${of(fg)} shooting` : `Nobody else ${t2("has", "had")} more than ${next(id, p.side)} points`, fact: `${nm(id)} ${p.pts} pts on ${fg.m} of ${fg.a} shooting.`, sub });
   }
 
@@ -480,9 +468,8 @@ export function explain(g: WhyInput): Why | null {
     const x = pick.find((r) => r.key === "threes"), id = (r: WhyRow) => r.key.split(":")[1], has3 = new Set(folded.map(id));
     if (x) {
       const by = (q: typeof resid3) => q.sort((a, b) => Math.abs(b.d) - Math.abs(a.d)), helps = (q: (typeof resid3)[number]) => (q.p.side === x.side) === q.d > 0;
-      const say = (q: (typeof resid3)[number]) => { const c = live ? undefined : callFor(q.id); return `${nm(q.id)} ${q.p.three.m} of ${q.p.three.a}${q.p.side === x.side ? "" : ` for ${W[q.p.side].n}`}${c ? ` (${c})` : ""}`; };
+      const say = (q: (typeof resid3)[number]) => `${nm(q.id)} ${q.p.three.m} of ${q.p.three.a}${q.p.side === x.side ? "" : ` for ${W[q.p.side].n}`}`;
       const f = by(resid3.filter((q) => helps(q) && Math.abs(q.d) >= 3 && (q.d > 0 ? q.p.three.m >= 3 : q.p.three.a >= 4))).slice(0, 2), but = by(resid3.filter((q) => !helps(q) && has3.has(q.id))).slice(0, 1);
-      const c = live && !x.call ? f.find((q) => callFor(q.id)) : undefined; if (c) x.call = `${nm(c.id)} ${callFor(c.id)}`;
       if (f.length) x.sub += ` ${f.map(say).join(", ")}.`;
       if (but.length) x.sub += ` ${f.length ? "But " : ""}${say(but[0])}.`;
     } }
@@ -492,11 +479,12 @@ export function explain(g: WhyInput): Why | null {
   pick.sort((a, b) => ord(a) - ord(b) || +opens.has(b) - +opens.has(a) || +named.has(b) - +named.has(a) || size(b) - size(a));
   const heads = { home: "", away: "" }, tr = other(ahead), aw = W[ahead];
   heads[ahead] = !margin ? `What's working for ${W[ahead].n}` : live ? `Why ${aw.n} ${has(aw, "leads", "lead")}` : `Why ${aw.n} won`;
-  heads[tr] = margin && Math.abs(margin) <= 8 ? `${live ? "Keeping" : "Kept"} ${W[tr].n} close` : `What${live ? "'s working" : " worked"} for ${W[tr].n}`;
 
   const diff = [{ x: 0, y: 0 }]; // home margin after every basket
   for (const e of sc) if (e.t >= diff[diff.length - 1].x) diff.push({ x: e.t, y: e.home - e.away });
   diff.push({ x: Math.max(now, diff[diff.length - 1].x), y: margin });
+  const led = live ? 0 : Math.max(0, ...diff.map((q) => (tr === "home" ? q.y : -q.y))); // a team that led by a lot and lost wasn't "kept close"
+  heads[tr] = margin && led >= 12 ? `How ${W[tr].n} got ahead` : margin && Math.abs(margin) <= 8 ? `${live ? "Keeping" : "Kept"} ${W[tr].n} close` : `What${live ? "'s working" : " worked"} for ${W[tr].n}`;
   const top = [...stars].sort((a, b) => b.pts - a.pts)[0], text = top ? `${V.text} ${nm(top.id)} ${live ? "has" : "had"} ${top.pts} for ${W[top.side].n}.` : V.text;
   const edges: Record<HA, string[]> = { home: [], away: [] };
   for (const c of V.cites) { const o = other(c.side), t = c.f === "mix" ? mixEdge(W[o].n, rows.find((r) => r.tag === "Shot selection" && r.side === c.side)?.fact) : c.f === "ftall" ? ftEdge(box.teams[c.side].ft, box.teams[o].ft, (c.side === "home" ? 1 : -1) * (parts.ft - parts.ftmake)) : c.text; if (!edges[c.side].includes(t)) edges[c.side].push(t); }
@@ -551,7 +539,7 @@ function verdict(g: WhyInput, raw: Record<string, number>, margin: number, frac:
     const say = (text: string, edge = cap(text)) => { cites.push({ f, side: s, text: edge }); return text; };
     if (f === "threes") { // both teams hot, or both cold: naming one side's shooting would contradict the row under it
       const hot = res(s) >= -res(o); if ((hot ? res(o) >= 2 : res(s) <= -2) && p3[s] > p3[o]) return say("better three-point shooting");
-      return hot ? say("hot threes", "Hot three-point shooting") : say(`${poss(W[o])} cold threes`, `${cap(W[o].n)} going cold from three`); }
+      return hot ? say("better three-point shooting") : say(`${poss(W[o])} missed threes`, `${cap(W[o].n)} missing their threes`); }
     if (f === "twos") return say(`better ${twosBy[s]}`);
     if (f === "mix") return say("better shot selection", EDGE.mix);
     if (f === "oreb") return say("the offensive glass", EDGE.oreb);
@@ -592,11 +580,11 @@ function verdict(g: WhyInput, raw: Record<string, number>, margin: number, frac:
  * The top of the page in words: the score's leader and why, then what the other side has going. Made from the score the page is showing, never from the
  * play list, which can be a basket behind.
  */
-export function topLines(g: { state: string; home: WhySide; away: WhySide }, edges: Record<HA, string[]>, /** a finished game's biggest fact, from `bigFact`: it takes the headline and the reasons move under it */ fact: BigFact | null = null, /** how the lead got here (his pick "Yes, one headline", Dec 29 2026: one sentence, where the graph's title used to say the lead a second time) */ moved: Moved | null = null): { head: string; under: { label: string; text: string }[] } {
+export function topLines(g: { state: string; home: WhySide; away: WhySide; why?: { heads?: Record<HA, string> } | null }, edges: Record<HA, string[]>, /** a finished game's biggest fact, from `bigFact`: it takes the headline and the reasons move under it */ fact: BigFact | null = null, /** how the lead got here (his pick "Yes, one headline", Dec 29 2026: one sentence, where the graph's title used to say the lead a second time) */ moved: Moved | null = null): { head: string; under: { label: string; text: string }[] } {
   const m = g.home.score - g.away.score, live = g.state === "in", L: HA = m > 0 ? "home" : "away", n = Math.abs(m), low = (x: string) => (EDGE_WORDS.test(x) ? x[0].toLowerCase() + x.slice(1) : x);
-  const said = (s: HA) => edges[s].filter((x) => !fact?.star || x !== `${fact.star.name}'s ${fact.star.pts} points`), last = (x: string) => +/ (going cold|settling) /.test(x), list = (s: HA) => said(s).slice(0, 2).sort((a, b) => last(a) - last(b)).map((x, i, all) => { const t = `${cap(who(g[other(s)]).n)} `; return i && all[0].startsWith(t) && x.startsWith(t) ? x.slice(t.length) : low(x); }).join(" and "), line = (s: HA, label: string) => (said(s).length ? [{ label, text: cap(list(s)) }] : []);
+  const said = (s: HA) => edges[s].filter((x) => !fact?.star || x !== `${fact.star.name}'s ${fact.star.pts} points`), last = (x: string) => +/ (missing their|settling) /.test(x), list = (s: HA) => said(s).slice(0, 2).sort((a, b) => last(a) - last(b)).map((x, i, all) => { const t = `${cap(who(g[other(s)]).n)} `; return i && all[0].startsWith(t) && x.startsWith(t) ? x.slice(t.length) : low(x); }).join(" and "), line = (s: HA, label: string) => (said(s).length ? [{ label, text: cap(list(s)) }] : []);
   if (!m) return { head: `Tied game${live && moved?.side === null ? ` ${moved.mid}` : ""}`, under: (["away", "home"] as const).flatMap((s) => line(s, `What's working for ${who(g[s]).n}`)) };
-  const l = who(g[L]), t = who(g[other(L)]).n, them = line(other(L), n <= 8 ? `${live ? "Keeping" : "Kept"} ${t} close` : `What${live ? "'s working" : " worked"} for ${t}`);
+  const l = who(g[L]), t = who(g[other(L)]).n, them = line(other(L), !live && g.why?.heads?.[other(L)] ? g.why.heads[other(L)]! : n <= 8 ? `${live ? "Keeping" : "Kept"} ${t} close` : `What${live ? "'s working" : " worked"} for ${t}`);
   if (fact && !live) return { head: fact.text, under: [...line(L, fact.side === L ? "Thanks to" : "What won it"), ...them] };
   const mv = live && moved?.side === L ? moved : null, and = mv?.mid.startsWith("and "), why = edges[L].length ? ` thanks to ${list(L)}` : ""; // the play list can be a basket behind: a story about the other team waits
   if (mv?.took) return { head: `${cap(l.n)} just ${mv.took} the lead and ${has(l, "is", "are")} up ${n}${why && `,${why}`}`, under: them };
