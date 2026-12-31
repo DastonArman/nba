@@ -28,7 +28,7 @@ const part = (h: string, k: string) => { const at = h.indexOf(`data-p="${k}"`), 
   }
   // the lead first, said once, with its space held before the first baskets
   { const h = renderGame(live), first = part(h, "game"); ok(first.indexOf('class="hl"') < first.indexOf('class="gc"') && first.indexOf('class="gc"') < first.indexOf('class="hr rr"'), "live: headline, lead, reasons");
-    ok(/San Antonio leads by 5, down from 16, thanks to/.test(text(h)) && !h.includes(live.why!.title), "one headline tells the lead and how it got there", text(h).slice(0, 300)); ok(renderGame(done).includes(done.why!.title), "a finished game keeps the graph's title");
+    ok(/The Spurs lead by 5, down from 16, thanks to/.test(text(h)) && !h.includes(live.why!.title), "one headline tells the lead and how it got there", text(h).slice(0, 300)); ok(renderGame(done).includes(done.why!.title), "a finished game keeps the graph's title");
     ok(renderGame({ ...live, period: 1, why: null, wp: [] } as LiveGame).includes("gc soon") && !renderGame({ ...live, why: null, wp: [] } as LiveGame).includes("gc soon"), "the graphs' space is held only at the start");
     ok(h.includes("See it on ESPN") && h.split('class="pbx"').length === 3, "ESPN has a row of its own, and both teams a box score"); }
   { const g = (h: number, a: number) => ({ state: "in", home: { ...live.home, score: h }, away: { ...live.away, score: a } }), E = { home: [], away: ["Hot three-point shooting"] }, t = (m: any, h = 74, a = 79) => topLines(g(h, a), E, null, m).head;
@@ -42,8 +42,8 @@ const part = (h: string, k: string) => { const at = h.indexOf(`data-p="${k}"`), 
   { const g: any = { state: "in", home: { ...live.home, score: 80 }, away: { ...live.away, score: 70 } }, h = topLines(g, { home: ["Orlando going cold from three", "Better finishing at the rim"], away: [] }).head;
     ok(/thanks to better finishing at the rim and Orlando going cold from three$/.test(h), "a headline can't be read as the cold team finishing better at the rim: " + h);
     const why = fs.readFileSync("src/livewhy.ts", "utf8"); ok(!/shooting inside (the arc|and out)/.test(why), "a headline names the shots: at the rim, mid-range or threes"); }
-    ok(t({ side: "away", mid: "", took: "retook" }) === "San Antonio just retook the lead and is up 5, thanks to hot three-point shooting", "a new lead", t({ side: "away", mid: "", took: "retook" }));
-    ok(t({ side: "away", mid: "and has never trailed" }) === "San Antonio leads by 5 and has never trailed, thanks to hot three-point shooting", "never trailed"); ok(t({ side: "home", mid: "down from 12" }) === "San Antonio leads by 5 thanks to hot three-point shooting", "a story about the other team is left out");
+    ok(t({ side: "away", mid: "", took: "retook" }) === "The Spurs just retook the lead and are up 5, thanks to hot three-point shooting", "a new lead", t({ side: "away", mid: "", took: "retook" }));
+    ok(t({ side: "away", mid: "and has never trailed" }) === "The Spurs lead by 5 and has never trailed, thanks to hot three-point shooting", "never trailed"); ok(t({ side: "home", mid: "down from 12" }) === "The Spurs lead by 5 thanks to hot three-point shooting", "a story about the other team is left out");
     ok(t({ side: null, mid: "after 9 lead changes" }, 80, 80) === "Tied game after 9 lead changes", "tied"); }
   for (const s of ["away", "home"] as const) { const x = gameNumbers(live, s); ok(2 * (x.rim!.m + x.rest!.m) + 3 * x.three.m + x.ft.m === live[s].score, `the first four rows add up to the score (${s})`); }
   for (const g of [{ ...live, points: null }, { ...live, teams: null }] as LiveGame[]) ok(!/undefined|NaN/.test(renderGame(g)), "what ESPN doesn't send leaves no holes");

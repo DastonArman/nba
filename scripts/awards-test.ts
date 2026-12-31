@@ -53,7 +53,7 @@ const SAID = [
 
   // what it says
   const list = text(awardList(b)); ok(list.match(/<a class="pc/g)?.length === 7 && list.includes("from US betting odds, Dec 29.") && list.includes('href="/award/mvp"') && list.includes("70%") && list.includes("<b>Victor Wembanyama</b>"), "seven posters, the day, a way in");
-  ok(!/\bOct\b|\bAug\b/.test(list), "no October in the list (his words)"); ok((list.match(/<br>Dec 23</g) ?? []).length === 1, "only a race with older odds says its day");
+  ok(!/\bOct\b|\bAug\b/.test(list), "no October in the list (his words)"); ok((list.match(/<br>As of Dec 23</g) ?? []).length === 1, "only a race with older odds says its day");
   ok(!/undefined|NaN|null/.test(list), "no holes");
   const words = (x: Awards) => x.races.map((r) => `${verdict(r)}: ${headline(r)}. ${r.why}`), W = words(b); ok(W.join("\n") === SAID.join("\n"), "each race in words, on real odds", W);
   { const n = await awardsNow(), one = (k: string) => headline(race(n, k)); ok(one("ROY") === "Acuff is pulling away for Rookie of the Year" && one("MIP") === "Davion Mitchell came from nowhere to lead Most Improved", "a favorite whose lead grew, and one nobody had in October", n.races.map((r) => `${verdict(r)}: ${headline(r)}`)); }
