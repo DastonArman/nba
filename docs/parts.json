@@ -2037,6 +2037,41 @@
    ]
   },
   {
+   "id": "tradepage",
+   "name": "What a big trade means: a page opened from News with what each team gets, what could go wrong and where experts split",
+   "kind": "page",
+   "state": "not checked",
+   "pages": [
+    "/trade",
+    "/news/happened"
+   ],
+   "files": [
+    "src/tradepage.ts",
+    "src/tradeview.ts"
+   ],
+   "tests": [
+    "scripts/tradepage-test.ts"
+   ],
+   "bar": 1,
+   "proof": "Dec 31: the facts were gathered from the real rows of the Davis trade, a page written by hand from them passed every check, and a fresh reader told the trade back correctly.",
+   "estimates": [
+    {"what": "A team's place if healthy is our own rating", "since": "2026-12-31"}
+   ],
+   "next": "Read the first page the site writes by itself, line by line against its sources, then show it to him. From about Jan 12: how the page changes once Davis has played.",
+   "daston": [
+    {
+     "day": "2026-12-31",
+     "words": "Still make sure it's cohesive holistic narrative tho even if you show two team posters",
+     "about": "the page of the Davis trade"
+    },
+    {
+     "day": "2026-12-31",
+     "words": "Yes, build it now (card)",
+     "about": "at most $3 a month; he reads the real page before anything goes live"
+    }
+   ]
+  },
+  {
    "id": "weekidea",
    "name": "This week's idea: one basketball idea from real games, its page, the tile on News and the line on a game's page",
    "kind": "page",
