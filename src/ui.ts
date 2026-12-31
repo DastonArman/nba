@@ -57,7 +57,7 @@ details.srcs{margin-top:16px;font-size:16px}details.srcs summary,.bd summary,det
 .pick{display:flex;gap:8px;margin:14px 0}.pick label{flex:1;text-align:center;padding:12px;border-radius:14px;cursor:pointer;background:var(--pale)}.pick input{position:absolute;opacity:0}.pick label:has(input:checked){background:var(--fg);color:#fff;font-weight:600}.pick label:has(:focus-visible){outline:3px solid #2f6bff}
 .sg{display:flex;background:var(--pale);border-radius:12px;padding:3px}.sg button{min-height:44px;margin:-3px 0;padding:3px 0;background:none;color:#4b5463;border-radius:0}.sg button{flex:1}.sg button span{display:block;padding:7px 12px;border-radius:9px;font-size:14px}.sg [aria-pressed=true]{color:var(--fg)}.sg [aria-pressed=true] span{background:#fff;box-shadow:0 1px 2px rgba(12,18,32,.18)}
 .nav{position:fixed;left:0;right:0;bottom:0;z-index:5;background:#fff;border-top:1px solid var(--line);padding:0 14px env(safe-area-inset-bottom)}.nav>*{max-width:612px;margin:0 auto}
-.tabs{display:grid;grid-template-columns:repeat(4,1fr);padding:4px 0 6px}.tabs a{height:52px;display:grid;justify-items:center;align-content:center;gap:1px;color:var(--mut);font-size:14px;font-weight:600;text-decoration:none}.tabs a.on{color:var(--fg)}
+.tabs{display:grid;grid-template-columns:repeat(4,1fr);padding:4px 0 6px}.tabs a{height:52px;display:grid;justify-items:center;align-content:center;gap:2px;color:var(--mut);font-size:14px;line-height:1.2;font-weight:600;text-decoration:none}.tabs a.on{color:var(--fg);font-weight:700}.tabs .tf,.tabs .on .to{display:none}.tabs .on .tf{display:block}
 .tn{all:unset;box-sizing:border-box;display:flex;align-items:center;gap:7px;min-height:44px;max-width:100%;font-size:14px;line-height:1.3;color:var(--mut);text-align:left;cursor:pointer;-webkit-tap-highlight-color:transparent}.tn i{flex:none;display:inline-grid;place-items:center;width:17px;height:17px;border:1.3px solid;border-radius:50%;font-size:14px;line-height:1;font-weight:600;font-style:normal}.tn:active{opacity:.55}.tn:focus-visible{outline:2px solid var(--fg);outline-offset:-2px;border-radius:6px}.me{margin:26px 0 0}.me a{display:inline-block;padding:11px 0;color:var(--mut);font-size:16px}.er,.me a.er{all:unset;box-sizing:border-box;display:flex;justify-content:space-between;align-items:center;width:100%;min-height:52px;border-top:1px solid var(--line);font-size:16px;color:var(--fg);cursor:pointer;-webkit-tap-highlight-color:transparent}.er:after{content:"";flex:none;width:8px;height:8px;border:solid var(--mut);border-width:2px 2px 0 0;transform:rotate(45deg);margin-right:5px}.er:active{opacity:.55}.er:focus-visible{outline:2px solid var(--fg);outline-offset:-2px}.me .er{border-bottom:1px solid var(--line)}
 .back{display:inline-grid;place-items:center;width:44px;height:44px;margin:-8px 0 4px -12px;color:var(--fg)}button.back{background:none;padding:0;min-height:0}
 [data-row],[data-cols] td{cursor:pointer}/* without it an iPhone sends no tap from plain text */
@@ -72,15 +72,28 @@ details.srcs{margin-top:16px;font-size:16px}details.srcs summary,.bd summary,det
 ${APP_CSS}`;
 
 const icon = (d: string, w = 24, sw = 2.2) => `<svg viewBox="0 0 24 24" width="${w}" height="${w}" fill="none" stroke="currentColor" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
-export const ICON = { back: icon('<path d="M15 5l-7 7 7 7"/>', 24, 2.4), games: icon('<path d="M3 13h4l3-7 4 12 3-7h4"/>'), ans: icon('<path d="M5 5h14v10h-8l-4 4v-4H5z"/>'), news: icon('<path d="M4 5h13v14H6a2 2 0 0 1-2-2zM17 9h3v8a2 2 0 0 1-2 2M8 9h5M8 13h5"/>'), stats: icon('<path d="M5 20v-8M12 20V4M19 20v-5M3 20h18"/>'), find: icon('<circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/>', 20) };
+export const ICON = { back: icon('<path d="M15 5l-7 7 7 7"/>', 24, 2.4), find: icon('<circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/>', 20) };
 export const back = (href: string, label: string) => `<a class="back" href="${href}" aria-label="${label}">${ICON.back}</a>`;
 /** A team's dot: the only decoration a team name gets. */
 export const teamDot = (color: string) => `<i class="t" style="background:${esc(color)}"></i>`;
 
 /** The bar at the bottom of every page: four places. The brief lives in News, past questions in Ask. Stats is where you go with a team, a player or the league already in mind (his words, Dec 28 2026: "its own tab", so "Games tab can then stay about games"; the name is his pick, Dec 29). A new page gets a tab only when it earns one. */
+/** The bottom bar's icons (his pick "1. Bolder icons", Dec 31 2026, after "The size of the bottom bar and the icons in the bottom bar seem sub standard"):
+ *  each tab holds an outline and a filled one, and the open tab shows the filled one, so the page swap in src/app.ts only has to move the class. */
+const two = (line: string, full: string) => {
+  const svg = (k: string, inner: string, fill: string) => `<svg class="${k}" viewBox="0 0 24 24" width="26" height="26" fill="${fill}" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${inner}</svg>`;
+  return svg("to", line, "none") + svg("tf", full, "currentColor");
+};
+const BUBBLE = '<path d="M12 4c4.7 0 8.5 3.1 8.5 7s-3.8 7-8.5 7c-1 0-2-.1-2.9-.4L5 19.5l1-3.3C4.5 14.900 3.5 13.100 3.5 11c0-3.900 3.800-7 8.500-7z"/>';
+const TAB = {
+  games: two('<rect x="3" y="5" width="18" height="14" rx="3"/><path d="M12 5v14M7 10.500v3M17 10.500v3"/>', '<path stroke="none" d="M6 4h5v16H6a4 4 0 0 1-4-4V8a4 4 0 0 1 4-4zm7 0h5a4 4 0 0 1 4 4v8a4 4 0 0 1-4 4h-5z"/>'),
+  news: two('<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 9h8M8 13h8M8 17h4"/>', '<path stroke="none" fill-rule="evenodd" d="M7 3h10a4 4 0 0 1 4 4v10a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V7a4 4 0 0 1 4-4zm1 5a1 1 0 0 0 0 2h8a1 1 0 0 0 0-2zm0 4a1 1 0 0 0 0 2h8a1 1 0 0 0 0-2zm0 4a1 1 0 0 0 0 2h4a1 1 0 0 0 0-2z"/>'),
+  stats: two('<rect x="4" y="12" width="4" height="8" rx="1.200"/><rect x="10" y="4" width="4" height="16" rx="1.200"/><rect x="16" y="9" width="4" height="11" rx="1.200"/>', '<g stroke="none"><rect x="3.200" y="11.200" width="5.600" height="9.600" rx="1.800"/><rect x="9.200" y="3.200" width="5.600" height="17.600" rx="1.800"/><rect x="15.200" y="8.200" width="5.600" height="12.600" rx="1.800"/></g>'),
+  ask: two(BUBBLE, BUBBLE),
+};
 export const nav = (on: "games" | "news" | "stats" | "ask" | "none") => {
   const tab = (href: string, me: boolean, ic: string, name: string) => `<a href="${href}"${me ? ' class="on" aria-current="page"' : ""}>${ic}<span>${name}</span></a>`;
-  return `<div class="nav"><nav class="tabs" aria-label="Pages">${tab("/", on === "games", ICON.games, "Games")}${tab("/news", on === "news", ICON.news, "News")}${tab("/stats", on === "stats", ICON.stats, "Stats")}${tab("/ask", on === "ask", ICON.ans, "Ask")}</nav></div>`;
+  return `<div class="nav"><nav class="tabs" aria-label="Pages">${tab("/", on === "games", TAB.games, "Games")}${tab("/news", on === "news", TAB.news, "News")}${tab("/stats", on === "stats", TAB.stats, "Stats")}${tab("/ask", on === "ask", TAB.ask, "Ask")}</nav></div>`;
 };
 
 /** "Sign in" in the top corner (his pick, Dec 30 2026, after "just finding the sign in button was weird"): on Games, News, Stats, Ask and the welcome, for someone signed out. On Games it stands at the end of the top line. The same tap everywhere: the card, or the Face ID page on a phone that has used Face ID here (`faced` in src/signin.ts, which puts it on the pages). Without a script it is a plain link. */
