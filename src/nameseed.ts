@@ -3497,6 +3497,12 @@ Ben Taylor||item:1440|M
 Jackson Gatlin||item:1583|M
 Danny Leroux||item:1588|M
 Chuck Walter||item:1590|M
+Joe Vardon||item:217|M
+Eric Woodyard||item:245|M
+Owen Pence||item:667|M
+Myles Ehrlich||item:667|M
+Derek Rucker||item:243|M
+Luke Paul||https://africa.espn.com/nbl/story/_/id/50076457/nbl-point-guard-cairns-taipans-luke-paul-commits-duke-blue-devils-2027-2028|Y
 Dan Favale||item:1589|M
 Matt Kolsky||item:1463|M
 Wes Goldberg||item:1464|M
