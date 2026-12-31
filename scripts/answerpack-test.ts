@@ -3,7 +3,7 @@ import { formFrom, formPicks } from "../src/answerform";
 import { asksBroadly, asPassages, NO_DATE, OFFCOURT, offScore, pageDay, pickVideos, readStories, videoPassages } from "../src/offcourt";
 import { nuggetsOf } from "../src/nuggets";
 import { spendDb } from "./fixtures/spend-db";
-import { alsoSays, askWords, quickPick, askLine, withRest, keepPicked, pickAndWrite, readLive, PICK_MAX, spoken, withBackup } from "../src/answerwriter";
+import { alsoSays, askWords, quickPick, askLine, withRest, keepPicked, pickAndWrite, pickFor, readLive, PICK_MAX, spoken, withBackup } from "../src/answerwriter";
 import { GROUPED } from "../src/answertheme";
 // Offline tests for the pack answers: planning cleanup, research SQL on a small real SQLite database, and the quote check.
 import { coverage, queryPositions } from "../src/kbtools";
@@ -459,6 +459,10 @@ const main = async () => {
     const slow: any = { DB, AI: { run: () => new Promise((r) => setTimeout(() => r(good), 60)) } }; ok(await pickAndWrite(slow, pk, "q", "today", null, {}, undefined, pick, { waitMs: 10 }).then(() => false, (e) => String(e).includes("timed out")) && (await pickAndWrite(slow, pk, "q", "today", null, {}, undefined, pick, { waitMs: 900 })).tries === 1, "the wait limit can be set");
     const bad = await pickAndWrite(env(blank, new Error("down")), pk, "q", "today", null, {}, undefined, pick).then(() => null, (e) => e);
     ok(bad && bad.usd > 0.004, "two failures raise an error that carries the cost", bad);
+    // the backup writer reads what was chosen (review of saved answers, Dec 31 2026): the pick is told before the writing, so it outlives a writer that fails
+    { let told: any = null; const lost = await pickAndWrite(env(new Error("AiGatewayError 2052: Insufficient unified billing balance"), new Error("down")), pk, "q", "today", null, {}, undefined, pick, { onPick: (p) => { told = p; } }).then(() => null, (e) => e);
+      const alone = await pickFor({ DB } as any, pk, "q", undefined, pick);
+      ok(lost && told && told.passages.length < pk.passages.length && told.passages.length === alone.pack.passages.length && alone.usd > 0 && told.passages.every((p: any, i: number) => p.seg === alone.pack.passages[i].seg), "a failed writer leaves its pick behind for the backup", [told?.passages.length, alone.pack.passages.length]); }
     ok((await pickAndWrite(env(good), pk, "q", "today", null, {}, undefined, (async () => { throw new Error("x"); }) as any)).pack.passages.length === PICK_MAX, "a failed pick still gets an answer");
     // Dec 26 2026: Quick kept the 14 best-scored of 196 and said the evidence did not show why Robinson left. Lowe's reason was in the pool, inside a turn filed under another subject.
     { const plan: any = { kind: "why", players: ["Mitchell Robinson"], staff: ["James Dolan"], terms: ["apron"], focus: [], teams: [], people: [], queries: [] }, asked = "Is Dolan cheap? Why did they let Mitchell Robinson go?", sum = "Lowe thinks the Knicks can keep Brunson and Towns while staying under the second apron.";

@@ -111,7 +111,7 @@ export const writerOf = async (env: Env): Promise<"terra" | "haiku"> => ((await 
 
 
 /** For test runs only; the site always uses the defaults. waitMs: a slow answer is timed instead of lost. fast: OpenAI's faster tier, which costs about twice as much. */
-export interface WriteOpt { waitMs?: number; fast?: boolean; /** Quick test: Terra's reasoning level, and skip the Haiku pick: take the best-scored passages instead. */ effort?: string; take?: number; /** For a test: these passages are already picked, write from exactly them. */ picked?: boolean; /** With take: Haiku reads the lines and picks, instead of the best-scored ones. */ read?: boolean; /** Gets the answer as it is written. restart = what was shown came from a try that failed. */ live?: { text: (d: string) => void; restart: () => void } }
+export interface WriteOpt { waitMs?: number; fast?: boolean; /** Quick test: Terra's reasoning level, and skip the Haiku pick: take the best-scored passages instead. */ effort?: string; take?: number; /** For a test: these passages are already picked, write from exactly them. */ picked?: boolean; /** Told which passages were chosen the moment they are, before the writing starts: the backup writer needs them when the writing then fails or is slow. */ onPick?: (pack: AnswerPack) => void; /** With take: Haiku reads the lines and picks, instead of the best-scored ones. */ read?: boolean; /** Gets the answer as it is written. restart = what was shown came from a try that failed. */ live?: { text: (d: string) => void; restart: () => void } }
 
 /** Reads a streamed reply, passing the words on as they come. A reply that came whole is read as before. */
 export async function readLive(r: unknown, text: (d: string) => void): Promise<Reply> {
@@ -128,9 +128,9 @@ export async function readLive(r: unknown, text: (d: string) => void): Promise<R
   return out;
 }
 
-export async function pickAndWrite(env: Env, full: AnswerPack, question: string, today: string, team: string | null, over: StyleOver = {}, on: (step: "pick" | "write") => void = () => undefined, ask: typeof callHaiku = callHaiku, opt: WriteOpt = {}): Promise<Written> {
-  const ai = aiOf(env); if (!ai) throw failed("no AI binding", 0);
-  let usd = 0, pack = full; const t0 = Date.now(), waitMs = opt.waitMs ?? WRITE_MS, price = (i: number, o: number) => costOf("terra", i, o) * (opt.fast ? 2 : 1);
+/** The passages a writer reads: Haiku's pick from the pile (Quick: the best few), with the spoken words back. Both writers start from this. */
+export async function pickFor(env: Env, full: AnswerPack, question: string, on: (step: "pick" | "write") => void = () => undefined, ask: typeof callHaiku = callHaiku, opt: WriteOpt = {}): Promise<{ pack: AnswerPack; usd: number }> {
+  let usd = 0, pack = full;
   if (opt.take) {
     let nums: number[] = full.passages.map((p, i) => [p.score, i + 1]).sort((a, b) => b[0] - a[0]).slice(0, opt.take).map(([, n]) => n), from = full;
     if (opt.read && full.passages.length > opt.take) {
@@ -146,6 +146,13 @@ export async function pickAndWrite(env: Env, full: AnswerPack, question: string,
     catch { pack = keepPicked(full, []); }
     pack = await spoken(env, pack); if (full.plan.deep) pack = withRest(pack, full);
   }
+  opt.onPick?.(pack);
+  return { pack, usd };
+}
+export async function pickAndWrite(env: Env, full: AnswerPack, question: string, today: string, team: string | null, over: StyleOver = {}, on: (step: "pick" | "write") => void = () => undefined, ask: typeof callHaiku = callHaiku, opt: WriteOpt = {}): Promise<Written> {
+  const ai = aiOf(env); if (!ai) throw failed("no AI binding", 0);
+  const t0 = Date.now(), waitMs = opt.waitMs ?? WRITE_MS, price = (i: number, o: number) => costOf("terra", i, o) * (opt.fast ? 2 : 1);
+  const picked = await pickFor(env, full, question, on, ask, opt), pack = picked.pack; let usd = picked.usd;
   const pickMs = Date.now() - t0, t1 = Date.now(), w = WRITERS.terra;
   on("write");
   const input = { messages: [{ role: "system", content: noReaders(packSystem(pack.plan.kind, today, team, over, pack.plan.deep)) }, { role: "user", content: noReaders(userText(pack, question)) }], max_completion_tokens: MAX_OUT, ...w.extra, ...(opt.effort ? { reasoning_effort: opt.effort } : {}), ...(opt.fast ? { service_tier: "fast" } : {}), ...(opt.live ? { stream: true, stream_options: { include_usage: true } } : {}) };

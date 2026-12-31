@@ -1,5 +1,6 @@
 import { followNote, fullQuestion, talkOf } from "./answerfollow";
-import { freshOf, freshPlan, newsLines, newsNow, type Newest } from "./freshnews";
+import { bigSince, freshOf, freshPlan, newsLines, newsNow, sinceNote, type Newest } from "./freshnews";
+import { teamsOfPlayers } from "./answerpack";
 import { steadyDb } from "./steady";
 import { anthropicUrl, isSpendStop, paidFetch, payer, pots, type Pot } from "./spend";
 import { visitorGuard } from "./shortquotes";
@@ -24,7 +25,7 @@ import { packSystem } from "./answerstyle";
 import { aboutWords, nuggetsOf } from "./nuggets";
 import { teamNick } from "./rows";
 import { QUICK_READ_STYLE, QUICK_STYLE } from "./answerstyle";
-import { pickAndWrite, DEEP_SLOW_MS, SLOW_MS, TERRA_EST, withBackup, writerOf } from "./answerwriter";
+import { pickAndWrite, pickFor, DEEP_SLOW_MS, SLOW_MS, TERRA_EST, withBackup, writerOf, type WriteOpt } from "./answerwriter";
 import { answerChart, rankedChart } from "./answerchart";
 import { readPeople } from "./statspage";
 import { guardAnswer } from "./answerguard";
@@ -346,6 +347,11 @@ async function runPack(env: Env, o: { question: string; /** the words as they we
   const [found, web] = await Promise.all([researchFor(env, pl.plan, o.question), webFor(env, pl.plan, o.question)]);
   let pack = found; if (web?.passages.length) { pack.passages.push(...web.passages); pack.plan.offcourt = true; } if (web) { pl.usd += web.usd; o.trace.push({ step: "web", ms: web.ms, usd: web.usd, found: web.found, stories: web.passages.map((p) => [p.speaker, p.link, p.text]), videosSeen: web.seen, ...(web.error ? { error: web.error } : {}) }); }
   if (o.follow) pack.talk = o.follow.note;
+  const sharper = !!pl.plan.sharper;
+  if (sharper && o.newest.news.length) { // big news about them goes on top of the writer's notes, for both writers
+    const mates = pl.plan.players.length && env.STATS_DB ? await teamsOfPlayers(async (sql, binds = []) => (await env.STATS_DB!.prepare(sql).bind(...binds).all<any>()).results, pl.plan.players).catch(() => []) : [];
+    const big = bigSince(pl.plan, mates, o.newest.news); if (big.length) { pack.notes.unshift(sinceNote(big)); o.trace.push({ step: "since", news: big.map((n) => [n.id, n.kind, n.at.slice(0, 10), n.title]) }); }
+  }
   o.trace.push({ step: "research", ms: lap(), timings: pack.ms, chars: pack.chars, dropped: pack.dropped, subjects: pack.subjects, segs: pack.passages.map((p) => [p.seg, p.why, p.tier]), ...(pack.more ? { more: pack.more } : {}) }); pl.usd += pack.more?.usd ?? 0;
   if (!pack.passages.length && !pack.notes.length) return { text: "I couldn't find anything on that in the shows you follow.", srcs: [], extraUsd: pl.usd, err: null };
   if (o.modes) { const lines = nuggetsOf(pack.passages, 6, aboutWords(pack.subjects)); if (lines.length) o.send({ t: "nuggets", d: lines }); }
@@ -357,11 +363,19 @@ async function runPack(env: Env, o: { question: string; /** the words as they we
   // Terra's words go out as they are written (jobs_settings chat_stream = 1; "test" = self-tests only). Nothing re-reads Terra's draft, so waiting for the end only cost time; the quote check still corrects the text once it is done.
   const cs = await getSetting(env, "chat_stream"), streaming = cs === "1" || (cs === "test" && o.question.startsWith("[selftest]"));
   let over = false, first = 0, sentAny = false; const w0 = Date.now(), show = (d: string) => { if (over) return; first ||= Date.now() - w0; sentAny = true; top.see(soFar += d); o.send({ t: "text", d }); };
+  // The backup writer reads what was chosen for the main one, not the whole pile (review of saved answers, Dec 31 2026: 5 real answers by it, from 164 to 394 passages, all flawed)
+  let narrowed: typeof pack | null = null, picking = false, pickOpt: WriteOpt = {}, gotPick: (p: typeof pack | null) => void = () => undefined; const pickDone = new Promise<typeof pack | null>((ok) => { gotPick = ok; });
+  const chosen = async (): Promise<typeof pack> => {
+    if (!sharper) return full;
+    const got = narrowed ?? (picking ? await pickDone : null); if (got) return got;
+    try { const r = await pickFor(env, full, o.question, () => undefined, undefined, { read: pickOpt.read, take: pickOpt.take }); extraUsd += r.usd; return r.pack; } catch (e) { console.warn("no pick for the backup writer, it reads everything", String(e).slice(0, 200)); return full; }
+  };
   const terra = async (began: () => void, fastRead = false): Promise<Draft> => {
     let out = markFilter(show);
     const live = streaming ? { text: (d: string) => out.push(d), restart: () => { out = markFilter(show); if (sentAny && !over) { sentAny = false; soFar = ""; o.send({ t: "fix", d: "" }); } } } : undefined;
     const less = !fastRead && !!pl.plan.deep && (await getSetting(env, "chat_effort_deep")) === "low"; // how much Terra thinks before a Deep answer: medium unless he picks low (waiting on his card, Dec 29 2026)
-    const w = await pickAndWrite(env, full, o.question, today(), o.lens, fastRead ? (readQuick ? QUICK_READ_STYLE : QUICK_STYLE) : {}, (s) => { if (s === "write") began(); o.send({ t: "status", d: s === "pick" ? "Choosing the best evidence" : "Writing the answer", n: s === "pick" ? 2 : 3 }); }, undefined, { live, ...(fastRead ? { effort: "low", read: readQuick, take: Math.min(30, Math.max(4, Number(await getSetting(env, "chat_quick_take")) || 8)) } : less ? { effort: "low" } : {}) });
+    pickOpt = { live, onPick: (p) => { narrowed = p; gotPick(p); }, ...(fastRead ? { effort: "low", read: readQuick, take: Math.min(30, Math.max(4, Number(await getSetting(env, "chat_quick_take")) || 8)) } : less ? { effort: "low" } : {}) }; picking = true;
+    const w = await pickAndWrite(env, full, o.question, today(), o.lens, fastRead ? (readQuick ? QUICK_READ_STYLE : QUICK_STYLE) : {}, (s) => { if (s === "write") began(); o.send({ t: "status", d: s === "pick" ? "Choosing the best evidence" : "Writing the answer", n: s === "pick" ? 2 : 3 }); }, undefined, pickOpt).catch((e) => { gotPick(narrowed); throw e; });
     if (live) out.end();
     extraUsd += w.usd;
     o.trace.push({ step: "write", writer: "terra", ...(less ? { effort: "low" } : {}), ms: w.pickMs + w.writeMs, pick_ms: w.pickMs, tries: w.tries, in_tok: w.inTok, out_tok: w.outTok, usd: w.usd, ...(live ? { first_ms: first } : {}), picked: w.pack.passages.filter((p) => !p.gist).map((p) => p.seg), lines: w.pack.passages.filter((p) => p.gist).length });
@@ -370,19 +384,20 @@ async function runPack(env: Env, o: { question: string; /** the words as they we
   const haiku = async (quiet: boolean): Promise<Draft> => {
     const t0 = Date.now(); let marked = "";
     const ev = await getSetting(env, "pack_effort_haiku"), effort = ["low", "medium", "high"].includes(ev) ? ev : "medium";
+    const from = await chosen(), style = sharper && quick ? (readQuick ? QUICK_READ_STYLE : QUICK_STYLE) : {}; // Quick stays Quick whoever writes it
     const checking = await checkOn(env), live = markFilter((d) => { if (!checking && !quiet) o.send({ t: "text", d }); }); // a draft that is still to be checked is never shown
-    const r = await streamOnce(env, { model: o.model, max_tokens: 16000, system: packSystem(pl.plan.kind, today(), o.lens, {}, pl.plan.deep), messages: packMessage(full, o.question), thinking: { type: "adaptive", display: "summarized" }, output_config: { effort } }, {
+    const r = await streamOnce(env, { model: o.model, max_tokens: 16000, system: packSystem(pl.plan.kind, today(), o.lens, style, pl.plan.deep), messages: packMessage(from, o.question), thinking: { type: "adaptive", display: "summarized" }, output_config: { effort } }, {
       text: (d) => { marked += d; live.push(d); }, thinking: o.onReason, cite: () => undefined,
     }, AbortSignal.timeout(150_000));
     live.end(); const wrote = Date.now() - t0;
     o.tot.in += r.usage.in; o.tot.out += r.usage.out; o.tot.cr += r.usage.cr; o.tot.cw += r.usage.cw;
-    o.trace.push({ step: "write", writer: "haiku", effort, ms: wrote, out_tok: r.usage.out, stop: r.stop });
+    o.trace.push({ step: "write", writer: "haiku", effort, ms: wrote, out_tok: r.usage.out, stop: r.stop, ...(from !== full ? { picked: from.passages.filter((p) => !p.gist).map((p) => p.seg), lines: from.passages.filter((p) => p.gist).length } : {}) });
     if (checking && !quiet) o.send({ t: "status", d: "Checking every line against the sources", n: 3, say: "Checking every line" });
-    const second = checking && r.stop === "end_turn" ? await factCheck(env, marked, full, o.question) : null; extraUsd += second?.usd ?? 0;
+    const second = checking && r.stop === "end_turn" ? await factCheck(env, marked, from, o.question) : null; extraUsd += second?.usd ?? 0;
     if (second) o.trace.push({ step: "factcheck", ms: Date.now() - t0 - wrote, usd: second.usd, failed: second.failed, log: second.log });
     const err = r.stop === "refusal" ? "The model declined this question." : r.stop === "max_tokens" ? "Answer was cut off." : null;
     if (quiet && err) throw new Error(err); // Terra is still writing and may yet finish
-    return { by: "haiku", pack: full, st: stamp(second?.text ?? marked, full), seen: checking || quiet ? "" : readMarks(marked, full).text, err };
+    return { by: "haiku", pack: from, st: stamp(second?.text ?? marked, from), seen: checking || quiet ? "" : readMarks(marked, from).text, err };
   };
   // Haiku picks the passages and Terra writes. If Terra fails, Haiku writes instead, with its check; if Terra is only slow, both run and the first one done is shown.
   let d: Draft;

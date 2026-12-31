@@ -70,6 +70,24 @@ export const newsLines = (news: News[], now = new Date()): string => {
   return xs.length ? `\nNews of the last days, already true, newest first. Use it only to understand what the question is about:\n${xs.map((n) => `- ${dayOf(n.at)}: ${n.title}. ${n.text.slice(0, 220)}`).join("\n")}` : "";
 };
 
+/**
+ * Big news about who the question names, newer than most of what the shows said: a trade, a firing, a signing or waiving, a long injury. For the writer, on top of its notes.
+ * Why: "What has changed for Steph?" was answered the day after the Warriors traded for Anthony Davis without a word on it, and a Nuggets answer gave grades from before their trade as current (review of saved answers, Dec 31 2026).
+ * `teams`: the teams the question names and the ones its players are on today, from the stats database. A teammate's injury counts only when it is big.
+ */
+const SINCE_DAYS = 10, SINCE_SIZE = 60, MATE_SIZE = 65, SINCE_KINDS = new Set(["trade", "signing", "firing", "injury"]);
+export function bigSince(plan: Plan, teams: string[], news: News[], now = new Date()): News[] {
+  if (["rank", "injury", "didhe", "fresh"].includes(plan.kind)) return [];
+  const low = (xs: string[]) => new Set(xs.map((x) => x.toLowerCase())), own = low([...plan.players, ...(plan.staff ?? []), ...plan.teams]), around = low(teams);
+  return news.filter((n) => SINCE_KINDS.has(n.kind) && n.size >= SINCE_SIZE && +now - Date.parse(n.at) < SINCE_DAYS * DAY && +now >= Date.parse(n.at)
+    && (n.names.some((w) => own.has(w.toLowerCase())) || (n.names.some((w) => around.has(w.toLowerCase())) && (n.kind !== "injury" || n.size >= MATE_SIZE))))
+    .sort((a, b) => b.size - a.size || b.at.localeCompare(a.at)).slice(0, 2).sort((a, b) => b.at.localeCompare(a.at));
+}
+export const SINCE_TITLE = "Big news about them, newer than most passages";
+/** The note itself. The date is written out, so "yesterday" is never worked out by the writer. */
+export const sinceNote = (xs: News[]) => ({ title: SINCE_TITLE, text: `${xs.map((n) => `- ${dayOf(n.at)}: ${n.title}. ${n.text.slice(0, 320)}`).join("\n")}
+This has happened: never doubt it. Most passages were said before it and nobody in them knew. When the question is about how they are doing, what has changed, what to expect or what experts think, say it in the verdict or the first section, with its date, and what it changes. A view from before it about the roster, the rotation or the team's chances is history: give it as what was thought before, or leave it out. Use a passage from after it first.` });
+
 const words = (s: string) => new Set(nameNorm(s).split(" ")), proper = (ix: NameIndex, k: string) => ix.byKey.get(k)?.name ?? k;
 const DEALS = new Set(["trade", "signing", "firing", "extension"]);
 /** Which news the question is about, or null. `named` = the players and teams the plan found in it. */
