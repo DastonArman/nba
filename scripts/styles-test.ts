@@ -14,6 +14,7 @@ let n = 0, bad = 0; const ok = (c: unknown, m: string, x: unknown = "") => { n++
 const [H, ...R] = fs.readFileSync("scripts/fixtures/styles-dec30.csv", "utf8").trim().split("\n").map((l) => l.split(",")), own = new Map<string, Counts>(), opp = new Map<string, Counts>(), ID: Record<string, string> = {};
 for (const [a, id, s, ...v] of R) { ID[a] = id; (s === "t" ? own : opp).set(a, Object.fromEntries(H.slice(3).map((k, i) => [k, +v[i]]))); }
 const played = [...own].map(([abbr, c]) => ({ abbr, n: teamNumbers(c, opp.get(abbr)!), pace: paceOf(c)!, fast: c.Fast })), S = stylesOf(played, "2026-12-30")!, T = Object.keys(S.teams), text = (h: string) => h.replace(/<template>[\s\S]*?<\/template>|<(script|style)[\s\S]*?<\/\1>|<svg[\s\S]*?<\/svg>/g, " ").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+const NICKS: Record<string, string> = Object.fromEntries(JSON.parse(fs.readFileSync("scripts/fixtures/before-dec30.json", "utf8")).teams.map((t: any) => [t.abbr, t.short]));
 const nick = (a: string) => a, meet = (a: string, b: string, said: string[] = []) => clashes({ nick: a, h: S.teams[a] }, { nick: b, h: S.teams[b] }, said);
 
 (async () => {
@@ -36,7 +37,7 @@ const nick = (a: string) => a, meet = (a: string, b: string, said: string[] = []
   ok(meet("NY", "UTAH")[0]?.title === "UTAH speed it up, NY slow it down" && meet("NY", "UTAH")[0]?.under === "101 possessions a game against 95", "Knicks at Jazz", meet("NY", "UTAH"));
 
   // the pages
-  const sides = Object.fromEntries(T.map((a, i) => [a, { nick: a, id: ID[a], pid: null, off: i + 1 }])), page = await stylesHtml(S, sides).text(); ok((page.match(/class="yr"/g) ?? []).length === 30 && T.every((a) => page.includes(`href="/team/${a.toLowerCase()}"`)) && page.includes("Average team: 27% of shots") && !/NaN|undefined|null</.test(text(page)), "all 30 teams, each opening its page", text(page).slice(0, 400));
+  const sides = Object.fromEntries(T.map((a, i) => [a, { nick: NICKS[a], id: ID[a], pid: null, off: i + 1 }])), page = await stylesHtml(S, sides).text(); ok((page.match(/class="yr"/g) ?? []).length === 30 && T.every((a) => page.includes(`href="/team/${a.toLowerCase()}"`)) && page.includes("Average team: 27% of shots") && !/NaN|undefined|null</.test(text(page)), "all 30 teams, each opening its page", text(page).slice(0, 400));
   const block = howTheyPlay("OKC", S, nick); ok(/On offense[\s\S]*On defense/.test(text(block)) && (block.match(/data-sheet/g) ?? []).length === 5 && /Average team: 68%\. Most: GS, 74%\. Fewest: OKC, 59%\./.test(block), "every row opens what it counts", block.slice(0, 500)); ok(howTheyPlay("OKC", null, nick) === "" && howTheyPlay("XXX", S, nick) === "", "no part without numbers");
   ok(!/On defense/.test(howTheyPlay("MIA", S, nick)), "no empty half: nothing stands out in the Heat's defense");
   // a habit is said once on a team's page: in its own part, not on top too
