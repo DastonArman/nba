@@ -18,7 +18,7 @@ import { hurtOn } from "./hurtlist";
 import { MATES_CSS, matesTable, SHOTS_CSS, shotsTable } from "./pairpage";
 import { himIn, rimLines, RIM_LINES_CSS, type RimHim } from "./rimpage";
 import { readRim } from "./rim";
-import { matesOf, readPairs, shotsAround, type Beside, type Help } from "./pairs";
+import { isReal, matesOf, readPairs, shotsAround, type Beside, type Help } from "./pairs";
 import { headline, LINES_CSS, linesHtml, overPlaces, readLines, yearsOld, type Know } from "./insights";
 import { OVER_CSS, OVER_JS, seasonTable, trends, type CareerStat, type GameStat } from "./overtime";
 import { avg, clockCss, day, ord, part, POSTER_CSS, POSTER_JS, statusOf, three, top, twoLists } from "./posterpage";
@@ -123,6 +123,13 @@ export function careerStats(v: Pick<PlayerView, "seasons" | "darko">, color: str
   return [...D, ...[...cols, ["min", 0, false] as (typeof COLUMNS)[number]].map(([k, dec, pct]): CareerStat => ({ name: PLAYER[k][0], color: null, v: S.map((s) => s.m.s[k]?.[1] ?? null), means: `${PLAYER[k][1]} ${RANKED}`,
     said: S.map((s) => { const m = s.m.s[k], r = m && (rated ? rateOf(k, m) : m[0]), share = rated && k === "tov"; return { mark: m?.[1] == null ? "" : pctMark(m[1]), val: r == null ? "–" : written(r, dec, pct || share), unit: r == null ? "" : share ? "of the plays he runs" : rated && isCount(k) ? "per 75" : UNIT[k] ?? "" }; }) }))];
 }
+/**
+ * Which parts come before Trends and which go last, under By season (Daston, Dec 31 2026, on Paul George's teammates' shots: "We should have some "smart" ranking of section in these pages since for someone like PG, since he doesn't have much
+ * effect on his teammates shots, may be better to push this section down to highlight things more interesting like his Trends (which I think should usually be above By Season actually)"). A part stands above Trends only when it says something big about HIM:
+ * his own scoring changes without a teammate by more than luck (`isReal`); his teammates' shots from one spot change by 6 points or more (16 of the 76 men who have that table on Dec 31 2026; George's largest is 4); a center in the best or worst fifth at the rim.
+ */
+export const bigShift = (h: Help): boolean => h.on.some((x, i) => Math.abs(x - h.off[i]) >= 6);
+export const standsOut = (r: RimHim): boolean => r.man.place.pts <= r.of / 5 || r.man.place.pts > (r.of * 4) / 5;
 const KS = [["pts", "points"], ["reb", "rebounds"], ["ast", "assists"]] as const;
 export function renderPlayer(v: PlayerView): string {
   const n = v.games.length, m = v.seasons.find((s) => s.y === v.season)?.m, [first, ...rest] = v.name.split(" "), c = heroColors(v.team?.id), hurt = v.status ? `${v.status.word}${v.part ? `, ${shortHurt(v.part, 0)}` : ""}` : ""; // a word for the injury, so the line never reaches his drawing; a tap says the rest
@@ -137,8 +144,10 @@ export function renderPlayer(v: PlayerView): string {
   const rated = v.seasons.every((s) => STATS.some(([k]) => (s.m.s[k]?.length ?? 0) > 2));
   const cols = v.seasons.every((s) => s.m.s.load) ? COLUMNS : BEFORE;
   const table = seasonTable({ names: cols.map((s) => PLAYER[s[0]]), kinds: ["Percentile", rated ? "Per 75" : "Per game"], small: RANKED, seasons: [...v.seasons].reverse().map((s) => ({ y: s.y, gp: s.m.gp, min: s.m.s.min?.[0], cells: cols.map(([k, dec, pct]) => { const x = s.m.s[k], r = x && (rated ? rateOf(k, x) : x[0]); return x ? { mark: x[1] == null ? "" : pctMark(x[1]), val: r == null ? "–" : written(r, dec, pct || (rated && k === "tov")) } : null; }) })) });
+  const parts: [string, boolean][] = [[matesTable(v.mates ?? [], v.cuts), (v.mates ?? []).some((x) => isReal(x.me, "pts"))], [shotsTable(v.around ?? null, v.season), !!v.around && bigShift(v.around)], [rimLines(v.rim ?? null), !!v.rim && standsOut(v.rim)]];
+  const [rest1, rest2] = [true, false].map((big) => parts.filter((x) => x[1] === big).map((x) => x[0]).join(""));
   return `${top({ team: v.team?.id ?? null, title: rest.length ? [first, rest.join(" ")] : [first], name: v.name, right: each("pts") != null ? `${line[0].slice(0, 2).join(" ")} a game` : "", under, corner, art, cls: "one", href: "/" })}
-${n || m ? `${places && overPlaces(headline(m!, v.age ?? null)?.title ?? "")}${places || lists.includes("data-sheet") ? TAP_LINE : ""}${places}${linesHtml(v.lines ?? [])}${lists}` : `<p>He hasn’t played this season.</p>`}${v.shots ? `<h2 class="big">${esc(shotTitle(shortName(v.name), v.shots.map))}</h2>${shotChart(v.shots.map)}${shotNote(shotSub(v.shots.through))}` : ""}${matesTable(v.mates ?? [], v.cuts)}${shotsTable(v.around ?? null, v.season)}${rimLines(v.rim ?? null)}${table}${trends(careerStats(v, c.back, rated, cols), v.seasons.map((s) => ({ y: s.y, gp: s.m.gp, age: ageIn(v.born, s.y) })), gameStats(v, c.back), v.games)}`;
+${n || m ? `${places && overPlaces(headline(m!, v.age ?? null)?.title ?? "")}${places || lists.includes("data-sheet") ? TAP_LINE : ""}${places}${linesHtml(v.lines ?? [])}${lists}` : `<p>He hasn’t played this season.</p>`}${v.shots ? `<h2 class="big">${esc(shotTitle(shortName(v.name), v.shots.map))}</h2>${shotChart(v.shots.map)}${shotNote(shotSub(v.shots.through))}` : ""}${rest1}${trends(careerStats(v, c.back, rated, cols), v.seasons.map((s) => ({ y: s.y, gp: s.m.gp, age: ageIn(v.born, s.y) })), gameStats(v, c.back), v.games)}${table}${rest2}`;
 }
 export const playerHtml = (v: PlayerView): Response => page(v.name, `${nav("none")}${renderPlayer(v)}`, { css: STRIP_CSS + SHOT_CSS + TREND_CSS + POSTER_CSS + HURT_CARD_CSS + OVER_CSS + NAME_CSS + CARD_CSS + MATES_CSS + SHOTS_CSS + RIM_LINES_CSS + LINES_CSS + ".big{margin-top:32px}.hero.one p span{display:block}.hu{margin-bottom:8px}.pg{font-size:16px}.rw{line-height:1.12;cursor:pointer;touch-action:manipulation}.rw:active{opacity:.6}.rw b{display:inline-block;min-width:46px;margin-right:4px;text-align:right;font-size:36px;font-weight:800;letter-spacing:-.03em}" + clockCss(v.team?.id ?? null), script: `${POSTER_JS}${OVER_JS}${v.shots?.map.spots ? `${CHART_JS}touchCharts(document)` : ""}` });
 export async function playerPage(env: Env, espnId: string, now = new Date(), visitor = false): Promise<Response> {
