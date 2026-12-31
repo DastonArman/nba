@@ -140,7 +140,7 @@ export function parseScoreboard(sb: any): GameRow[] {
 /* ---------- one game ---------- */
 export interface PlayerLine { id: string; name: string; /** first and last name, for writers */ full: string; side: "home" | "away"; min: number; pts: number; reb: number; /** offensive rebounds, counted in `reb` too */ oreb: number; ast: number; stl: number; blk: number; to: number; pf: number; fgm: number; fga: number; tpm: number; tpa: number; ftm: number; fta: number; pm: number }
 export interface Baseline { ppg: number; fg: number | null; tp: number | null; tpa: number; gp: number }
-export interface Moment { side: "home" | "away"; html: string; pri: number; kind: string; who?: string; call?: string }
+export interface Moment { side: "home" | "away"; html: string; pri: number; kind: string; who?: string }
 /** ESPN's team line for one side, plus the makes and tries the four factors need. */
 export interface TeamLine { fgm: number; fga: number; tpm: number; tpa: number; ftm: number; fta: number; oreb: number; dreb: number; ast: number; to: number; stl: number; blk: number; paint: number; /** ESPN's own fast-break points. Not shown: ours is `LiveGame.how` */ fast: number; offTo: number; pf: number; big: number }
 export interface LiveGame {
@@ -258,14 +258,14 @@ export function pickMoments(g: { state: string; period: number; clock: string; h
     // 4. hot from three
     if (p.tpm >= 3 && p.tpa >= 4) {
       const gp = pct(p.tpm, p.tpa);
-      if (b?.tp != null && b.tpa >= 20 && gp - b.tp >= 25) out.push({ side: p.side, who: p.id, kind: "hot", pri: 70 + p.tpm, html: `${who} <b class="hot">${p.tpm}-${p.tpa} from 3</b>, season ${b.tp}%`, ...(live ? { call: "likely to cool" } : {}) });
+      if (b?.tp != null && b.tpa >= 20 && gp - b.tp >= 25) out.push({ side: p.side, who: p.id, kind: "hot", pri: 70 + p.tpm, html: `${who} <b class="hot">${p.tpm}-${p.tpa} from 3</b>, season ${b.tp}%` });
       else if (!b?.tp && p.tpm >= 5) out.push({ side: p.side, who: p.id, kind: "hot", pri: 70 + p.tpm, html: `${who} <b class="hot">${p.tpm}-${p.tpa} from 3</b>` });
     }
     // 5. foul trouble (live only)
     const limit = g.period <= 1 ? 2 : g.period === 2 ? 3 : g.period === 3 ? 4 : 5;
     if (live && p.pf >= limit) out.push({ side: p.side, who: p.id, kind: "fouls", pri: 60 + p.pf, html: `${who} <b>${p.pf} fouls</b> in ${periodName(g.period)}` });
     // 6. cold shooting
-    if (p.fga >= 8 && p.fgm / p.fga <= 0.25) out.push({ side: p.side, who: p.id, kind: "cold", pri: 50 + p.fga, html: `${who} <b>${p.fgm}-${p.fga} FG</b>${b?.fg != null ? `, season ${b.fg}%` : ""}`, ...(live && b?.fg != null && b.fg >= 40 ? { call: "likely to warm up" } : {}) });
+    if (p.fga >= 8 && p.fgm / p.fga <= 0.25) out.push({ side: p.side, who: p.id, kind: "cold", pri: 50 + p.fga, html: `${who} <b>${p.fgm}-${p.fga} FG</b>${b?.fg != null ? `, season ${b.fg}%` : ""}` });
   }
   out.sort((a, b) => b.pri - a.pri);
   const kinds = new Map<string, number>(), pick: Moment[] = [];
@@ -491,9 +491,9 @@ export function gameChart(g: LiveGame, bands: { from: number; to: number }[] = [
 }
 
 const KIND: Record<string, string> = { run: "Run", swing: "Swing", scoring: "Scoring", hot: "Shooting", cold: "Shooting", fouls: "Fouls" };
-/** One why-row: kind tag on the left, the call (red) under it only when the rule actually makes one. */
+/** One why-row: kind tag on the left. */
 export function whyRow(m: Moment): string {
-  return `<tr><td class="k">${esc(KIND[m.kind] ?? m.kind)}${m.call ? `<em>${esc(m.call)}</em>` : ""}</td><td>${m.html}</td></tr>`;
+  return `<tr><td class="k">${esc(KIND[m.kind] ?? m.kind)}</td><td>${m.html}</td></tr>`;
 }
 
 function secondary(p: PlayerLine): string {
