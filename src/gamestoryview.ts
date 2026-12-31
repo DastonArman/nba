@@ -53,7 +53,7 @@ export function storyRows(s: GameStory, g: LiveGame, men: GameMen, norms: Norms 
 /** "What will carry over": the same rows, with the team's place this season, and under them the day those places are from. Shooting luck is in its box above. */
 export function carryOver(s: GameStory): string {
   if (!s.last.length) return "";
-  return `<div class="sec">What will carry over</div>${s.last.map((x) => opens("hr rr", `<span><b>${typo(x.head)}</b></span>${x.place ? `<strong>${placeMark(x.place)}<small>${esc(x.unit ?? "")}</small></strong>` : ""}`, typo(x.head), `<p>${typo(x.text)}</p>`)).join("")}${s.asOf && s.last.some((x) => x.place) ? `<p class="sn">Places out of 30 this season, through ${day(s.asOf.slice(0, 10))}.</p>` : ""}`;
+  return `<div class="sec">What will carry over</div>${s.last.map((x) => opens("hr rr", `<span><b>${typo(x.head)}</b></span>${x.place ? `<strong>${placeMark(x.place)}<small>${esc(x.unit ?? "")}</small></strong>` : ""}`, typo(x.head), `<p>${typo(x.text)}</p>`)).join("")}${s.asOf && s.last.some((x) => x.place) ? `<p class="sn">Places out of 30 this season, as of ${day(s.asOf.slice(0, 10))}.</p>` : ""}`;
 }
 /** Each reason is its headline; a tap opens the rest (his pick, Dec 29 2026). Only for a story of version 1. */
 export const reasonRows = (s: GameStory) => s.reasons.map((x) => opens("hr", `<b>${typo(dot(x.head))}</b>`, typo(dot(x.head)), `<p>${typo(x.text)}</p>`)).join("");
@@ -107,7 +107,7 @@ export async function lastNight(env: Env, before: string, peek = false, who: str
 }
 export const nightTitle = longDay;
 
-export const STORY_CSS = `.sn{margin:8px 0 0;font-size:14px;color:var(--mut)}.rr strong>.pl{display:table;box-sizing:border-box;min-width:46px;margin:0 0 3px auto;border-radius:7px;padding:5px 7px;font-size:16px;font-weight:700;line-height:1;text-align:center}
+export const STORY_CSS = `.sn{margin:8px 0 0;font-size:14px;color:var(--mut)}.rr strong>.pl{display:table;box-sizing:border-box;min-width:46px;margin:0 0 3px auto;border-radius:7px;padding:5px 7px;font-size:16px;font-weight:700;line-height:1;text-align:center}.rr strong>.pl:not([style]){min-width:0;padding:5px 0}
 .hd{display:flex;justify-content:space-between;align-items:center;gap:12px}.hd h1{margin:0}.hd span{color:var(--mut);font-size:14px;white-space:nowrap}.hd+.nr1,.lh+.nr1,.gh+.nr1{border-top:0}
 .nr1{display:block;position:relative;padding:14px 0;border-top:1px solid var(--line);text-decoration:none}.nr1 .gl{margin-top:9px}.nr1 .gl svg{border-radius:7px}.nr1 .y{display:block;margin-top:9px;font-size:16px;line-height:1.38;color:var(--body)}.nr1 .y b{color:var(--fg);font-weight:600}.nr1 .sv1{margin-bottom:9px}
 .sv1{display:grid;gap:1px;position:relative}.sv1>.mks{position:absolute;right:0;top:-2px}.sv1:has(.mks){padding-right:44px;min-height:52px;align-content:start}.sv1 b{font-size:22px;font-weight:700;letter-spacing:-.02em;line-height:1.2}.sv1 span{font-size:16px;color:var(--body)}

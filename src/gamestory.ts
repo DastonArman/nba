@@ -182,7 +182,7 @@ How to think
 - A team that won by a lot may simply be better or healthier. Say so when that is the reason.
 
 How to write
-- Plain, specific sentences, like a smart friend. Call a team by its nickname ("the Spurs"), never by its city: the rest of the page does. Whole numbers, one to three per point. Compare teams on season stats by rank out of 30, written "8th of 30".
+- Plain, specific sentences, like a smart friend. Call a team by its nickname ("the Spurs"), never by its city: the rest of the page does. A team is "they" and "their", never "it" or "its". Whole numbers, one to three per point. Compare teams on season stats by rank out of 30, written "8th of 30".
 - State it directly. Do not report who said what. Name a coach or player as the speaker only when their own words are the evidence, at most twice. Never name a show or an analyst.
 - Every number must be in the facts at the top, exactly, and belong to the player or team you give it to. A number that only a person said in a clip is not to be used: hosts misremember them. Do not work out new numbers. Write numbers as digits.
 - At most three numbers in a reason, and never a list of stats. Lead with what happened and why; the number comes after, as the proof.
@@ -196,7 +196,7 @@ Give JSON:
 - verdict: one or two short sentences, 35 words at most. The real reason, not the score.
 - reasons: 3 to 6 rows, biggest first. At least 3 say why the winner won; 1 or 2 may say what worked for the team that lost, when it was close or it led by a lot. The page shows a row as a picture, head, line and one number, and opens text on a tap.
   - helped: the team this reason helped.
-  - head: what happened, 3 to 6 words and 34 characters at most, no number, no full stop. Name the team or the man first: "Clippers fell apart late", "Aldama opened the floor". It has to make sense to someone who reads nothing else on the page: not "Heat crowded transition lanes" but "Heat threw the ball away on the run". A verb, never a label like "Turnover battle".
+  - head: what happened, 3 to 6 words and 34 characters at most, no number, no full stop. Name the team or the man first: "Clippers fell apart late", "Aldama opened the floor". It has to make sense to someone who reads nothing else on the page: not "Heat crowded transition lanes" but "Heat threw the ball away on the run". A verb, never a label like "Turnover battle". Whole English with its small words, not a newspaper's: "Hornets broke the game open", not "broke game open".
   - line: one gray line under it with how it happened, 9 words and 52 characters at most, no full stop. Something new: never the head again, never the number beside it. "" when there is nothing to add.
   - who: the one or two players in the picture, the ones who did it, both on the same team. When head names a player, only him. Never the same man alone in two rows.
   - of and stat: the one number that proves the head. of = a player or a team, stat = what to show for him or it. The page fills in the number, so pick only a stat whose number in the facts really proves it: a small number proves nothing, a full-game number doesn't prove "late", and a number of threes doesn't prove that a team sped up. When head names a player, the number is his, not his team's. Never the same number in two rows. stat "none" when no number does.
@@ -279,6 +279,8 @@ export function nicknames(text: string, r: Pick<GameReport, "home" | "away">): s
     return `${art}${n}${has ? (n.endsWith("s") ? "'" : "'s") : ""}${verb}`; });
   return t;
 }
+/** A nickname is "they": "the Rockets stalled, but its offense" is "but their offense". Words in quotation marks stay as they were said. Done when a story is read, so saved ones need no new writing. */
+export const theirs = (t: string) => t.split(/([“"][^”"]*[”"])/).map((x, i) => (i % 2 ? x : x.replace(/\b([Ii])ts\b/g, (_, c: string) => (c === "I" ? "Their" : "their")))).join("");
 /** The shooting luck-adjusted score stands in its own box (src/leadsplit.ts), so a sentence that gives it again, or explains that estimate, goes. Said in words, luck may stay. */
 const LUCK_SCORE = /shooting[ -](?:luck|adjusted|variance)|luck[ -]adjusted/i;
 export const noLuckScore = (text: string) => { const l = sentences(text), out = l.filter((s, i) => !(LUCK_SCORE.test(s) && /\d/.test(s)) && !(/\b(?:that|the|this) estimate\b/i.test(s) && l.slice(0, i + 1).some((x) => LUCK_SCORE.test(x)))); return (out.length ? out : l).join(" "); };
@@ -346,7 +348,9 @@ export const storyMode = async (env: Env): Promise<"on" | "preview" | "off"> => 
 export async function readStory(env: Env, id: string, peek = false): Promise<GameStory | null> {
   const [m, r] = await Promise.all([storyMode(env), env.DB.prepare("SELECT story FROM game_stories WHERE event_id = ? AND story IS NOT NULL").bind(id).first<{ story: string }>().catch(() => null)]);
   if (m === "off" || (m === "preview" && !peek)) return null;
-  return r ? JSON.parse(r.story) : null;
+  if (!r) return null; const s = JSON.parse(r.story) as GameStory; if (s.v < 2) return s;
+  const t = <T extends Point>(x: T): T => ({ ...x, head: theirs(x.head), text: theirs(x.text), ...(x.line ? { line: theirs(x.line) } : {}) });
+  return { ...s, verdict: theirs(s.verdict), reasons: s.reasons.map(t), last: s.last.map(t), players: s.players.map((p) => ({ ...p, detail: theirs(p.detail) })) };
 }
 /** The explanation as a game's page shows it. Rows of version 2 are written every morning but stay hidden until someone has read real ones (`jobs_settings` `story_rows` = `on`): without them the page keeps the night's own rows. `peek` (?story=1) shows them anyway. */
 export async function pageStory(env: Env, id: string, peek = false): Promise<GameStory | null> {
