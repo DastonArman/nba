@@ -205,7 +205,7 @@ export function luckRange(l: LuckScore): [number, number] | null | undefined {
 }
 /** What LuckScore changes, in the words the page shows. */
 const LUCK_NOTE = "What the score would be if both teams had made threes and free throws at their usual rates. A rough estimate: it doesn’t account for defense.";
-const MODEL_NOTE = "What the score would be if every shot had been worth its usual value: who took it, from where, what kind of shot and how late in the play. Hot shooting early in a game counts for less than late, because a team that gets ahead tends to ease off. Blocked shots stay misses. Turnovers, rebounds and trips to the line stay as they happened. It can't see how open a shot was, so it comes with a range.";
+const MODEL_NOTE = "What the score would be if every shot had been worth its usual value: who took it, from where, what kind of shot and how late in the play. Good shooting early in a game counts for less than late, because a team that gets ahead tends to ease off. Blocked shots stay misses. Turnovers, rebounds and trips to the line stay as they happened. It can't see how open a shot was, so it comes with a range.";
 export const luckNote = (l: LuckScore) => (l.sd === undefined ? LUCK_NOTE : MODEL_NOTE);
 /**
  * The score if every three and free throw had gone in at the shooter's season rate, on the same shots. Twos stay as they were: the defense has a big say in those.
@@ -228,7 +228,7 @@ export function luckTake(l: LuckScore, real: Record<HA, number>, n: Record<HA, s
 /** What the estimate says about a finished game: who shot well or badly, and whether it changed the result. */
 export function luckVerdict(l: LuckScore, real: Record<HA, number>, n: Record<HA, string>): string {
   const w: HA = real.home > real.away ? "home" : "away", o = other(w), was = real[w] - real[o], is = l[w] - l[o], score = luckText(l, n), up = (s: HA) => real[s] - l[s], hot = (s: HA) => (up(s) >= 4 ? 1 : up(s) <= -4 ? -1 : 0);
-  const word = (s: HA) => (hot(s) > 0 ? "hot" : "cold"), a: HA = Math.abs(up(w)) >= Math.abs(up(o)) ? w : o, b = other(a);
+  const word = (s: HA) => (hot(s) > 0 ? "better than usual" : "worse than usual"), a: HA = Math.abs(up(w)) >= Math.abs(up(o)) ? w : o, b = other(a);
   const how = !hot(w) && !hot(o) ? "Neither team was far from its usual shooting." : hot(w) === hot(o) ? `Both teams shot ${word(w)}${Math.abs(up(a) - up(b)) >= 2 ? `, the ${n[a]} more so` : ""}.` : hot(a) && hot(b) ? `The ${n[a]} shot ${word(a)} and the ${n[b]} shot ${word(b)}.` : `The ${n[a]} shot ${word(a)}.`;
   const by = luckRange(l), then = by === null ? `Adjusted for shooting luck, it could have gone either way: ${score}.` : by ? `Adjusted for shooting luck, the ${n[is < 0 ? o : w]} ${is < 0 ? "probably win" : "still win"}, by about ${by[0]} to ${by[1]}: ${score}.` : Math.abs(is) <= 2 ? `Adjusted for shooting luck, it is close to even: ${score}.` : is < 0 ? `Adjusted for shooting luck, the ${n[o]} probably win: ${score}.` : `Adjusted for shooting luck, the ${n[w]} still win${Math.abs(is - was) <= 2 ? " by about the same" : is < was ? ", but it is closer" : ", and by more"}: ${score}.`;
   return `${how} ${then} ${by === undefined ? "This is a rough estimate that ignores defense." : "This is an estimate: it can't see how open each shot was."}`;
@@ -571,7 +571,7 @@ function verdict(g: WhyInput, raw: Record<string, number>, margin: number, frac:
   const small = up.length ? [] : rank(1, 2).filter((x) => hasRow(x.f, L));
   const why = up.length ? ` on ${list(up, L)}` : small.length ? ` on small edges, led by ${list(small, L)}` : ", with no single big reason";
   // big hot and cold nights that cancel are worth saying: the threes look loud but aren't the gap
-  const loud = r3.reduce((n, x) => n + Math.max(0, Math.abs(x.d) - 3), 0), wash = !up.length && !cites.some((c) => c.f === "threes") && Math.abs(pct3) < 3 && loud >= 8 ? ` The hot and cold threes ${live ? "cancel" : "canceled"} out.` : "";
+  const loud = r3.reduce((n, x) => n + Math.max(0, Math.abs(x.d) - 3), 0), wash = !up.length && !cites.some((c) => c.f === "threes") && Math.abs(pct3) < 3 && loud >= 8 ? ` The good and bad shooting from three ${live ? "cancels" : "canceled"} out.` : "";
   return out(`${lead}${why}.${keeps()}${wash}${model}`);
 }
 
