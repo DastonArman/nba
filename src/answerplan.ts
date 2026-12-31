@@ -3,6 +3,7 @@
  * One small Haiku call returns the whole plan; planFallback covers a failed call so a question never dies here.
  */
 import type { Fresh } from "./freshnews";
+import { inText } from "./shortnames";
 /** "fresh" is never the planner's choice: freshnews.ts sets it when the question is about news that just broke. */
 export type Kind = "checkin" | "why" | "rank" | "catchup" | "didhe" | "injury" | "other" | "fresh";
 /** "deal" goes with "fresh": trades and cap, insider news and basketball IQ all count. */
@@ -68,6 +69,18 @@ export function named(people: string[], question: string): string[] {
   const near = (a: string, b: string) => a === b || (a.length > 4 && b.length > 4 && a[0] === b[0] && Math.abs(a.length - b.length) < 3 && [...new Set(a)].filter((c) => b.includes(c)).length >= new Set(a).size - 1);
   return people.filter((x) => plain(x).some((w) => asked.some((q) => near(w, q))));
 }
+/** A player the question never names, on a team it does name, has to be on that team today by the stats database, or the plan loses him (the rule: never place a player on a team from memory). "Who is person with mask on Lakers today" was planned as LeBron James, a Sixer by then (Dec 23 2026), and every search looked for him. `teamOf`: full name, lowercase, to his team's full name today; a man it doesn't know is left alone. */
+export function offRoster(plan: Plan, question: string, teamOf: Map<string, string>): { plan: Plan; dropped: [string, string][] } {
+  const asked = teamsIn(question), low = ` ${question.toLowerCase().replace(/[^a-z0-9 ]+/g, " ")} `, dropped: [string, string][] = [];
+  if (!asked.length) return { plan, dropped };
+  for (const who of guessed(plan.players, question)) { const team = teamOf.get(who.toLowerCase()); if (team && !asked.includes(team)) dropped.push([who, team]); }
+  if (!dropped.length) return { plan, dropped };
+  const gone = dropped.map(([n]) => n), words = new Set(gone.flatMap((n) => n.toLowerCase().split(/[^a-z]+/).filter((w) => w.length > 2 && !low.includes(` ${w} `)))), strip = (t: string) => t.split(/\s+/).filter((w) => !words.has(w.toLowerCase().replace(/['’]s$/, "").replace(/[^a-z]+/g, ""))).join(" ");
+  const queries = [...new Set(plan.queries.map(strip).filter((t) => t.split(" ").length > 1))];
+  return { plan: { ...plan, players: plan.players.filter((n) => !gone.includes(n)), queries: queries.length ? queries : [question.slice(0, 120)], focus: plan.focus.filter((w) => !words.has(w)) }, dropped };
+}
+/** The players of a plan that the question itself doesn't say, by name or by a nickname only he has. */
+export const guessed = (players: string[], question: string): string[] => { const low = ` ${question.toLowerCase().replace(/[^a-z0-9 ]+/g, " ")} `; return players.filter((n) => !named([n], question).length && !(inText(n).nick && low.includes(` ${inText(n).nick.toLowerCase()} `))); };
 /** The team the asker follows counts only when they say "my team" or "we": told about it on "best big men defenders", the planner searched for Rockets big men (Dec 24 2026). */
 export const teamFor = (question: string, team: string | null): string | null => (team && /\b(?:my (?:team|guys|squad)|we|us|our|ours)\b/i.test(question.replace(/\bU\.?S\b\.?/g, "").replace(/\b(?:(?:do|did|should|can|could|would) we (?:really |actually |even )?(?:know|think|expect|believe|make|trust|be|buy|read|take|watch|follow|look|keep|pay|care|worry|tune)|we (?:should|could|can|need to|have to|ought to) (?:really |all |be |keep |start )*(?:watch|follow|look|pay|care|tune|know|keep an eye|keep tabs)\w*|we(?:'ve| have) (?:heard|seen|learned)|(?:tell|give|show) us)\b/gi, "")) ? team : null);
 /** Does the question itself ask whether something is real or will last? */

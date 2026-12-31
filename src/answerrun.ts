@@ -10,7 +10,7 @@ import { getEvidence } from "./kbevidence";
 import { queryStats } from "./kbstats";
 import { visibleCond } from "./kbchange";
 import { callHaiku } from "./livepre";
-import { teamFor, cleanPlan, comparesPast, planFallback, DEEP_PLAN_SCHEMA, DEEP_PLAN_SYSTEM, PLAN_SCHEMA, PLAN_SYSTEM, type Plan } from "./answerplan";
+import { teamFor, cleanPlan, guessed, offRoster, teamsIn, comparesPast, planFallback, DEEP_PLAN_SCHEMA, DEEP_PLAN_SYSTEM, PLAN_SCHEMA, PLAN_SYSTEM, type Plan } from "./answerplan";
 import { buildAnswerPack, fold, packHeader, passageBlock, teamsOfPlayers, type AnswerPack, type Passage } from "./answerpack";
 import { asksBroadly, asPassages, popularVideos, videoPassages, webStories } from "./offcourt";
 import { byTheme } from "./answertheme";
@@ -41,11 +41,18 @@ export const wideOn = async (env: Env) => (await getSetting(env, "chat_wide")) =
 export const switchOn = async (env: Env, key: string, question: string) => { const v = String(await getSetting(env, key)); const own = question.startsWith("[selftest]"); return v === "1" || (v === "test" && own) || (v === "people" && !own); };
 /** chat_own: 1 = on, "test" = only for [selftest] questions, anything else = off. */
 export const extrasOn = async (env: Env, ver = "", question = ""): Promise<Pick<Plan, "byPlayer" | "quick" | "change" | "own" | "offcourt" | "sharper">> => ({ sharper: !ver && (await switchOn(env, "chat_sharper", question)), offcourt: !ver && (await switchOn(env, "chat_offcourt", question)), own: !ver && ["1", ...(question.startsWith("[selftest]") ? ["test"] : [])].includes(String(await getSetting(env, "chat_own"))), byPlayer: /^deepw[nqc]/.test(ver) || (!ver && (await getSetting(env, "chat_players")) === "1"), quick: ver.startsWith("deepwq") || (!ver && (await getSetting(env, "chat_quick")) === "1"), change: ver.startsWith("deepwc") || (!ver && (await getSetting(env, "chat_change")) === "1") });
-export async function planQuestion(env: Env, question: string, team: string | null, deep = false, wide = false, news = ""): Promise<{ plan: Plan; usd: number; fallback: boolean }> {
+/** `offRoster` with the stats database's rosters. If they can't be read the plan stays as it is: the check never holds up an answer. */
+export async function onRoster(env: Env, plan: Plan, question: string): Promise<ReturnType<typeof offRoster>> {
+  const who = guessed(plan.players, question); if (!who.length || !teamsIn(question).length || !env.STATS_DB) return { plan, dropped: [] };
+  try { const rows = (await env.STATS_DB.prepare("SELECT p.name, t.name team FROM players p JOIN teams t ON t.espn_id = p.team_espn_id WHERE p.active = 1").all<{ name: string; team: string }>()).results; return offRoster(plan, question, new Map(who.flatMap((n) => { const r = rows.find((x) => fold(x.name) === fold(n)); return r ? [[n.toLowerCase(), r.team] as [string, string]] : []; }))); }
+  catch (e) { console.warn("the plan's players were not checked against rosters:", String(e).slice(0, 200)); return { plan, dropped: [] }; }
+}
+export async function planQuestion(env: Env, question: string, team: string | null, deep = false, wide = false, news = ""): Promise<{ plan: Plan; usd: number; fallback: boolean; dropped?: [string, string][] }> {
   team = teamFor(question, team); const reach = deep && (await switchOn(env, "chat_reach", question));
   try {
     const { data, usd } = await within(PLAN_MS, callHaiku(env, deep ? DEEP_PLAN_SYSTEM : PLAN_SYSTEM, `Today is ${today()}.${team ? ` The asker follows the ${team} ("my team", "we").` : ""}${news}\nQuestion: ${question}`, deep ? DEEP_PLAN_SCHEMA : PLAN_SCHEMA));
-    return { plan: { ...cleanPlan(data, question, reach), deep, wide: deep && wide, ...(reach ? { reach } : {}) }, usd, fallback: false };
+    const first = cleanPlan(data, question, reach), checked = await onRoster(env, first, question);
+    return { plan: { ...checked.plan, deep, wide: deep && wide, ...(reach ? { reach } : {}) }, usd, fallback: false, ...(checked.dropped.length ? { dropped: checked.dropped } : {}) };
   } catch { return { plan: { ...planFallback(question), deep, wide: deep && wide }, usd: 0, fallback: true }; }
 }
 

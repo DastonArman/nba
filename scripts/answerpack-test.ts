@@ -13,7 +13,7 @@ import { noLabels, stamp } from "../src/answerstamp";
 import { checkDraft, evidenceFor, noCase, oldNumbers, partsOf, refuse, reopen, quoted } from "../src/answercheck";
 import { injuryFull, injuryLine, lastGames, lastSeasonNote, nextGame, nowNote, parseStandings } from "../src/answernow";
 import { DatabaseSync } from "node:sqlite";
-import { comparesPast, teamFor, cleanPlan, planFallback, teamsIn, peopleIn } from "../src/answerplan";
+import { comparesPast, teamFor, cleanPlan, offRoster, planFallback, teamsIn, peopleIn } from "../src/answerplan";
 import { markFilter, readMarks, searchesAgain, switchOn } from "../src/answerrun";
 import { fixNames, unmarkedRuns } from "../src/answerguard";
 import { epm, BEHIND, DIRECT, MOVED, forms, skillOf, hurtLately, teamTable, replyNews, injuryNews, inShort, passageBlock, pickBriefs, buildAnswerPack, changedMinds, viewsOverTime, packHeader, passageTitle, personKey, ratingsFrom, resolveSubject, seasonStart, sound, stretches, tierOf, type AnswerPack } from "../src/answerpack";
@@ -38,6 +38,16 @@ ok(planFallback("Why is the Cavs defense so bad?").teams[0] === "Cleveland Caval
 { const V = (q: string, players: string[], teams: string[] = []) => cleanPlan({ kind: "rank", rank_pool: teams.length ? "teams" : "players", rank_by: "best", queries: ["a"], players, teams }, q), two = V("Who is the better team right now, the Lakers or the Sixers, and why?", [], ["Los Angeles Lakers", "Philadelphia 76ers"]);
   ok(two.kind === "other" && !two.rank_pool && !two.rank_by && two.teams.length === 2, "two named teams are a comparison, not a list", two); ok(V("Flagg or Wemby, who would you rather have?", ["Cooper Flagg", "Victor Wembanyama"]).kind === "other", "two named players too");
   ok(V("Rank Curry, Luka and Shai", ["Stephen Curry", "Luka Doncic", "Shai Gilgeous-Alexander"]).kind === "rank" && V("Best players on the Lakers or Sixers?", [], ["Los Angeles Lakers", "Philadelphia 76ers"]).kind === "rank" && V("Top 10 players", []).kind === "rank", "real lists stay lists"); }
+{ // a player the question never names, on a team it names, has to be on that team by the stats database (run 42, Dec 23 2026)
+  const Q = "Who is person with mask on Lakers today", raw = cleanPlan({ kind: "other", topic: "insider", players: ["LeBron James"], teams: ["Los Angeles Lakers"], queries: ["LeBron James mask Lakers", "Lakers player wearing mask", "LeBron's face injury"], focus: ["mask", "lebron"] }, Q);
+  const teams = new Map([["lebron james", "Philadelphia 76ers"], ["luka doncic", "Los Angeles Lakers"], ["stephen curry", "Golden State Warriors"]]), r = offRoster(raw, Q, teams);
+  ok(!r.plan.players.length && r.dropped.join() === "LeBron James,Philadelphia 76ers" && r.plan.queries.join("|") === "mask Lakers|Lakers player wearing mask|face injury" && r.plan.focus.join() === "mask", "a guessed player on another team leaves the plan and its searches", r);
+  const on = (q: string, players: string[], queries = ["a b"]) => offRoster(cleanPlan({ kind: "other", players, queries }, q), q, teams);
+  ok(on("Who is the best Laker right now", ["Luka Doncic"]).plan.players.length === 1, "a guessed player who is on that team stays");
+  ok(on("Are the Lakers worse without LeBron", ["LeBron James"]).plan.players.length === 1 && on("Was Steph ever close to being a Laker", ["Stephen Curry"]).plan.players.length === 1, "a player the question names stays, by a nickname too");
+  ok(on("Who wears a mask today", ["LeBron James"]).plan.players.length === 1 && on("Who on the Lakers wears a mask", ["Ziggy Marlow"]).plan.players.length === 1, "no team asked, or a man the database doesn't know: left alone");
+  ok(on(Q, ["LeBron James"], ["LeBron James"]).plan.queries.join() === Q, "with no search left the question is searched");
+}
 ok(cleanPlan({ kind: "nope", queries: [], days: 9999 }, "hello there").kind === "other", "bad kind"); ok(cleanPlan({ days: 9999 }, "in the last months").days === 120, "days capped");
 const jk = cleanPlan({ kind: "checkin", topic: "insider", players: ["Nikola Jokic"], teams: ["Denver Nuggets"], focus: ["jokic", "legs"], days: 30, queries: ["a b"] }, "What is wrong with Jokic");
 ok(jk.topic === "iq" && jk.days === 0 && !jk.teams.length && jk.focus.join() === "legs", "check-in covers the season and how he plays", jk); ok(cleanPlan({ kind: "catchup", days: 30 }, "What did I miss last month?").days === 30, "named window kept");
