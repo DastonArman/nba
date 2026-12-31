@@ -63,5 +63,6 @@ for (const a of F.teams) for (const b of F.teams) if (a !== b) for (const margin
   if (Math.max(c.home, c.away) >= 56 && p[0]?.head.startsWith("Why") && p[0].rows.some((r) => r.side !== (margin > 0 ? "home" : "away"))) ok(false, `a favorite's reasons are its own: ${at}`, p);
   for (const r of all) if (r.k === "offense" || r.k === "defense") { const it = +/#(\d+)/.exec(r.under)![1]; if (r.num! >= it) ok(false, `better beats worse: ${at}`, r); }
 }
+ok(F.games.every((x: any) => { const { g, t } = real(x.away, x.home); return reasonsOf(g, t).every((r) => r.more.length > 0 && !r.more.some((m) => m.includes("?"))); }), "a card never asks its own title again (Rockets at Warriors, Dec 30: \"Podz and Brandon Williams step up without Steph\", then \"Do Podz and Brandon Williams step up without Steph?\")");
 ok(beforeTip(game("BOS", "CHI"), { margin: null, b2b: null, asks: null, pids: {}, stars: null, best: [], now: null }) === "", "nothing known: nothing made up");
 console.log(bad ? `${bad} of ${n} FAILED` : `${n}/${n} passed`); process.exit(bad ? 1 : 0);

@@ -458,6 +458,11 @@ const tests = {
     const pull = async (by, wait) => { await p.locator("[data-sheet]").first().click(); await p.waitForTimeout(450); const from = up.top + 60; await touch("touchStart", from); for (let i = 1; i <= 10; i++) { await touch("touchMove", from + (i * by) / 10); await p.waitForTimeout(wait); } const mid = await card(); await touch("touchEnd"); await p.waitForTimeout(400); return [Math.round(mid.top - up.top), (await card()).open]; };
     let r = await pull(170, 20); ok(r[0] > 120 && !r[1], "pulling the card down by its words closes it", r); r = await pull(50, 60); ok(r[0] > 20 && r[1], "a short slow pull lets it go back", r); ok(Math.abs((await card()).top - up.top) < 2 && await t.y() === y, "to the same place"); await t.done();
   },
+  async "no blue box after a card"() {
+    const t = await visit("/news/happened"), { p } = t, b = p.locator("[data-sheet]").first(), ring = () => p.evaluate(() => { const e = document.activeElement; return e && e !== document.body ? `${getComputedStyle(e).outlineStyle} ${e.matches(":focus-visible")}` : "none"; }), shut = async () => { await p.mouse.click(200, 90); await soon(() => p.evaluate(() => !document.getElementById("sheet").open)); };
+    await b.click(); await p.waitForTimeout(450); await shut(); ok((await ring()).startsWith("none"), "closed with a finger: nothing is drawn around what was tapped", await ring());
+    await b.focus(); await p.keyboard.press("Enter"); await p.waitForTimeout(450); await p.keyboard.press("Escape"); await p.waitForTimeout(450); ok(!(await ring()).startsWith("none"), "a keyboard still sees where it is", await ring()); await t.done();
+  },
   async "asking something else before the answer is there"() {
     const t = await visit("/ask"), { p } = t, held = () => p.evaluate(() => localStorage.getItem("nbaRun")), ask = async (q) => { await p.fill("#q", q); await p.click("#go"); await soon(held); }, empty = async () => await soon(async () => !(await p.locator(".card").count()) && await p.isVisible("#q"));
     await ask("Who is the best sophomore?"); await t.tab("Games"); await t.at("/"); await t.p.goto(BASE + "/ask"); ok(await soon(async () => (await p.locator(".card .q").allTextContents()).join() === "Who is the best sophomore?"), "opening Ask again shows the question still being answered"); await p.evaluate(() => { window.same = true; });
