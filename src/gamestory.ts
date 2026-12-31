@@ -273,7 +273,7 @@ export function draftTrouble(d: Draft, n: Notes, r: GameReport): { at: string; w
   return out;
 }
 /** A team is its nickname on the page, never its city: "Boston found more" is "the Celtics found more". The prompt says so and the writer slips in half the games, so it is done here. */
-const PLURAL: Record<string, string> = { ranks: "rank", is: "are", was: "were", has: "have", takes: "take", gives: "give", needs: "need", relies: "rely", leans: "lean", allows: "allow", turns: "turn", makes: "make", shoots: "shoot", plays: "play", protects: "protect", struggles: "struggle", doesn: "don" };
+const PLURAL: Record<string, string> = { ranks: "rank", is: "are", was: "were", has: "have", takes: "take", gives: "give", needs: "need", relies: "rely", leans: "lean", allows: "allow", turns: "turn", makes: "make", shoots: "shoot", plays: "play", protects: "protect", struggles: "struggle", doesn: "don", gets: "get", keeps: "keep", loses: "lose", wants: "want", sends: "send", saves: "save", adds: "add", sees: "see", pays: "pay", hopes: "hope", believes: "believe", owes: "owe", holds: "hold", owns: "own", goes: "go", finishes: "finish" };
 export function nicknames(text: string, r: Pick<GameReport, "home" | "away">): string {
   const cities = (["home", "away"] as const).map((s) => { const n = nick(r[s]), words = r[s].name.split(" "), two = /Trail Blazers$/.test(r[s].name) ? 2 : 1; return { n, city: words.slice(0, -two).join(" "), own: words.slice(-two).join(" ") }; });
   let t = text; if (cities[0].city === cities[1].city) return t;

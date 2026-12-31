@@ -4,7 +4,7 @@ import { DatabaseSync } from "node:sqlite";
 import { INSIDE } from "../src/app";
 import { FONT_PATH, fontFile } from "../src/font";
 import { hasNames } from "../src/nametap";
-import { checkTrade, chooseTakes, draftOf, pageOf, savedTrade, splitTakes, stageOf, stillPending, TRADE_CAP_USD, tradesOn, tradeTick, whoOf, WORST_TRADE, writeTrade, type Raw, type TradeDraft, type TradeFacts } from "../src/tradepage";
+import { checkTrade, oneName, chooseTakes, draftOf, pageOf, savedTrade, splitTakes, stageOf, stillPending, TRADE_CAP_USD, tradesOn, tradeTick, whoOf, WORST_TRADE, writeTrade, type Raw, type TradeDraft, type TradeFacts } from "../src/tradepage";
 import { dealt, renderTrade, tradeHtml, tradeName, tradePage } from "../src/tradeview";
 
 let n = 0, bad = 0; const ok = (c: unknown, m: string, x: unknown = "") => { n++; if (!c) { bad++; console.log("FAIL", m, typeof x === "string" ? x : JSON.stringify(x)); } };
@@ -28,6 +28,9 @@ const d1 = (db: DatabaseSync): any => { const st = (q: string, a: any[] = []): a
   { const early = Object.keys(f.takes).find((k) => !f.takes[k].after)!; ok(/before the deal, and experts have talked since/.test(why((d) => { d.takes[0].take = early; })), "an old take isn't passed off as a view of the deal"); }
   ok(/must name him/.test(why((d) => { d.sides[1].poster = "Help for later"; })) && /say who AJ Dybantsa is/.test(why((d) => { d.sides[1].gain.pop(); })), "a face that wasn't in the trade is named and introduced");
   ok(/same face twice/.test(why((d) => { d.sides[0].gain[1].who = d.sides[0].gain[0].who; })) && /whole percent/.test(why((d) => { d.sides[0].gain[0].text = "He makes 75.4% there."; })) && /"coverages"/.test(why((d) => { d.sides[0].gain[0].text = "He can play many coverages."; })), "what the first real page got wrong: one face twice, decimals, words a newer fan doesn't know");
+  { const g = oneName(draft((d) => { d.sides[1].gain[0].head = "Golden State's 2032 pick could land high"; d.sides[1].gain[0].text = "Washington gets it wherever it lands."; }), f).sides[1].gain[0]; ok(g.head === "The Warriors' 2032 pick could land high" && g.text === "The Wizards get it wherever it lands.", "one name per team", g); }
+  ok(/already stands beside it/.test(why((d) => { d.takes[0].text = "Nate Duncan thinks one pick is a fair price."; })), "a take doesn't repeat whose it is");
+  { const g = { ...f, takes: { ...f.takes, V99: { ...f.takes[draft().takes[0].take], speaker: "Nekias Duncan" } } }, twin = (say: string) => checkTrade(draft((d) => { d.verdict.say = say; }), g).map((x) => x.why).join(" "); ok(/"Duncan" could be/.test(twin("Duncan likes it for Curry.")) && !/could be/.test(twin("Nate Duncan likes it for Curry.")), "two Duncans get their full names", twin("Duncan likes it for Curry.")); }
   ok(/used twice/.test(why((d) => { d.sides[0].gain[1].num = d.sides[0].gain[0].num; })), "a number stands once");
   ok(whoOf(f, "pick 2032", new Map())?.k === "pick" && whoOf(f, "Wizards", new Map())?.k === "team" && whoOf(f, "Nobody Here", new Map()) === null, "who may stand beside a row");
 
