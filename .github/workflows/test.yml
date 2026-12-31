@@ -1,6 +1,7 @@
 name: tests
 on:
   pull_request:
+    types: [opened, synchronize, reopened, edited]   # edited: the first step reads the pull request's text
   push:
     branches: [main]
 permissions:
@@ -11,6 +12,13 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 2   # and main itself, to see which addresses are new
+      - name: Held up against docs/standard.md   # here because nothing merges without this job
+        if: github.event_name == 'pull_request'
+        env:
+          SAID: ${{ github.event.pull_request.body }}
+        run: node scripts/standard.mjs pr
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22.24.0
