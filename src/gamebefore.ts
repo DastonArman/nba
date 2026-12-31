@@ -112,7 +112,7 @@ const EACH = 3, REST = 2, EVEN = 4;
 const GAP = 3.5;
 const ROWS: Record<TeamAsk["k"], { /** of the team it helps */ say: string; /** what the other team is bad at */ bad: string; unit: string; /** it helps the team that defends */ flip?: true }> = {
   "or+": { say: "should get second chances", bad: "at defensive rebounds", unit: "off. rebounds" }, "or-": { say: "should clean up the misses", bad: "at offensive rebounds", unit: "def. rebounds", flip: true },
-  "to+": { say: "should take care of the ball", bad: "at forcing turnovers", unit: "turnovers" }, "to-": { say: "should force turnovers", bad: "at avoiding turnovers", unit: "forcing turnovers", flip: true },
+  "to+": { say: "should take care of the ball", bad: "at forcing turnovers", unit: "fewest turnovers" }, "to-": { say: "should force turnovers", bad: "at avoiding turnovers", unit: "forcing turnovers", flip: true },
   "ft+": { say: "should live at the line", bad: "at keeping teams off the line", unit: "FT attempts" }, "ft-": { say: "should keep them off the line", bad: "at getting to the line", unit: "limiting FTs", flip: true },
   "tp+": { say: "should get their threes up", bad: "at limiting threes", unit: "3PT attempts" },
 };
@@ -133,7 +133,7 @@ export function reasonsOf(g: G, t: Tonight): Reason[] {
     const doubt = SIDES.flatMap((x) => T[x]!.men.filter((m) => m.worth >= 2 && (m.avail === "questionable" || m.avail === "unclear")).map((m) => ({ x, m }))).sort((a, b) => b.m.worth - a.m.worth)[0];
     if (doubt && c) {
       const { x, m } = doubt, e = eitherWay(d, T[x]!, m), sign = x === "home" ? 1 : -1, plays = chanceOf(t.margin! + sign * m.cost, g)![x], sits = chanceOf(t.margin! - sign * (m.worth - m.cost), g)![x], fav = c[x] >= 50, n = shortNames([m.name]).get(m.name)!;
-      if (plays - sits >= 4) out.push({ side: fav ? other(x) : x, man: { pid: m.pid ?? null, of: x }, say: `${n} may ${fav ? "not play" : "play"}`, under: `${us(x)} are ${plays}% to win with him, ${sits}% without`, more: [`${m.name} is in doubt${m.what ? ` (${shortHurt(m.what, 40)})` : ""}. With him the ${us(x)} are ${plays}% to win and the #${e.plays} team tonight, without him ${sits}% and #${e.sits}.`, TONIGHT], w: m.worth + 2, k: "doubt" });
+      if (plays - sits >= 4) out.push({ side: fav ? other(x) : x, man: { pid: m.pid ?? null, of: x }, /* the picture says "may play", so an even game says what hangs on it, never the same fact the other way around */ say: Math.max(c.away, c.home) < SOME ? `Whether ${n} plays` : `${n} may ${fav ? "not play" : "play"}`, under: `${us(x)} are ${plays}% to win with him, ${sits}% without`, more: [`${m.name} is in doubt${m.what ? ` (${shortHurt(m.what, 40)})` : ""}. With him the ${us(x)} are ${plays}% to win and the #${e.plays} team tonight, without him ${sits}% and #${e.sits}.`, TONIGHT], w: m.worth + 2, k: "doubt" });
     }
   }
   if (t.b2b && t.b2b.away !== t.b2b.home) { const s: S = t.b2b.home ? "away" : "home"; out.push({ side: s, say: `${us(s)} are the rested team`, under: `${us(other(s))} played last night`, more: [`${us(other(s))} played last night and ${us(s)} didn’t. A second game in two nights costs a team about 1.5 points.`], w: 1.5, k: "rest" }); }
