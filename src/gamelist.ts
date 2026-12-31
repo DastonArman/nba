@@ -191,7 +191,7 @@ D.addEventListener("click",e=>{const b=e.target.closest("[data-tap]"),r=b&&b.clo
 D.addEventListener("click",e=>{const c=e.target.closest("[data-cal]");if(c){c.nextElementSibling.innerHTML=calendar(c.dataset.cal);shut();requestAnimationFrame(()=>{const s=document.getElementById("sheet"),m=s.querySelector(".cm [aria-current]")?.closest(".cm").previousElementSibling;if(m)s.scrollTop=m.offsetTop-s.querySelector(".cw").offsetHeight-32})}
 const b=e.target.closest(".dayo [data-day]");if(b)pick(b.dataset.day)});
 // a day tapped on the calendar: the card goes, and the page is at its top with that day
-when(document,"click",e=>{const b=e.target.closest?.("#sheet .cm button");if(!b)return;document.querySelector("#sheet .grab").click();pick(b.dataset.day)});
+when(document,"click",e=>{const b=e.target.closest?.("#sheet .cm button");if(!b)return;document.querySelector("#sheet .grab").click();later(b.dataset.day)});
 // opening the tab again is about tonight; going back to it finds the night that was left
 const home=()=>{if(L.dataset.day)pick(nowDay(),true)};L.closest("main").addEventListener("opened",home);
 const more=()=>fetch("/api/live/week",{cache:"no-store"}).then(r=>r.ok?r.json():{}).then(j=>{Object.assign(nights,j)}).catch(()=>{});
