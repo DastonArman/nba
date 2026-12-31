@@ -19,6 +19,8 @@ import { readable } from "./gameline";
 import { readStories, type Stories } from "./pairstories";
 import { readChanged, type Changed } from "./changed";
 import { readRim, type Rim } from "./rim";
+import { coachFace, FACE_CSS as COACH_CSS } from "./coachpage";
+import { readCoaches, type Coaches } from "./coaches";
 import { regularMinutes } from "../stats/src/seasonmarks";
 import type { Env } from "./ingest";
 import { findBar, findBox, FIND_BOX_CSS, FIND_JS, LIST_FIND_CSS, LIST_FIND_JS, plainKey } from "./listfind";
@@ -148,7 +150,7 @@ function playersPart(p: People | null, teamOf: (abbr: string) => { name: string;
 }
 
 const DOT_CSS = `.td{width:11px;height:11px;border-radius:6px;flex:none;display:inline-block;margin-right:8px}`;
-const FRONT_CSS = `h1{margin-bottom:12px}#sb[hidden],.fr[hidden]{display:none}
+const FRONT_CSS = `${COACH_CSS}.cfs{display:flex;gap:4px}h1{margin-bottom:12px}#sb[hidden],.fr[hidden]{display:none}
 ${FIND_BOX_CSS}
 .fr{margin-top:6px;min-height:60vh}.fr a{display:flex;align-items:center;min-height:52px;border-bottom:1px solid var(--line);text-decoration:none;font-size:18px;font-weight:600}.fr a:active{opacity:.55}.fr small{margin-left:auto;padding-left:10px;font-weight:400;font-size:14px;color:var(--mut);white-space:nowrap}.fr p{color:var(--mut);margin:14px 0}
 ${DOT_CSS}
@@ -200,6 +202,8 @@ export interface Tile { title: string; href: string; picture: string }
 const SLOPES = `<svg width="86" height="62" viewBox="0 0 86 62" aria-hidden="true" fill="none" stroke-linecap="round" stroke-width="5"><path d="M10 14L76 48" stroke="#8db9e4"/><path d="M10 48L76 14" stroke="#f0893c"/><g stroke="none"><circle cx="10" cy="14" r="7" fill="#8db9e4"/><circle cx="76" cy="48" r="7" fill="#8db9e4"/><circle cx="10" cy="48" r="7" fill="#f0893c"/><circle cx="76" cy="14" r="7" fill="#f0893c"/></g></svg>`;
 export const changedTile = (d: Changed | null): Tile[] => (d?.stories.length ? [{ title: "Most changed", href: "/stats/changed", picture: SLOPES }] : []);
 export const rimTile = (d: Rim | null): Tile[] => (d?.men.length ? [{ title: "Rim defense", href: "/stats/rim", picture: faces([d.men[0]]) }] : []);
+/** The coaches of the first two stories, as initials until the tiles are drawn as one set: clip art was turned down ("These are all bad lol", Dec 31 2026). */
+export const coachTile = (d: Coaches | null): Tile[] => (d?.stories.length ? [{ title: "Coaches", href: "/stats/coaches", picture: `<span class="cfs">${d.stories.slice(0, 2).map((s) => coachFace(d.coaches.find((c) => c.id === s.id)!, 48)).join("")}</span>` }] : []);
 
 type Ranked = Awaited<ReturnType<typeof readRankings>>;
 const teamsOf = (d: Ranked, p: People | null) => { const ranked = new Map((d?.teams ?? []).map((t) => [t.abbr, t])), full = new Map(p?.teams ?? []); return (abbr: string) => ({ name: ranked.get(abbr)?.name ?? nickOf(full.get(abbr) ?? abbr), color: ranked.has(abbr) ? readable(ranked.get(abbr)!.color) : "#9aa3b0" }); };
@@ -226,7 +230,7 @@ export function statsHtml(d: Ranked, p: People | null, awards: Awards | null = n
   return page("Stats", `${nav("stats")}${topLine("<h1>Stats</h1>")}${findBox("fq", "Player or team", "Find a player or team")}<div class="fr" id="fr" hidden></div>
 <div id="sb">${big}${small ? `<div class="gd">${small}</div>` : ""}</div>`, { css: FRONT_CSS, script: findJs(find), about: "Every team and player, and how the league stands" });
 }
-export const statsPage = async (env: Env, now = new Date()): Promise<Response> => { const [d, p, awards, st, ch, rim] = await Promise.all([readRankings(env, now), readPeople(env, now), readAwards(env, now), readStories(env, now), readChanged(env, now), readRim(env, now)]); return statsHtml(d, p, awards, withTile(st), [...changedTile(ch), ...rimTile(rim)]); };
+export const statsPage = async (env: Env, now = new Date()): Promise<Response> => { const [d, p, awards, st, ch, rim, co] = await Promise.all([readRankings(env, now), readPeople(env, now), readAwards(env, now), readStories(env, now), readChanged(env, now), readRim(env, now), readCoaches(env, now)]); return statsHtml(d, p, awards, withTile(st), [...changedTile(ch), ...rimTile(rim), ...coachTile(co)]); };
 
 // ---------- the views ----------
 const view = (v: View, inner: string, css: string, script: string, about: string) => page(VIEWS[v], `${nav("stats")}${back("/stats", "Stats")}<h1>${VIEWS[v]}</h1>${inner}`, { css, script, about });

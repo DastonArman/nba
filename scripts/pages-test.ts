@@ -2,6 +2,7 @@
 import { DatabaseSync } from "node:sqlite";
 import { gunzipSync } from "node:zlib";
 import * as fs from "fs";
+import { coachFixture } from "./coaches-fixture";
 import { whatHurts } from "../src/hurt";
 import { expertsSay, heardRight, MOST_WORDS, pickSaid, standsAlone } from "../src/expertsay";
 import { FONT_PATH, fontFile } from "../src/font";
@@ -186,6 +187,7 @@ const plain = (h: string) => h.replace(/<template>[\s\S]*?<\/template>/g, "");
   const at = process.argv.indexOf("--html");
   if (at > 0) {
     const dir = process.argv[at + 1], w = world(), v = w.env, { env: old, s: os } = world(), font = `data:font/woff2;base64,${Buffer.from(await fontFile().arrayBuffer()).toString("base64")}`; fs.mkdirSync(dir, { recursive: true });
+    w.k.prepare("INSERT INTO kb_report VALUES ('coaches:latest', ?)").run(JSON.stringify(coachFixture()));
     w.k.prepare("INSERT INTO kb_report VALUES ('hurt:all', ?)").run(fs.readFileSync("scripts/fixtures/hurt-dec29.json", "utf8"));
     for (let y = 2000; y < 2021; y++) os.prepare("INSERT INTO season_marks VALUES (?,143,'x',?)").run(`${y}-${String(y + 1).slice(2)}`, JSON.stringify(X.marks.find((m: any) => m[1] === 143 && m[0] === "2023-24")[2])); os.exec("UPDATE players SET birth_date = '1981-10-01' WHERE player_id = 143"); // a career of 27 seasons, for the look only
     const pics = async (h: string) => { for (const m of new Set(h.match(/\/f\/player-[\w-]+\.webp/g) ?? [])) h = h.replaceAll(m, `data:image/webp;base64,${fs.readFileSync("public" + m).toString("base64")}`); return h.replaceAll(FONT_PATH, font); };

@@ -1792,6 +1792,39 @@
    ]
   },
   {
+   "id": "coaches",
+   "name": "Coaches: all 30 side by side, each coach’s page, his row on the team page",
+   "kind": "page",
+   "state": "not checked",
+   "pages": [
+    "/stats/coaches",
+    "/coach"
+   ],
+   "files": [
+    "src/coaches.ts",
+    "src/coachpage.ts"
+   ],
+   "tests": [
+    "scripts/coaches-test.ts"
+   ],
+   "bar": 1,
+   "proof": "Dec 31: all five habits repeat between odd and even games (.93 to .98 over 480 games, 30 teams); one game’s counts agree with counting it second by second.",
+   "estimates": [],
+   "next": "A summary of what experts think of him, a line that says when a habit is years old, and his drawing in place of initials.",
+   "daston": [
+    {
+     "day": "2026-12-31",
+     "words": "But I do LOVE the idea of showing stats for coaches comparing them to each other on various attributes",
+     "about": "before the first drawing; he then picked \"1. Habits\" for a coach’s page and \"1. Stories, then one habit at a time\" for all 30"
+    },
+    {
+     "day": "2026-12-31",
+     "words": "These are all bad lol",
+     "about": "a play board, a whistle and arrows as the picture of the tile on Stats"
+    }
+   ]
+  },
+  {
    "id": "with",
    "name": "With and without: the league's teammate stories",
    "kind": "page",
