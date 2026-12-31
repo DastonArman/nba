@@ -1,6 +1,6 @@
 /**
  * A game's page before tip, Game tab. The job: in five seconds know who should win, why, and who is missing (his pick "3. Stars on top, reasons", Dec 30 2026, after "This view feels kinda sucky as well, not easy to interpret the key info imo").
- * A headline, one picture in the spot where the lead graph comes once the game starts (each team's chance and its stars, gray when out), then the reasons in the shape of the live page's (`reasonList`, src/gamereasons.ts).
+ * A headline, one picture in the spot where the lead graph comes once the game starts (each team's chance, its color as wide as that chance, and its stars, gray when out), then the reasons in the shape of the live page's (`reasonList`, src/gamereasons.ts).
  * Rules only, never a model, and nothing is worked out here that has a home: the chance is src/winchance.ts, stars src/stars.ts, who is missing and each team's strength tonight src/teamsnow.ts, the places src/injurycost.ts and
  * src/gamesheet.ts, tonight's questions src/gameplan.ts (each one that is a reason too says so in its card, so the answers after tip are about something the page said).
  * A row's picture is the team it helps, or the man it is about. Offense and defense are for the men who can play tonight: over the season the Rockets were #1 on offense, on Dec 30 without Durant and VanVleet #25. So their labels say "tonight".
@@ -58,13 +58,16 @@ function picture(g: Pick<G, S>, t: Tonight): string {
   const called = shortNames([...men.away, ...men.home].map((m) => m.name)), tap: HurtTap = t.tap ?? ((_, x) => x);
   // the biggest star stands in the middle, in front; the names under the picture go in the order of the faces
   const row = (l: Man[]) => (l.length < 3 ? l : [l[1], l[0], l[2], ...l.slice(3)]);
-  const block = (s: S) => {
-    const k = heroColors(g[s].id), l = row(men[s]).slice(0, 3), n = l.length, front = n === 3 ? 1 : 0;
-    const figs = (n ? l : [null]).map((m, j) => { const gone = m?.playing === "out", size = j === front ? 112 : 92; return `<i${gone ? ' class="gone"' : ""} style="z-index:${j === front ? 3 : 1};--j:${n === 3 ? j - 1 : n === 2 ? j - 0.5 : 0}">${hasPoster(m?.pid) ? standing(m!.pid, k.jersey, size, gone) : cutout({ pid: null }, k.jersey, size)}</i>`; }).join("");
-    return `<span class="bside" style="background:${k.back};color:${k.ink}">${c ? `<span class="bpct"><b>${c[s]}%</b>to win</span>` : ""}<span class="bfig">${figs}</span></span>`;
+  const k = { away: heroColors(g.away.id), home: heroColors(g.home.id) }, share = c ? c.away : 50; // the colors meet exactly where the chances do (his ask, Dec 30 2026)
+  // half the width a team's faces take, in px (times --u, smaller on the narrowest phones). They stand in the middle of their own color, or against their edge when it is narrower than they are; the other team then makes room, so the two never mix
+  const half = (s: S) => [56, 56, 72, 92][Math.min(3, men[s].length)];
+  const faces = (s: S) => {
+    const l = row(men[s]).slice(0, 3), n = l.length, front = n === 3 ? 1 : 0, mine = half(s), side = s === "away" ? "left" : "right";
+    return `<span class="bfig" style="${side}:max(${mine}px*var(--u),min(${(s === "away" ? share : 100 - share) / 2}%,100% - ${mine + 2 * half(other(s))}px*var(--u)))">${(n ? l : [null]).map((m, j) => { const gone = m?.playing === "out", size = j === front ? 112 : 92; return `<i${gone ? ' class="gone"' : ""} style="z-index:${j === front ? 3 : 1};--j:${n === 3 ? j - 1 : n === 2 ? j - 0.5 : 0}">${hasPoster(m?.pid) ? standing(m!.pid, k[s].jersey, size, gone) : cutout({ pid: null }, k[s].jersey, size)}</i>`; }).join("")}</span>`;
   };
   const name = (m: Man) => { const w = m.playing === "playing" ? "" : m.playing === "out" ? m.what || "out" : [DOUBT[m.playing], m.what].filter(Boolean).join(", "), n = `<span${m.playing === "out" ? ' class="x"' : ""}>${esc(called.get(m.name)!)}</span>${w ? ` <small>${esc(w)}</small>` : ""}`; return `<span class="bn1">${w ? tap(m.pid, n) : n}</span>`; };
-  const pic = `<span class="bpic">${block("away")}${block("home")}</span>`; // spans, because it stands in a button
+  // spans, because it stands in a button; the numbers stand over the colors, because a small chance leaves no room in its own
+  const pic = `${c ? `<span class="bpct">${SIDES.map((s) => `<span><b>${c[s]}%</b> to win</span>`).join("")}</span>` : ""}<span class="bpic"><span class="bback" style="width:${share}%;background:${k.away.back}"></span><span class="bback" style="width:${100 - share}%;background:${k.home.back}"></span>${faces("away")}${faces("home")}</span>`;
   return `${c ? opens("bpo", pic, "Chance to win", chanceCard) : `<div class="bpo">${pic}</div>`}<div class="bnm">${SIDES.map((s) => `<p>${row(men[s]).map(name).join("")}</p>`).join("")}</div>${also(g, t, men, tap)}`;
 }
 /** Everyone else whose loss costs his team something. The full list is on the Players tab. */
@@ -144,6 +147,6 @@ export async function pidsFor(env: Env, asks: Ask[] | null | undefined): Promise
 }
 
 export const BEFORE_CSS = `.bhd{font-size:22px;font-weight:700;line-height:1.24;letter-spacing:-.025em;margin:20px 0 0;text-wrap:balance}
-.bpo{all:unset;box-sizing:border-box;display:block;width:100%;margin:16px 0 0}button.bpo{cursor:pointer;touch-action:manipulation}button.bpo:active{opacity:.8}button.bpo:focus-visible{outline:2px solid var(--fg);border-radius:16px}.bpic{display:grid;grid-template-columns:1fr 1fr;gap:3px;border-radius:16px;overflow:hidden}.bside{display:block;height:172px;position:relative;overflow:hidden}.bpct{position:absolute;top:12px;left:14px;font-size:14px;font-weight:600;line-height:1.2;z-index:9}.bside+.bside .bpct{left:auto;right:14px;text-align:right}.bpct b{display:block;font-size:36px;line-height:1;letter-spacing:-.04em}.bfig i{position:absolute;bottom:-4px;left:50%;transform:translateX(calc(-50% + var(--j)*46px));line-height:0}.bfig .gone{filter:grayscale(1)}
+.bpo{all:unset;box-sizing:border-box;display:block;width:100%;margin:16px 0 0}button.bpo{cursor:pointer;touch-action:manipulation}button.bpo:active{opacity:.8}button.bpo:focus-visible{outline:2px solid var(--fg);border-radius:16px}.bpct{display:flex;justify-content:space-between;align-items:baseline;margin:0 0 8px;font-size:14px;font-weight:600;line-height:1}.bpct b{margin-right:2px;font-size:36px;letter-spacing:-.04em}.bpic{--u:1;display:flex;height:132px;border-radius:16px;overflow:hidden;position:relative}.bback{display:block;height:100%;box-sizing:border-box}.bback+.bback{border-left:3px solid var(--bg)}.bfig{position:absolute;bottom:0;width:0;height:0;transform:scale(var(--u))}@media(max-width:359px){.bpic{--u:.8;height:108px}}.bfig i{position:absolute;bottom:-4px;left:0;transform:translateX(calc(-50% + var(--j)*46px));line-height:0}.bfig .gone{filter:grayscale(1)}
 .bnm{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:10px 0 0}.bnm p{margin:0;font-size:16px;font-weight:600;line-height:1.4}.bnm p+p{text-align:right}.bn1{display:block}.bnm .x{text-decoration:line-through;color:var(--mut);font-weight:400}.bnm small{font-size:14px;font-weight:400;color:var(--mut)}.bal{margin:8px 0 0;font-size:14px;color:var(--mut);line-height:1.4}.bal+.bal{margin-top:2px}
 .gt .rr strong>.pl{display:table;box-sizing:border-box;min-width:46px;margin:0 0 3px auto;border-radius:7px;padding:5px 7px;font-size:16px;font-weight:700;line-height:1;text-align:center}`;

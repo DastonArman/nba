@@ -22,6 +22,9 @@ ok(head("BOS", "CHI", { margin: null }) === "" && head("BOS", "CHI", { margin: n
 { const { g, t } = real("HOU", "GS"), s = text(beforeTip(g, t)); ok(/Sengun may play, hand/.test(s) && /AD trade pending/.test(s) && /In doubt for the Rockets: Tari \(thigh\)\. Also out for the Warriors: Melton \(knee\)\./.test(s), "in doubt, traded, and the others who are missing", s); }
 { const { g, t } = real("BOS", "CHI", { stars: null }); ok(facesOf(g, "away", t).length === 0 && /81% to win/.test(text(beforeTip(g, t))), "an old star list: nobody is shown as playing, the chance stays"); }
 
+// his words, Dec 30 2026: "the % chance to win doesn't look represented in the size of the color background in the poster"
+{ const wide = (a: string, h: string, more = {}) => { const { g, t } = real(a, h, more); return [...beforeTip(g, t).matchAll(/class="bback" style="width:(\d+)%/g)].map((m) => +m[1]).join(); }; ok(wide("BOS", "CHI") === "81,19" && wide("PHI", "SAC") === "70,30" && wide("BOS", "CHI", { margin: null }) === "50,50", "each color is as wide as the chance, halves when there is none", [wide("BOS", "CHI"), wide("PHI", "SAC")]); }
+
 // ---- the reasons ----
 ok(says("BOS", "CHI").join() === "Why Boston should win: Celtics should score plenty; Celtics should shut them down; Celtics should get second chances", "Celtics at Bulls", says("BOS", "CHI"));
 ok(/^What decides it: Sengun may not play; Podz and Brandon Williams step up without Steph; Amen leads without KD; Warriors are the rested team$/.test(says("HOU", "GS")[0]), "Rockets at Warriors", says("HOU", "GS"));

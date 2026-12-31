@@ -432,6 +432,11 @@
     "scripts/gamebefore-test.ts"
    ],
    "daston": [
+   {
+    "day": "2026-12-30",
+    "words": "Only problem is the % chance to win doesn't look represented in the size of the color background in the poster?",
+    "about": "the built page: the two colors were always halves; now each is as wide as its chance"
+   },
     {
      "day": "2026-12-30",
      "words": "This view feels kinda sucky as well, not easy to interpret the key info imo, deserves an overhaul improvement mocks round too",
