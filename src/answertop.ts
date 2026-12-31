@@ -11,6 +11,7 @@ import { hasPoster, heroColors, poster, POSTER_COLORS, standing } from "./player
 import { goFace, loadMen, namesIn } from "./nametap";
 import { shortNames } from "./shortnames";
 import { todaysStars } from "./stars";
+import { voicePoints } from "./voiceface";
 
 export interface Man { pid: number; name: string; team: string; short: string; power: number }
 export interface Cast { men: Man[]; teams: { id: string; nick: string }[]; names: Set<string> }
@@ -43,7 +44,7 @@ const PLAIN_WORDS = new Set("will only good best strong green love smart young s
 /** Saved with a run: who stands on top, and who is in its numbered list. */
 export interface Dress { pid: number | null; team: string; men: [name: string, pid: number, team: string][] }
 /** The same as pictures, for the browser. `faces` is there only for an answer with a numbered list of players. */
-export interface Dressed { team: string; him: string; faces?: Record<string, string>; /** the players named in it, and whose page each name opens */ go?: Record<string, string> }
+export interface Dressed { team: string; him: string; faces?: Record<string, string>; /** the players named in it, and whose page each name opens */ go?: Record<string, string>; /** the points that are one expert's view, with his face (`voicePoints`) */ voices?: Record<string, string> }
 const FACE = 56, BIG = 150;
 /** The bold name that opens each line of a numbered list, as written. */
 const listed = (text: string) => [...unmarked(text).matchAll(/^[ \t]*\d+\.[ \t]+\*\*([^*\n]+?):?\*\*/gm)].map((m) => m[1].trim());
@@ -58,22 +59,24 @@ export const drawDress = (d: Dress): Dressed => ({ team: d.team, him: d.team ? s
  * `see(text)` is called with everything written so far, before it goes out. Never waited for: when the names aren't loaded yet, the next piece of text finds them.
  */
 export function topper(q: string, loading: Promise<Cast | null>, send: (o: { t: string; [k: string]: unknown }) => void) {
-  let c: Cast | null = null, on: Pick<Dress, "pid" | "team"> = { pid: null, team: "" }, sure = false, text = ""; const men: Dress["men"] = [];
+  let c: Cast | null = null, on: Pick<Dress, "pid" | "team"> = { pid: null, team: "" }, sure = false, text = "", lines = 0, told = "{}"; const men: Dress["men"] = [];
   const say = (f: typeof on) => { if (!f.team || (f.pid === on.pid && f.team === on.team)) return; on = f; const { team, him } = drawDress({ ...f, men: [] }); send({ t: "cover", d: { team, him } }); };
   const look = (whole = false) => {
     if (!c) return;
     if (!sure && (whole || /[a-z\d)][.!?]\**\s|\n/.test(unmarked(text).trimStart()))) { const f = faceFor(q, whole ? bare(text) : opening(text), c.men, c.teams); if (whole || f.pid) { sure = true; say(f); } }
     for (const [n, pid, team] of rowsOf(text, c.men)) if (!men.some((m) => m[0] === n)) { men.push([n, pid, team]); send({ t: "face", n, d: faceOf(pid, team) }); }
   };
+  /** An expert's face, as soon as his point is finished. */
+  const voices = (whole = false) => { const v = voicePoints(text, Object.keys(namesIn(text, q, on.pid)), whole), s = JSON.stringify(v); if (s !== told) { told = s; send({ t: "voices", d: v }); } };
   loading.then((x) => { c = x; if (!c) return; const f = faceFor(q, "", c.men, c.teams), him = c.men.find((m) => m.pid === f.pid), asked = fold(q); sure = !!him && (has(asked, him.short) || has(asked, him.name)); say(sure ? f : { pid: null, team: f.team }); look(); }).catch(() => undefined); // a team's color at once, its man when the answer says who
-  return { see: (t: string) => { text = t; look(); }, /** the answer is finished */ end: async (t: string): Promise<Dress> => { await loading.catch(() => null); text = t; look(true); const go = namesIn(t, q, on.pid); if (Object.keys(go).length) send({ t: "names", d: go }); return { ...on, men: rowsOf(t, c?.men ?? []) }; } };
+  return { see: (t: string) => { text = t; look(); const n = t.split("\n").length; if (n > lines) { lines = n; voices(); } }, /** the answer is finished */ end: async (t: string): Promise<Dress> => { await loading.catch(() => null); text = t; look(true); const go = namesIn(t, q, on.pid); if (Object.keys(go).length) send({ t: "names", d: go }); voices(true); return { ...on, men: rowsOf(t, c?.men ?? []) }; } };
 }
 
 /** Answers with their tops. One saved before there were any is worked out now, from today's rosters. Never fails: an answer without a top is still an answer. */
 export async function dressRuns<T extends { question: string; status: string; answer: string | null; cover?: string | null }>(env: Env, runs: T[], now = new Date()): Promise<(T & { top?: Dressed })[]> {
   await loadMen(env); // the names in an answer open their pages
   const old = runs.some((r) => r.status === "ok" && !r.cover) && env.STATS_DB ? await cast(env, now).catch((e) => { console.warn("no one to stand beside an answer:", String(e).slice(0, 200)); return null; }) : null;
-  return runs.map((r) => { if (r.status !== "ok") return r; const d = r.cover ? (JSON.parse(r.cover) as Dress) : old ? dressOf(r.question, r.answer ?? "", old) : null; return d ? { ...r, top: { ...drawDress(d), go: namesIn(r.answer ?? "", r.question, d.pid) } } : r; });
+  return runs.map((r) => { if (r.status !== "ok") return r; const d = r.cover ? (JSON.parse(r.cover) as Dress) : old ? dressOf(r.question, r.answer ?? "", old) : null; const go = namesIn(r.answer ?? "", r.question, d?.pid ?? null); return d ? { ...r, top: { ...drawDress(d), go, voices: voicePoints(r.answer ?? "", Object.keys(go)) } } : r; });
 }
 /** In a SELECT from chat_runs. */
 export const COVER_SQL = "CASE WHEN json_valid(trace) THEN (SELECT json_extract(value,'$.cover') FROM json_each(trace) WHERE json_extract(value,'$.step') = 'cover') END cover";

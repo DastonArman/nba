@@ -81,6 +81,7 @@ Rules for text and short
 - Plain words a casual fan knows. Whole sentences in text. "He" is fine, his own name isn't needed.
 - short has to make sense by itself to someone who has never heard of him: what he is good or bad at. Nothing that sounds like injury news ("shot in doubt").
 - Say what the weakness is: "His jump shot still needs work", not "his jump shot makes him a risk" or "he has weaknesses". Say "the second-best player on a good team", not "a second star" or "a number two".
+- An award or an All-NBA season he already has was last season: write "last season" with it.
 - A transcript can misspell a name; a take that is plainly about another man counts for nothing.
 - No dashes between words of a sentence. Words that need a hyphen keep it: All-Star, All-NBA, two-way, pull-up, three-point.
 - No hype, no slang such as "bag", "motor" or "upside". Say "his twos" or "at the rim", never "inside the arc".
@@ -167,4 +168,4 @@ export async function youngTick(env: Env, now = new Date()): Promise<"" | "built
   const on = new Set(men.map((m) => m.pid)), list = (order?.list ?? []).filter((p) => on.has(p)), here = new Set([...list, ...up.map((m) => m.pid), ...down.map((m) => m.pid)]);
   await save(env, KEY, { v: YOUNG_V, sig, day, season, men: men.filter((m) => here.has(m.pid)), up, down, led, list, words: order?.words ?? {}, month: order?.month ?? "", moved: order ? movedOf(order, day) : {} } satisfies Young); return "built";
 }
-export async function readYoung(env: Env, now = new Date()): Promise<Young | null> { const d = await read<Young>(env, KEY); return d && d.v === YOUNG_V && d.season === seasonOf(now) && (d.up.length || d.list.length) ? d : null; }
+export async function readYoung(env: Env, now = new Date()): Promise<Young | null> { const d = await read<Young>(env, KEY); return d && d.v === YOUNG_V && d.season === seasonOf(now) && (d.up.length || d.list.length) ? { ...d, words: Object.fromEntries(Object.entries(d.words).map(([p, w]) => [p, { ...w, text: hyphens(w.text), short: hyphens(w.short) }])) } : null; } // words kept from an older week get their hyphens too
