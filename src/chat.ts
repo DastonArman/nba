@@ -403,7 +403,7 @@ async function runPack(env: Env, o: { question: string; /** the words as they we
   let d: Draft;
   if (quick) { // one writer, no second one racing it: Quick is the cheap path
     try { d = await terra(() => undefined, true); } catch (e) { extraUsd += (e as any)?.usd ?? 0; o.trace.push({ step: "write", writer: "terra", mode: "quick", error: String(e).slice(0, 200) }); d = await haiku(false); }
-  } else if ((await writerOf(env)) === "terra") {
+  } else if (!(o.question.startsWith("[selftest]") && (await getSetting(env, "chat_selftest_writer")) === "haiku") && (await writerOf(env)) === "terra") { // a self-test can ask for the backup writer, so it can be read without the main one failing
     let slow = false;
     const r = await withBackup(terra, () => haiku(slow), full.plan.deep ? DEEP_SLOW_MS : SLOW_MS, () => { slow = true; }); over = true;
     if (r.error) { extraUsd += (r.error as any)?.usd ?? 0; o.trace.push({ step: "write", writer: "terra", error: String(r.error).slice(0, 200) }); }
