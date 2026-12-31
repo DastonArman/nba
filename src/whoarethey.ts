@@ -7,7 +7,7 @@ import { readAwards } from "./awards";
 import { textWidth } from "./charts";
 import type { Env } from "./ingest";
 import { caught } from "./log";
-import { HONORS, type Star } from "./stars";
+import { FOLLOWED, HONORS, type Star } from "./stars";
 import { readTitleOdds } from "./titleodds";
 
 export interface Lead { name: string; /** `Star.power` */ power: number; /** on the list only because every team shows two */ fill: boolean; pts: number; /** out with an injury, not just last night */ hurt: boolean; /** award races, `first` = the favorite */ races: { key: string; now: number; first: boolean }[]; allstar: number[]; allnba: number[]; /** he played somewhere else all of last season; a man who sat it out hurt hasn’t moved */ moved: boolean; /** he played here before that */ before: boolean }
@@ -59,7 +59,7 @@ export const stay = (years: number[]): number => { const y = [...new Set(years)]
 
 /** What the sentences need and the team's page doesn't hold already. A part that can't be read is left out, never the page. */
 export async function teamKnown(env: Env, espn: string, season: string, stars: Star[], men: { pid: number; pts: number; hurt: boolean }[], byRecord: number | null, abbr: string, now: Date): Promise<Team> {
-  const S = env.STATS_DB!, last = `${+season.slice(0, 4) - 1}-${season.slice(2, 4)}`, names = [...new Set(HONORS.flatMap((h) => h.names))];
+  const S = env.STATS_DB!, last = `${+season.slice(0, 4) - 1}-${season.slice(2, 4)}`, names = [...FOLLOWED, ...HONORS.flatMap((h) => h.names)];
   const [awards, odds, past, year] = await Promise.all([readAwards(env, now).catch(caught("team page who awards")), readTitleOdds(env, now).catch(caught("team page title odds")),
     S.prepare("SELECT x.player_id pid, p.name, p.name_norm n, x.season y, p.team_espn_id at FROM player_teams x JOIN teams t ON t.team_id = x.team_id JOIN players p ON p.player_id = x.player_id WHERE t.espn_id = ? ORDER BY x.season").bind(espn).all<{ pid: number; name: string; n: string; y: string; at: string | null }>().then((r) => r.results).catch(caught("team page past players")),
     S.prepare("SELECT x.player_id pid, t.espn_id at FROM player_teams x JOIN teams t ON t.team_id = x.team_id WHERE x.season = ?").bind(last).all<{ pid: number; at: string }>().then((r) => r.results).catch(caught("team page last season"))]);
