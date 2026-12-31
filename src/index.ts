@@ -321,6 +321,8 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
       if (r) { const [open, card] = await Promise.all([visitorsOpen(env, url), cardOf(env, r)]); return pic ? sharedPicture(env, ctx, url, card) : sharedPage(r, open, card, url); }
     }
 
+    // test copies only: writes a finished game's explanation now, from the copy's own small budget, so a changed writer can be read before it goes live. It needs no sign-in: only games named in the test database's own setting are written
+    if (env.TEST_COPY === "1" && url.pathname === "/api/story-try") { const id = url.searchParams.get("id") ?? "", l = ((await getSetting(env, "story_try")) ?? "").split(","); return Response.json({ written: /^\d+$/.test(id) && l.includes(id) && (await buildStory(env, id, new Date())) }, { headers: { "cache-control": "no-store" } }); }
     const user = await sessionUser(req, env);
     if (!user) { const wait = await tooFast(env, "STRANGERS", await network(req, env.SESSION_SECRET)); if (wait) return (req.headers.get("accept") ?? "").includes("text/html") ? emptyPage("One moment", `<h1>One moment</h1><p class="sub">That was a lot of pages at once. Try again in a minute.</p>`, 429) : wait; }
     if (url.pathname === "/api/phone") return phoneRoute(req, env, user?.id ?? null); // before the visitor rules: a sign-in page can break too
@@ -328,8 +330,6 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
     if (!user) return url.pathname.startsWith("/api/") ? new Response("unauthorized", { status: 401 }) : loginPage("", false, await faceButton(req, env, url));
 
     if (url.pathname === "/api/chat" && req.method === "POST") return askRoute(req, env, ctx, user);
-    // test copies only: writes one finished game's explanation now, from the copy's own small budget, so a changed writer can be read before it goes live
-    if (env.TEST_COPY === "1" && url.pathname === "/api/story-try" && req.method === "POST") return Response.json({ written: await buildStory(env, (url.searchParams.get("id") ?? "").replace(/\D/g, ""), new Date()) });
     const answer = await answerRoutes(req, env, url, user, (p) => ctx.waitUntil(p)); if (answer) return answer;
     if (url.pathname === "/api/live/ask") return gameAskRoute(req, env, user);
     if (url.pathname === "/api/taps") return tapRoute(req, env, user.id);
