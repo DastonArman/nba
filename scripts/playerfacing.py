@@ -16,15 +16,15 @@ from mediapipe.tasks.python import vision as V
 DATA = "src/playerfacing.data.ts"
 TS = open("src/playerart.ts").read(); ART_V = int(re.search(r"ART_V = (\d+)", TS)[1])
 REDRAWN = {int(a): int(b) for a, b in re.findall(r"(\d+): (\d+)", re.search(r"REDRAWN[^=]*= \{(.*?)\}", TS)[1])}; ver = lambda p: REDRAWN.get(p, ART_V)
-ids = [int(x) for x in re.findall(r"^  (\d+): \[", open("src/playerart.data.ts").read(), re.M)]
-text = open(DATA).read(); top = text[:text.index("{\n") + 2]; have = {int(a): int(b) for a, b in re.findall(r"(\d+): (-?\d+)", text[len(top):])}
+ids = [int(x) for x in re.findall(r'^  "?(-?\d+)"?: \[', open("src/playerart.data.ts").read(), re.M)]
+text = open(DATA).read(); top = text[:text.index("{\n") + 2]; have = {int(a): int(b) for a, b in re.findall(r'"?(-?\d+)"?: (-?\d+)', text[len(top):])}
 have = {p: v for p, v in have.items() if p in ids}
 find = V.FaceLandmarker.create_from_options(V.FaceLandmarkerOptions(base_options=P.BaseOptions(model_asset_path=sys.argv[1]), num_faces=1, min_face_detection_confidence=.2, min_face_presence_confidence=.2))
 for p in [p for p in ids if abs(have.get(p, 0)) != ver(p)]:
-    im = Image.open(f"public/f/player-{p}-big-{ver(p)}.webp").convert("RGBA"); on = Image.new("RGBA", im.size, (200, 215, 235, 255)); on.alpha_composite(im)
+    im = Image.open(f"public/f/player-{f'c{-p}' if p < 0 else p}-big-{ver(p)}.webp").convert("RGBA"); on = Image.new("RGBA", im.size, (200, 215, 235, 255)); on.alpha_composite(im)
     r = find.detect(mp.Image(image_format=mp.ImageFormat.SRGB, data=np.asarray(on.convert("RGB")).copy())).face_landmarks
     side = 0 if not r else (2 * r[0][1].x - r[0][234].x - r[0][454].x) / (r[0][454].x - r[0][234].x)  # the tip of his nose between his two cheeks
     if abs(side) < .15: print("look at him yourself:", p, round(side, 2)); have.pop(p, None); continue
     have[p] = ver(p) if side > 0 else -ver(p); print(p, "right" if side > 0 else "left")
-one = [f"{p}: {have[p]}" for p in sorted(have)]
+one = [f"{p}: {have[p]}" if p > 0 else f'"{p}": {have[p]}' for p in sorted(have)]
 open(DATA, "w").write(top + "".join("  " + ", ".join(one[i:i + 20]) + ",\n" for i in range(0, len(one), 20)) + "};\n")

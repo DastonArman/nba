@@ -31,6 +31,7 @@ import { rimPage } from "./rimpage";
 import { stylesPage } from "./stylespage";
 import { ideaPage } from "./weekidea";
 import { changedPage } from "./changedpage";
+import { youngPage } from "./youngpage";
 import { teamPage } from "./teampage";
 import { friendAnswers } from "./friendask";
 import { readWelcome, sawWelcome, withWelcome } from "./welcome";
@@ -233,6 +234,7 @@ export async function visitorRoutes(req: Request, env: VEnv, ctx: ExecutionConte
   const wk = path.match(/^\/idea(?:\/(\d{4}-\d{2}-\d{2}))?$/); if (wk) return asVisitor(await ideaPage(env, wk[1]));
   if (path === "/stats/styles") return asVisitor(await stylesPage(env));
   if (path === "/stats/changed") return asVisitor(await changedPage(env));
+  if (path === "/stats/next") return asVisitor(await youngPage(env));
   if (path === "/with") return Response.redirect(new URL("/stats/with", url).href, 302);
   if (path === "/news") return asVisitor(await newsPage(env, true));
   const np = partOf(path); if (np) return asVisitor(await newsPage(env, true, np));
