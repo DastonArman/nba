@@ -77,13 +77,13 @@ export const countHurt = async (env: Env): Promise<number | null> => (await env.
 const MONTH = 5 + 31;
 /** Which group he is in, soonest first. */
 export function groupOf(b: string, now: Date): number {
-  if (/^(Maybe|Likely|Doubtful)/.test(b)) return 0; if (b === "Day to day") return 1; if (/^Not /.test(b)) return 2; if (b === "No date yet") return 5; if (b === "Next season") return 6;
+  if (/^(Maybe|Likely|Doubtful)/.test(b)) return 0; if (b === "Day to day") return 1; if (/^Out /.test(b)) return 2; if (b === "No date yet") return 5; if (b === "Next season") return 6;
   return soonest(b, now) <= MONTH ? 3 : 4;
 }
 /** The names of the groups. The first and third name the day when it is the same for all of them. */
 function groupNames(backs: string[]): string[] {
-  const one = (re: RegExp) => { const d = new Set(backs.map((b) => re.exec(b)?.[1]).filter(Boolean)); return d.size === 1 ? [...d][0]! : "the next game"; }, may = one(/^(?:Maybe|Likely|Doubtful) (\w+)$/), out = one(/^Not (\w+)$/);
-  return [may === "the next game" ? "May play the next game" : `May play ${may}`, "Day to day", `Out ${out === "the next game" ? "for the next game" : out}, no date after that`, "Could be back within a month", "More than a month away", "No date yet", "Out for the season"];
+  const one = (re: RegExp) => { const d = new Set(backs.map((b) => re.exec(b)?.[1]).filter(Boolean)); return d.size === 1 ? [...d][0]! : "the next game"; }, may = one(/^(?:Maybe|Likely|Doubtful) (\w+)$/), out = one(/^Out (\w+)$/);
+  return [may === "the next game" ? "May play the next game" : `May play ${may}`, "Day to day", `Out ${out === "the next game" ? "for the next game" : out}, no return date yet`, "Could return within a month", "More than a month away", "No date yet", "Out for the season"];
 }
 /** Faces of the list that load with the page, beside the five of the stories. The rest load as they come near: the site stops an address that asks for 100 things in 10 seconds, and this list alone has more men than that. */
 const FACES = 15;
@@ -95,7 +95,7 @@ export function renderHurt(d: HurtList | null, now: Date, visitor: boolean, team
   const rows = all.map((x, i) => { const { m, b, g } = x, face = poster({ pid: m.pid, team: m.team }, 44, true, true); return `<li data-t="${esc(m.nick)}" data-g="${g}" data-o="${at.get(x)}">${opens(`hm${plain(g, b) ? " q" : ""}`, `${i < FACES ? face : face.replace("<image href=", "<image data-f=")}<span><b>${typo(m.name)}</b><small><i>${esc(m.nick)}, </i><u>${typo(wrong(m.c, m.lc)) || "no reason given"}</u></small></span><em>${b}</em>`, typo(m.name), hurtCard(m, now, visitor))}</li>`; }).join("");
   const when = seen.toLocaleString("en-US", { ...(late ? { weekday: "long" as const } : {}), hour: "numeric", minute: "2-digit", timeZone: "America/New_York" }).replace(/^(\w+day)(?:,| at)? /, "$1, ");
   const told = topStories(hurtStories(d.men, teams, now));
-  return `${top}${told ? `${told}<h2 class="t2">Everyone</h2>` : ""}<p class="sub hs1">${d.men.length} players, as of ${when}.</p><div class="sg" id="hs" role="group" aria-label="Sort by">${["Stars first", "When back", "By team"].map((x, i) => `<button type="button" aria-pressed="${!i}"><span>${x}</span></button>`).join("")}</div><div id="hl" data-names="${esc(JSON.stringify(names))}"><ul>${rows}</ul></div>`;
+  return `${top}${told ? `${told}<h2 class="t2">Everyone</h2>` : ""}<p class="sub hs1">${d.men.length} players, as of ${when}.</p><div class="sg" id="hs" role="group" aria-label="Sort by">${["Stars first", "Return date", "By team"].map((x, i) => `<button type="button" aria-pressed="${!i}"><span>${x}</span></button>`).join("")}</div><div id="hl" data-names="${esc(JSON.stringify(names))}"><ul>${rows}</ul></div>`;
 }
 const CSS = `.hs1{margin:0 0 14px}#hl ul{list-style:none;margin:0;padding:0}#hl li{border-top:1px solid var(--line)}#hl h2{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin:32px 0 10px}#hl section:first-child h2{margin-top:24px}#hl h2 i{font-style:normal;font-weight:400;font-size:16px;color:var(--mut);letter-spacing:0}
 .hm{all:unset;box-sizing:border-box;display:grid;grid-template-columns:44px minmax(0,1fr) auto;gap:12px;align-items:center;width:100%;padding:9px 0;white-space:normal;cursor:pointer;-webkit-tap-highlight-color:transparent}.hm:active{opacity:.55}.hm:focus-visible{outline:3px solid #2f6bff}.hm b{display:block;font-weight:600;line-height:1.25}.hm small{display:block;font-size:14px;line-height:1.35;color:var(--mut)}.hm i,.hm u{font-style:normal;text-decoration:none}.hm em{font-style:normal;color:var(--body);text-align:right;max-width:140px;line-height:1.25}.wb .hm.q em{display:none}#hl>ul{margin-top:14px}#hl>ul>li:first-child{border-top:0}

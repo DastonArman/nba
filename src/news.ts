@@ -269,7 +269,7 @@ function table(hurt: HurtRow[], rows: NewsRow[], visitor: boolean, now: Date, al
     if (h.man) return `<li>${tap(h.pid, inside, "hr", s && { news: { why: `<b>${headOf(s)}</b>${whyOf(s) && `<br>${whyOf(s)}`}`, link: articleOf(s) } })}</li>`;
     return `<li>${s ? opens("hr", inside, headOf(s), cardOf(s, visitor)) : `<a class="hr" href="${playerHref(h.espn)}">${inside}</a>`}</li>`;
   };
-  return hurt.length ? `<section id="hu"><div class="hh"><span>Back</span><i>Without him</i></div><ul class="nl">${hurt.map(line).join("")}</ul>${everyone(all)}</section>` : "";
+  return hurt.length ? `<section id="hu"><div class="hh"><span>Return</span><i>Without him</i></div><ul class="nl">${hurt.map(line).join("")}</ul>${everyone(all)}</section>` : "";
 }
 
 type BriefNews = Awaited<ReturnType<typeof briefNews>>;

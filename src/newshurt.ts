@@ -34,7 +34,7 @@ export function backOn(n: Pick<HurtNote, "c" | "lc" | "ra"> & { status?: string 
     // "a possibility that he could return for Saturday's game" (Curry, Dec 31 2026: the list said "Not Saturday")
     const hope = /\b(?:could|might|may|chance|possibility|hop(?:es|ing|eful)|aim(?:s|ing)|target(?:s|ing))\b(?! (?:not|miss|sit)\b)(?:(?!\b(?:not|miss|out)\b)[^.])*\b(?:return|play|suit up|debut|be back|come back|get back)\b[^.]*$/i.test(c.slice(0, game.index));
     if (d >= today && hope && !sure) return `Maybe ${when}`;
-    if (d >= today) return sure === "questionable" ? `Maybe ${when}` : sure === "probable" ? `Likely ${when}` : sure === "doubtful" ? `Doubtful ${when}` : `Not ${when}`;
+    if (d >= today) return sure === "questionable" ? `Maybe ${when}` : sure === "probable" ? `Likely ${when}` : sure === "doubtful" ? `Doubtful ${when}` : `Out ${when}`;
   }
   if (/\ball-star break\b/i.test(c)) return "All-Star or later";
   const w = new RegExp(`${NUM}(?:\\s*(?:-to-|-|to)\\s*${NUM})?\\s+(?:more |additional )?(day|week|month)s?\\b`, "i").exec(c);
@@ -45,6 +45,13 @@ export function backOn(n: Pick<HurtNote, "c" | "lc" | "ra"> & { status?: string 
   const long = /\b(?:miss|out|sidelined)\b[^.]*?\b(?:(?:several|a few|multiple) )?["“]?(weeks|months)\b/i.exec(c)?.[1].toLowerCase(); // "several weeks" means little without the day it was said
   if (long && today - from < (long === "weeks" ? 28 : 120)) return `${cap(long)} from ${say(from)}`;
   return /day-to-day/i.test(all) || sure ? "Day to day" : /week-to-week/i.test(c) ? "Week to week" : n.status === "Day-To-Day" ? "Day to day" : none;
+}
+/** What `backOn` says as a short sentence, on his card. "Back" is never a label beside it: under "Knee" it reads as the body part (Daston, Dec 31 2026: "confusing between the body part and generally when a player is healthy again"; he found "Not tonight" weird too). `note` = the report, which says whether he is aiming for it. */
+export function whenSaid(b: string, note = ""): string {
+  const d = /^(Out|Maybe|Likely|Doubtful) (.+)$/.exec(b); if (d) return d[1] === "Out" ? `Out ${d[2]}. No return date yet.` : d[1] === "Maybe" ? `Could play ${d[2]}.` : d[1] === "Likely" ? `Likely to play ${d[2]}.` : `Probably won’t play ${d[2]}.`;
+  if (b === "No date yet") return "No return date yet."; if (b === "Next season") return "Out for the season."; if (/^All-Star/.test(b)) return "Out until at least the All-Star break."; if (/^(Day|Week) to /.test(b)) return `${b}.`;
+  const long = /^(Weeks|Months) from (.+)$/.exec(b); if (long) return `Out for ${long[1].toLowerCase()}, as of ${long[2]}.`; if (/ or later$/.test(b)) return `Out until at least ${b.slice(0, -9)}.`;
+  return `${/\b(aim|hop|target)/i.test(note) ? "Aiming to" : "Could"} return ${/^[A-Z][a-z]{2} \d/.test(b) ? b.replace(/^(.*) to /, "between $1 and ") : `in ${b[0].toLowerCase()}${b.slice(1)}`}.`;
 }
 /** His team's record in the games he missed; "" under three, where it says nothing. */
 export const without = (g: TeamNight[]): string => { const off = g.filter((x) => x.min === null); return off.length >= 4 && off.length < g.length ? recordOf(off) : ""; };
@@ -69,7 +76,7 @@ export function pickHurt(all: HurtNote[], stories: { id: number; pids: number[] 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 /** Soonest first, so the first name is the one who may play tonight. */
 export function soonest(back: string, now: Date): number {
-  if (/tonight/.test(back)) return /Not/.test(back) ? 2 : 0; if (/^(Maybe|Likely|Doubtful)/.test(back)) return 1; if (back === "Day to day") return 3; if (/^Not /.test(back)) return 4; if (back === "Week to week") return 14; if (back === "Next season") return 999; if (/ from /.test(back)) return /^Months/.test(back) ? 120 : 30; if (/^All-Star/.test(back)) return 5 + Math.max(0, (Date.UTC(now.getUTCFullYear() + (now.getUTCMonth() > 5 ? 1 : 0), 1, 21) - +now) / DAY);
+  if (/tonight/.test(back)) return /^Out/.test(back) ? 2 : 0; if (/^(Maybe|Likely|Doubtful)/.test(back)) return 1; if (back === "Day to day") return 3; if (/^Out /.test(back)) return 4; if (back === "Week to week") return 14; if (back === "Next season") return 999; if (/ from /.test(back)) return /^Months/.test(back) ? 120 : 30; if (/^All-Star/.test(back)) return 5 + Math.max(0, (Date.UTC(now.getUTCFullYear() + (now.getUTCMonth() > 5 ? 1 : 0), 1, 21) - +now) / DAY);
   const m = new RegExp(`\\b(${MONTHS.join("|")})[a-z]*\\b(?: (\\d+))?`).exec(back); if (!m) return 500;
   const mo = MONTHS.indexOf(m[1]), d = m[2] ? +m[2] : /^Early/.test(back) ? 5 : /^Mid/.test(back) ? 15 : 25, y = now.getUTCFullYear() + (mo < now.getUTCMonth() - 5 ? 1 : 0);
   return 5 + Math.max(0, (Date.UTC(y, mo, d) - +now) / DAY);
