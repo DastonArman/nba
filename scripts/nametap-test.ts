@@ -36,6 +36,12 @@ for (const p of ["/ask", "/q/1", "/account", "/login", "/api/chat", "/s/1-x", "/
   assert.equal(await r.text(), `<title>Kevin Durant</title><main><p>${A("6", "Kevin Durant")}</p></main><nav>Kevin Durant</nav>`); assert.equal(r.headers.get("set-cookie"), "a=b");
   const w = await withNames(Response.json({ "20270101": "<p>Kevin Durant</p>" }), "/api/live/week"); assert.deepEqual(await w.json(), { "20270101": `<p>${A("6", "Kevin Durant")}</p>` });
   const ask = new Response("<main>Kevin Durant</main>", { headers: html }); assert.equal(await withNames(ask, "/ask"), ask);
+  // coaches (his ask, Dec 31 2026: "you should be able to tap on his name and go to his coach page"): full names only
+  setMen([{ espn: "1", pid: 1, name: "Jaylen Brown" }, { espn: "2", pid: 2, name: "Twin Name" }], [{ id: "31", name: "Mike Brown" }, { id: "32", name: "J.B. Bickerstaff" }, { id: "33", name: "Twin Name" }, { id: "34", name: "Jordi Fernandez" }]); const C = (id: string, w: string) => `<a class="toman" href="/coach/${id}">${w}</a>`;
+  assert.equal(linkNames("<p>Mike Brown sat Jaylen Brown. Brown was angry. JB Bickerstaff, J. B. Bickerstaff and Jordi Fernández’s Nets.</p>"), `<p>${C("31", "Mike Brown")} sat ${A("1", "Jaylen Brown")}. Brown was angry. ${C("32", "JB Bickerstaff")}, ${C("32", "J. B. Bickerstaff")} and ${C("34", "Jordi Fernández")}’s Nets.</p>`, "Brown alone could be either");
+  same("<p>Twin Name and Bickerstaff</p>", "a coach and a player with one name, and a coach's last name alone"); assert.equal(linkNames("<h1>Mike Brown</h1>", "c31"), "<h1>Mike Brown</h1>", "his own page");
+  assert.deepEqual(namesIn("**Mike Brown trusts Jaylen Brown.**"), { "Mike Brown": "c31", "Jaylen Brown": "1" }, "in an answer, for tapNames in src/chatui.ts");
+  const own = await withNames(new Response("<main><p>Mike Brown, Jaylen Brown</p></main>", { headers: html }), "/coach/31"); assert.equal(await own.text(), `<main><p>Mike Brown, ${A("1", "Jaylen Brown")}</p></main>`);
   // a long page and a whole league: this runs on every open
   setMen(Array.from({ length: 540 }, (_, i) => ({ espn: String(i), pid: i, name: `First${String.fromCharCode(97 + (i % 26))} Last${i}` }))); const long = "<p>The Celtics and Knicks played in New York and Firsta Last0 scored.</p>".repeat(4000), t = performance.now(); linkNames(long); const ms = performance.now() - t;
   assert.ok(ms < 1000, `${Math.round(ms)} ms`); console.log(`nametap: ok (${Math.round(long.length / 1000)} KB in ${Math.round(ms)} ms)`);

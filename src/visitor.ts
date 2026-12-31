@@ -28,6 +28,7 @@ import { pairPage } from "./pairpage";
 import { withPage } from "./withpage";
 import { chaptersPage, seasonPage } from "./chapterspage";
 import { rimPage } from "./rimpage";
+import { coachPage, coachesPage } from "./coachpage";
 import { stylesPage } from "./stylespage";
 import { ideaPage } from "./weekidea";
 import { changedPage } from "./changedpage";
@@ -231,6 +232,8 @@ export async function visitorRoutes(req: Request, env: VEnv, ctx: ExecutionConte
   if (path === "/stats/with") return asVisitor(await withPage(env));
   if (path === "/stats/chapters") return asVisitor(await chaptersPage(env));
   if (path === "/stats/rim") return asVisitor(await rimPage(env));
+  if (path === "/stats/coaches") return asVisitor(await coachesPage(env));
+  const cp = path.match(/^\/coach\/(\d{1,12})$/); if (cp) return asVisitor(await coachPage(env, cp[1]));
   const wk = path.match(/^\/idea(?:\/(\d{4}-\d{2}-\d{2}))?$/); if (wk) return asVisitor(await ideaPage(env, wk[1]));
   if (path === "/stats/styles") return asVisitor(await stylesPage(env));
   if (path === "/stats/changed") return asVisitor(await changedPage(env));

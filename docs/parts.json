@@ -817,7 +817,7 @@
    "state": "meets",
    "checked": "2026-12-27",
    "bar": 1,
-   "proof": "Dec 31, picker: on the Nuggets three passages in four that search finds are from before the Dec 17 trade, and 18 of 36 chosen were (10 of 32 after the three fixes). The picker and writers are now told the date of a team's first game after a trade that opened a chapter (tradeSince, switch chat_tradedate, off until he has seen the test). Dec 31, later: the plan placed a player on a team from memory in 1 of 27 real answers (the masked Laker, planned as LeBron James, a Sixer). Now a player the question doesn't name, on a team it names, is looked up in the stats database and dropped with his name in the searches when he plays elsewhere (offRoster; tested on that question, not yet seen on a real one). The Jeremiah Fears report (Dec 27) read in full on screen: 33 s, 4 cents, good answer first. Code review Dec 28: an injury line naming a game two to four days ahead was marked as already played (9 of 941 saved lines name one); the game is now dated from its report, with tests. Same review, later: \"this season\" started in the future from Sept 1 to Oct 19 (now October opens a season, as in the stats database), and one line dropped by the checker renumbered every later list in the answer as one; both fixed with tests. Evidence review Dec 29: \"that we should be watching now\" was read as a question about his own team, so a league top 10 was drawn from the Rockets roster (run 126, 1 of 18 real questions); a general \"we\" before watch, follow or keep an eye on no longer counts, with his question in the test. Same review, his card \"Free fixes plus a second search\" (Dec 29): behind jobs_settings chat_reach (off until he has seen a before and after), a team question also reads takes filed under its nine most-played players, the fixed \"sustainable or shooting luck\" search runs only when the question asks that, a search keeps at most 3 hits from one show, and a second round of up to 3 searches is written after one line of each first result is read (about 0.3 cents). One real before and after (runs 127 and 128, \"How have the rockets changed this season?\", Dec 29): one show's share of search hits fell from 64% to 35%, the second round added 25 passages on the defense for 0.05 cents and 4.7 s, and picked passages from Steve Jones, Tim Legler and Adam Mares went from 0 to 7; cost 8.8 against 8.7 cents, 47 against 40 s. His card the same night: \"Turn on now\" (chat_reach = 1). The players lookup had moved little (87 of about 680 turns gathered), so rated takes on a team's players now get ten places of their own; that part has not been seen on a real question yet. Since Dec 29 the second round is written while the first search is still being ranked, which should save about 2 s (an estimate from the saved times); it no longer sees that one search's ten hits, and any it finds again only move up. His card \"Add box scores\" (Dec 29), after he asked why two players were missing from a top 10 \"over the last 2 weeks\": a list of the best with a window now also considers the 25 best by game score in it and the 8 furthest above their own season, and the writer gets each one's minutes, points, rebounds, assists and TS% (src/answerform.ts; one read of about 40 ms, no model). Checked against the live games of Dec 15 to 28 (101 games): Flagg, Wembanyama, Doncic, Sengun and Booker lead, and Booker, Harden and Bane, missed before, are in. Not yet seen in a real answer. Thinking test Dec 29 (3 questions, same passages, 31 cents): with less thinking the first word came 5.5 s sooner on average and the whole answer about 7 s sooner; read against the passages it made 1 small mistake (a date one day off) against 0. His card \"Switch it on\": jobs_settings chat_effort_deep = low since Dec 29, 7:01 PM ET. Dec 31: 27 saved real answers were read beside what each was given and what the library held (findings in the project files, nba-kb/answer-audit). When the main writer failed or was slow, the backup wrote from the whole pile of 164 to 394 passages: 5 real answers, all flawed. Behind chat_sharper (off until his card) the backup reads the chosen passages, and big news about who was asked (a trade, a firing, a long injury, ten days) stands on top of the writer's notes. Still open from that review: the pick spends places on takes from before a trade, and the plan once put a player on a team from memory.",
+   "proof": "Dec 31, picker: on the Nuggets three passages in four that search finds are from before the Dec 17 trade, and 18 of 36 chosen were (10 of 32 after the three fixes). The picker and writers are now told the date of a team's first game after a trade that opened a chapter (tradeSince, switch chat_tradedate, off until he has seen the test). Tested once (run 145, 8.4 cents, 32 s): the note fired with Dec 19, 8 of 35 chosen were from before the trade against 10 of 32 without it, a small gain; the note then also said that talk about the trade from the two days before that game counts as after it. Dec 31, later: the plan placed a player on a team from memory in 1 of 27 real answers (the masked Laker, planned as LeBron James, a Sixer). Now a player the question doesn't name, on a team it names, is looked up in the stats database and dropped with his name in the searches when he plays elsewhere (offRoster; tested on that question, not yet seen on a real one). The Jeremiah Fears report (Dec 27) read in full on screen: 33 s, 4 cents, good answer first. Code review Dec 28: an injury line naming a game two to four days ahead was marked as already played (9 of 941 saved lines name one); the game is now dated from its report, with tests. Same review, later: \"this season\" started in the future from Sept 1 to Oct 19 (now October opens a season, as in the stats database), and one line dropped by the checker renumbered every later list in the answer as one; both fixed with tests. Evidence review Dec 29: \"that we should be watching now\" was read as a question about his own team, so a league top 10 was drawn from the Rockets roster (run 126, 1 of 18 real questions); a general \"we\" before watch, follow or keep an eye on no longer counts, with his question in the test. Same review, his card \"Free fixes plus a second search\" (Dec 29): behind jobs_settings chat_reach (off until he has seen a before and after), a team question also reads takes filed under its nine most-played players, the fixed \"sustainable or shooting luck\" search runs only when the question asks that, a search keeps at most 3 hits from one show, and a second round of up to 3 searches is written after one line of each first result is read (about 0.3 cents). One real before and after (runs 127 and 128, \"How have the rockets changed this season?\", Dec 29): one show's share of search hits fell from 64% to 35%, the second round added 25 passages on the defense for 0.05 cents and 4.7 s, and picked passages from Steve Jones, Tim Legler and Adam Mares went from 0 to 7; cost 8.8 against 8.7 cents, 47 against 40 s. His card the same night: \"Turn on now\" (chat_reach = 1). The players lookup had moved little (87 of about 680 turns gathered), so rated takes on a team's players now get ten places of their own; that part has not been seen on a real question yet. Since Dec 29 the second round is written while the first search is still being ranked, which should save about 2 s (an estimate from the saved times); it no longer sees that one search's ten hits, and any it finds again only move up. His card \"Add box scores\" (Dec 29), after he asked why two players were missing from a top 10 \"over the last 2 weeks\": a list of the best with a window now also considers the 25 best by game score in it and the 8 furthest above their own season, and the writer gets each one's minutes, points, rebounds, assists and TS% (src/answerform.ts; one read of about 40 ms, no model). Checked against the live games of Dec 15 to 28 (101 games): Flagg, Wembanyama, Doncic, Sengun and Booker lead, and Booker, Harden and Bane, missed before, are in. Not yet seen in a real answer. Thinking test Dec 29 (3 questions, same passages, 31 cents): with less thinking the first word came 5.5 s sooner on average and the whole answer about 7 s sooner; read against the passages it made 1 small mistake (a date one day off) against 0. His card \"Switch it on\": jobs_settings chat_effort_deep = low since Dec 29, 7:01 PM ET. Dec 31: 27 saved real answers were read beside what each was given and what the library held (findings in the project files, nba-kb/answer-audit). When the main writer failed or was slow, the backup wrote from the whole pile of 164 to 394 passages: 5 real answers, all flawed. Behind chat_sharper (off until his card) the backup reads the chosen passages, and big news about who was asked (a trade, a firing, a long injury, ten days) stands on top of the writer's notes. Still open from that review: the pick spends places on takes from before a trade, and the plan once put a player on a team from memory.",
    "next": "Read the saved record of his next team question: how many takes on the team's players were gathered and picked. Then ask the same five real questions again each month and compare, so a slow decline shows.",
    "files": ["src/answer*.ts", "src/chat.ts"],
    "pages": ["/api/chat"],
@@ -1969,6 +1969,66 @@
      "words": "Rim defense seems primed for adding stories at the top like the other stat pages Deanna liked",
      "about": "six stories by rule over the list, src/rimstories.ts"
     }
+   ]
+  },
+  {
+   "id": "coaches",
+   "name": "Coaches: all 30 side by side, each coach’s page, his row on the team page",
+   "kind": "page",
+   "state": "not checked",
+   "pages": [
+    "/stats/coaches",
+    "/coach"
+   ],
+   "files": [
+    "src/coaches.ts", "src/coachsigns.ts", "src/coachcase.ts", "src/coachsaid.ts",
+    "src/coachpage.ts"
+   ],
+   "tests": [
+    "scripts/coaches-test.ts"
+   ],
+   "bar": 1,
+   "proof": "Dec 31: all five habits repeat between odd and even games (.93 to .98 over 480 games, 30 teams); one game’s counts agree with counting it second by second. Signs of good coaching: the site’s code matches a separate count on all 484 games; only shots, opponents’ shots and opponents’ free throws hold up within a season (.47 to .83). The case: each of the 28 sentences was checked against the takes it stands on, and the pages of all 30 were read through on real numbers to Dec 30.",
+   "estimates": [
+    {
+     "what": "What each changed call was worth, for an average team; a lost timeout isn’t counted.",
+     "since": "2026-12-31"
+    }
+   ],
+   "next": "The experts’ sentences are written by hand from saved takes: a model should check them once a week (from January, when the credit renews). Whether Luka’s threes are open can’t be measured.",
+   "daston": [
+    {
+     "day": "2026-12-31",
+     "words": "But I do LOVE the idea of showing stats for coaches comparing them to each other on various attributes",
+     "about": "before the first drawing; he then picked \"1. Habits\" for a coach’s page and \"1. Stories, then one habit at a time\" for all 30"
+    },
+    {
+     "day": "2026-12-31",
+     "words": "These are all bad lol",
+     "about": "a play board, a whistle and arrows as the picture of the tile on Stats"
+    },
+    {
+     "day": "2026-12-31",
+     "words": "This formating and UI for sure need to be improved to get to level of polish as other pages",
+     "about": "the signs of good coaching as gray lines of text; redrawn like a player’s page"
+    },
+   {
+    "day": "2026-12-31",
+    "words": "But a lot of these these things are not a intuitive as they are for players!",
+    "about": "\"More shots #10\", \"Hard shots #26\"; now a sentence, with shots, free throws or points a game"
+   },
+   {
+    "day": "2026-12-31",
+    "words": "I want to be more nuanced and not duy attribute it to the coach like how we attribute play to a player, not AS clear a connection",
+    "about": "extra shots, hard shots and fouls; how his team plays is now a part of its own, without a rank"
+   },
+    {
+     "day": "2026-12-31",
+     "words": "Meh this kinda feels too weak and indirect now, what we had before was a lil.closer to what I wanted actually! Re think",
+     "about": "gray sentences about the team with a line on shared credit; he then picked \"2. A claim a row\": a big colored rank and a direct claim each, under \"His Lakers\""
+    }, { "day": "2026-12-31", "words": "the most important things we can tell them is, hey, here's what the expert's opinion generally is on that person", "about": "the page now opens with what experts think" }
+    , { "day": "2026-12-31", "words": "it doesn't really make sense to say, hey, JJ Redick is one of the best coaches, and what stands out is just, I don't know, his lineup choices", "about": "three stories that were all lineups; now the experts, then whether our numbers agree, the other side and the rest, picked as \"1. Yes, build it\"" }
+    , { "day": "2026-12-31", "words": "you should be able to tap on his name and go to his coach page", "about": "every coach’s full name is a link now, and his page leads on to the team’s season, the award race and all 30" }
    ]
   },
   {
