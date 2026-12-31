@@ -12,7 +12,7 @@ import { costOf, readChat, WRITERS } from "./writers";
 import { esc } from "./ui";
 import { MODELS, PRICES } from "./kbreplay";
 import type { Side } from "./live";
-import { buildPack, episodeLink, packText, checkRead, repairNote, mergeChecked, fillGaps, manCost, lastName, READ_SYSTEM, READ_SCHEMA, SECOND_NOTE, type Checked, type Pack, type PackSide, type OutRow } from "./livepack";
+import { buildPack, episodeLink, packText, checkRead, repairNote, mergeChecked, fillGaps, manCost, lastName, READ_SYSTEM, READ_SCHEMA, FORECAST, SECOND_NOTE, type Checked, type Pack, type PackSide, type OutRow } from "./livepack";
 
 type S = "away" | "home";
 export interface PreRead {
@@ -257,8 +257,8 @@ export function readParts(r: PreRead, g: { away: Side; home: Side }, /** visitor
     verdict: called(r.verdict ?? ""),
     season: sec("This season", table(r.season.map((x) => row("", `<b>${esc(g[x.side].abbr)}${r.rec[x.side] ? ` ${esc(r.rec[x.side])}` : ""}:</b> ${say(x.text)}`)).join(""))),
     out: outPart(r.out, g, costs, tap),
-    watch: sec("What to watch", table((asked ? [] : r.watch).map((x) => row(x.chip, `<b>${say(x.lead)}.</b> ${say(x.text)}`, x.call)).join(""))),
-    players: sec("Players to watch", table(r.players.filter((x) => !r.out.some((o) => o.name === x.name && o.avail === "out")).map((x) => row("", `<b>${esc(x.name)} (${esc(g[x.side].abbr)}):</b> ${say(x.text)}${x.call ? ` <em>${esc(x.call)}</em>` : ""}`)).join(""))), // whatever a saved read holds, a man listed out above never gets a line about his night
+    watch: sec("What to watch", table((asked ? [] : r.watch.filter((x) => !FORECAST.test(`${x.lead}. ${x.text}`))).map((x) => row(x.chip, `<b>${say(x.lead)}.</b> ${say(x.text)}`, x.call && !FORECAST.test(x.call) ? x.call : null)).join(""))),
+    players: sec("Players to watch", table(r.players.filter((x) => !r.out.some((o) => o.name === x.name && o.avail === "out") && !FORECAST.test(x.text)).map((x) => row("", `<b>${esc(x.name)} (${esc(g[x.side].abbr)}):</b> ${say(x.text)}${x.call && !FORECAST.test(x.call) ? ` <em>${esc(x.call)}</em>` : ""}`)).join(""))), // whatever a saved read holds, a man listed out above never gets a line about his night
     foot: `${takes}${late ? `<p class="src">${late[0].toUpperCase()}${late.slice(1)}.</p>` : ""}`,
   };
 }
