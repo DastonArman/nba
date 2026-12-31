@@ -98,12 +98,13 @@ export function stillAsked(asks: Ask[] | null | undefined, out: { name: string; 
   const gone = (n: string) => out.some((o) => o.name === n && (o.avail === "out" || o.avail === "doubtful"));
   return (asks ?? []).filter((a) => a.k !== "men" || !out.length || (gone(a.out.name) && !a.men.some((m) => gone(m.name))));
 }
-/** The part of the game page: before tip in the full preview (src/gamebefore.ts), where the ones that are reasons say so in their rows; after it one row that opens. */
+/** After the final buzzer it is only the questions: the page puts them and the written preview in one row, "What we said before tip" (his pick "2. Everything stays", tidied, Dec 30 2026). The part of the game page: before tip in the full preview (src/gamebefore.ts), where the ones that are reasons say so in their rows; after it one row that opens. */
 export function planHtml(asks: Ask[] | null | undefined, g: G, out: { name: string; avail: string }[] = []): string {
   const live = stillAsked(asks, out); if (!live.length) return "";
   const called = allNames(live), pre = g.state === "pre", n = live.length;
   // once a game starts the questions are one row that opens (his pick, Dec 29 2026): what turned out to matter is among the reasons already
-  if (!pre) return opens("hr fold", "What we asked before tip", "What we asked before tip", `<section class="gp">${live.map((a) => { const r = answerOf(a, g); return `<div class="qa"><p>${esc(questionOf(a, g, called))}</p><div${r.soft ? ' class="so"' : ""}><strong>${r.word}</strong>${r.text ? `<small>${esc(r.text)}</small>` : ""}</div></div>`; }).join("")}</section>`);
+  const answers = pre ? "" : `<section class="gp">${live.map((a) => { const r = answerOf(a, g); return `<div class="qa"><p>${esc(questionOf(a, g, called))}</p><div${r.soft ? ' class="so"' : ""}><strong>${r.word}</strong>${r.text ? `<small>${esc(r.text)}</small>` : ""}</div></div>`; }).join("")}</section>`;
+  if (g.state === "post") return answers; if (!pre) return opens("hr fold", "What we asked before tip", "What we asked before tip", answers);
   return `<section class="gp"><h2>${n === 1 ? "The question tonight" : `${n === 2 ? "Two" : "Three"} questions tonight`}</h2>${live.map((a) => `<div><b>${esc(questionOf(a, g, called))}</b><p>${esc(becauseOf(a, g, called))}</p></div>`).join("")}</section>`;
 }
 export const PLAN_CSS = `.gp h2{font-size:18px;letter-spacing:-.015em;margin:32px 0 6px}.gp>div{border-top:1px solid var(--line);padding:13px 0}.gp h2+div{border-top:0;padding-top:4px}.gp p{margin:0;color:var(--body);line-height:1.42}.gp b{font-weight:600;line-height:1.35}.gp .qa{display:grid;grid-template-columns:minmax(0,1fr) 146px;gap:14px;padding:12px 0}.qa p{font-size:16px}.qa>div{text-align:right}.qa strong{display:block;font-size:16px;font-weight:700;line-height:1.42}.qa .so strong{color:var(--mut);font-weight:600}.qa small{display:block;text-wrap:balance;font-size:14px;line-height:1.35;color:var(--mut)}@media(max-width:350px){.gp .qa{grid-template-columns:minmax(0,1fr) 132px;gap:12px}}`;

@@ -1,4 +1,5 @@
 /** Tests for the saved game reports (src/gamereport.ts) on a real game: Utah at New York, Dec 23 2026, whose ESPN play list is 4 points short. Run: npm run test:report */
+import { finalOf } from "../src/finalgame";
 import { DatabaseSync } from "node:sqlite";
 import { playerGames, teamGames } from "../src/gamelog";
 import * as fs from "fs";
@@ -207,7 +208,7 @@ const quiet = (async () => { throw new Error("no network allowed here"); }) as u
   const saved = (await readReport(b.env, ID))!, three = saved.teams!, words = (await note("Why did the Knicks lose last night?", ["New York Knicks"]))!, flat = html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
   for (const s of ["home", "away"] as const) { const line = `${three[s].tpm} of ${three[s].tpa}`; ok(flat.includes(line) && words.includes(line), `${saved[s].abbr} threes read ${line} on the page and in chat and the brief`); ok(flat.includes(String(saved[s].score)) && words.includes(`${saved[s].name} ${saved[s].score}`), `${saved[s].abbr} has one final score everywhere`); }
   const plain = (x: string) => x.replace(/&#39;/g, "'").replace(/&amp;/g, "&");
-  ok(plain(flat).includes(topLines(saved, saved.why!.edges).head) && saved.why!.verdict.includes("by 13") && saved.why!.rows.every((x) => plain(flat).includes(x.fact) && words.includes(x.fact)), "the page, chat and the brief give the same reasons");
+  ok(plain(flat).includes(finalOf(saved)!.head) && saved.why!.verdict.includes("by 13") && saved.why!.rows.every((x) => plain(flat).includes(x.fact) && words.includes(x.fact)), "the page, chat and the brief give the same reasons");
   { // the biggest fact in the headline: Mavericks over Suns, Dec 26 2026, said only "more trips to the line and more shots at the rim"
     const dal = { ...saved.home, name: "Dallas Mavericks", short: "Mavericks", score: 117 }, phx = { ...saved.away, name: "Phoenix Suns", short: "Suns", score: 109 }, man = (name: string, pts: number, reb = 4, ast = 3) => ({ side: "home" as const, name, pts, reb, ast });
     const at = (diff: [number, number][], p: number, players = [man("Klay", 18)], period = 4, a = 109) => ({ state: "post", period, home: dal, away: { ...phx, score: a }, why: { diff: diff.map(([x, y]) => ({ x, y })), line: [{ x: 0, p: 0.57 }, { x: 2040, p }, { x: 2880, p: 1 }] }, players }), says = (g: ReturnType<typeof at>) => bigFact(g)?.text ?? null;
