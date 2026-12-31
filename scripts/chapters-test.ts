@@ -81,7 +81,7 @@ const d1 = (db: DatabaseSync): any => { const st = (q: string, a: any[] = []): a
   const at = process.argv.indexOf("--html"); if (at > 0) {
     const dir = process.argv[at + 1], font = `data:font/woff2;base64,${Buffer.from(await fontFile().arrayBuffer()).toString("base64")}`; fs.mkdirSync(dir, { recursive: true });
     const x = input(); x.moves = [{ espn: "6583", from: "WSH", to: "GS", at: "2026-12-29T18:35Z" }]; const g = chaptersOf(x).teams;
-    for (const [f, p] of [["season", seasonHtml(g.GS, now)], ["seasonout", seasonHtml(g.DET, now)], ["seasontrade", seasonHtml(g.DEN, now)], ["seasonone", seasonHtml(g.OKC, now)], ["seasonmany", seasonHtml(g.CHI, now)], ["chapters", leagueHtml(r.league)]] as const) fs.writeFileSync(`${dir}/${f}.html`, (await p.text()).replaceAll(FONT_PATH, font));
+    for (const [f, p] of [["season", seasonHtml(g.GS, now)], ["seasonout", seasonHtml(g.DET, now)], ["seasontrade", seasonHtml(g.DEN, now)], ["seasonone", seasonHtml(g.OKC, now)], ["seasonmany", seasonHtml(g.CHI, now)], ["chapters", leagueHtml(r.league, r.told)]] as const) fs.writeFileSync(`${dir}/${f}.html`, (await p.text()).replaceAll(FONT_PATH, font));
   }
   if (process.argv.includes("--two")) { const x = input(); x.games = x.games.filter((g) => g.night <= "2026-12-27"); const t = chaptersOf(x).teams; console.log(JSON.stringify({ v: CHAPTERS_V, sig: "x", season: "2026-27", through: "2026-12-27", swings: {}, stars: {}, league: [], teams: { DET: t.DET, DAL: t.DAL } })); return; } // scripts/fixtures/chapters-two.json, for the drawn team pages
   console.log(`chapters: ${n} checks ${bad ? `, ${bad} FAILED` : "passed"}`); if (bad) process.exit(1);

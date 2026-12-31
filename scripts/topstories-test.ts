@@ -17,6 +17,7 @@ import {chaptersOf} from "../src/chapters";
 import {worth} from "../src/teamrating";
 import { pairSay } from "../src/pairsay";
 import { pairHtml } from "../src/pairpage";
+import { FONT_PATH, fontFile } from "../src/font";
 import type { TopStory } from "../src/topstories";
 const J=(f:string)=>JSON.parse(fs.readFileSync(f,"utf8")),now=new Date("2026-12-31T18:10:00Z"),X=J("scripts/fixtures/topstories-dec31.json"),R=X.rank,O=X.odds,N=X.now,B=J("scripts/fixtures/before-dec30.json"),men=X.hurt;
 const F=JSON.parse(gunzipSync(fs.readFileSync("scripts/fixtures/chapters-dec30.json.gz")).toString()),abbr=new Map<string,string>(F.teams.map((t:any)=>[t[1],t[2]])),idOf=new Map([...abbr].map(([a,b])=>[b,a])),rates=new Map<number,any>(F.men.map((m:any)=>[m[0],[m[4],m[5]]]));
@@ -66,6 +67,7 @@ const sane = (name: string, l: TopStory[], most = 5) => { ok(l.length <= most &&
   ok(/Only 280 minutes together/.test(of("steph").under) && say.filter(([, q]) => /Only \d+ minutes/.test(q.under)).length === 1 && of("wemby").under.includes("Wemby scores about the same, 33 with Fox and 32 without."), "few minutes, and the one who stays the same", say.map(([, q]) => q.under));
   for (const [k, nick, ab, p] of L) { const html = await pairHtml(p, nick, ab, "2026-27", "2026-12-30", X.cuts).text(), gone = (html.match(/class="im i2 gone"/g) ?? []).length; ok(text(html).includes(of(k).title) && gone === (of(k).kind === "one" ? 1 : 0), `${k}: gray only for the man off the floor`, gone); }
 
-  const w = process.argv.indexOf("--html"); if (w > 0) { const dir = process.argv[w + 1]; fs.mkdirSync(dir, { recursive: true }); for (const [f, r] of [["rankings", teamsHtml({ ...R, behind: false }, T, O, rs)], ["chapters", leagueHtml(D.league, cs)], ["styles", stylesHtml(S, sides)], ["hurt", hurtHtml({ at: 0, seen: "2026-12-31T18:00:47.549Z", men }, now, false, T)]] as const) fs.writeFileSync(`${dir}/n-${f}.html`, await r.text()); for (const l of [rs, cs, ss, hs]) console.log(l.map((x) => `${x.title} | ${x.under}`).join("\n") + "\n"); }
+  const w = process.argv.indexOf("--html"); if (w > 0) { const dir = process.argv[w + 1]; fs.mkdirSync(dir, { recursive: true }); const font = `data:font/woff2;base64,${Buffer.from(await fontFile().arrayBuffer()).toString("base64")}`, pair = (k: string) => { const [, nick, ab, p] = L.find((x) => x[0] === k)!; return pairHtml(p, nick, ab, "2026-27", "2026-12-30", X.cuts); };
+    for (const [f, r] of [["teamstories", teamsHtml({ ...R, behind: false }, T, O, rs)], ["hurtstories", hurtHtml({ at: 0, seen: "2026-12-31T18:00:47.549Z", men }, now, false, T)], ["stylestories", stylesHtml(S, sides)], ["pairgray", pair("luka")], ["pairboth", pair("shai")], ["pairsame", pair("cade")]] as const) fs.writeFileSync(`${dir}/${f}.html`, (await r.text()).replaceAll(FONT_PATH, font)); for (const l of [rs, cs, ss, hs]) console.log(l.map((x) => `${x.title} | ${x.under}`).join("\n") + "\n"); }
   console.log(`topstories: ${n} checks ${bad ? `, ${bad} FAILED` : "passed"}`); if (bad) process.exit(1);
 })();
