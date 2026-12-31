@@ -42,7 +42,7 @@ const d1 = (db: DatabaseSync): any => { const st = (q: string, a: any[] = []): a
   ok((h.match(/class="yf"/g) ?? []).length === 10 && (h.match(/class="sr"/g) ?? []).length === 15 && (h.match(/href="\/player\//g) ?? []).length === 36, "ten in full, fifteen short, and every man opens his page");
   ok(besides({ ...day, moved: { [pid("Cedric Coward")]: 14 } }, men.find((m) => m.name === "Cedric Coward")!, new Set(), 35) === "23, Grizzlies. Was 14th a month ago", "a move, in words");
   { const second = text(renderYoung({ ...day, led: [r.up[2].pid] }, hurt)); ok(second.includes("Will Riley plays a lot more 24 minutes a game 8 before Points went from 3 to 9 a game."), "another morning, another man", second.slice(0, 300)); const none = text(renderYoung({ ...day, up: [], down: [] }, hurt)); ok(!none.includes("Rising") && !none.includes("Last four weeks") && none.includes("The top 25"), "a page with nobody rising"); ok(!text(renderYoung({ ...day, list: [] }, hurt)).includes("The top"), "and one before the first order"); }
-  ok(youngTile(day)[0].picture.includes("player-113") && (youngTile(day)[0].picture.match(/<svg/g) ?? []).length === 3 && !youngTile(null).length && (await statsHtml(null, null, null, [], youngTile(day)).text()).includes('href="/stats/next"'), "its tile");
+  ok(youngTile(day)[0].picture.includes(`player-${day.led[day.led.length - 1]}-`) && youngTile({ ...day, led: [] })[0].picture.includes(`player-${day.up[0].pid}-`) && !youngTile(null).length && (await statsHtml(null, null, null, [], youngTile(day)).text()).includes('href="/stats/next"'), "its tile");
   ok(ageOn("2006-12-21", "2026-12-31") === 20 && ageOn("2004-01-04", "2026-12-31") === 22, "ages");
 
   // the cron, on a copy of both databases
