@@ -483,7 +483,7 @@
    "checked": "2026-12-28",
    "bar": 1,
    "daston": [{"day": "2026-12-28", "words": "Shouldn't home team be on bottom?", "about": "asked about home's list; the graphs turned over with it, visitors above the middle, so names and lines agree"}],
-   "proof": "Seen on 3 finals and 3 live moments. The win chance is ESPN's and says so.",
+   "proof": "A team's line and dot is never the color of the other team's pictures (Dec 30): all 870 matchups tested, 66 change, Bulls at Hawks looked at. Seen on 3 finals and 3 live moments. The win chance is ESPN's and says so.",
    "next": "Mark the biggest swing with the play behind it. Today the labels are runs only. src/gameline.ts draws the small lines and chartBox the big one, both in the new look (The line, his pick Dec 27).",
    "files": ["src/live.ts", "src/gameline.ts"],
    "tests": ["scripts/live-test.ts", "scripts/gameline-test.ts"]

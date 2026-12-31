@@ -2,8 +2,10 @@
 import * as fs from "fs";
 import { gunzipSync } from "node:zlib";
 import { buildReport } from "../src/gamereport";
-import { gameLine, inks, lineLabel, onWhite, readable, thin, type Pt } from "../src/gameline";
+import { apart, gameLine, inks, lineLabel, onWhite, readable, thin, type Pt } from "../src/gameline";
 
+import { inksOf } from "../src/rows";
+import { POSTER_COLORS } from "../src/playerart";
 let fails = 0, n = 0; const ok = (c: unknown, m: string) => { n++; if (!c) { fails++; console.log("FAIL", m); } };
 const r = buildReport(JSON.parse(gunzipSync(fs.readFileSync("scripts/fixtures/game-401910178.json.gz")).toString()), 0);
 const pts: Pt[] = r.why!.diff.map((q) => [q.x, q.y]), won = r.home.score - r.away.score;
@@ -32,4 +34,14 @@ ok(/class="now"/.test(gameLine(pts, { ...opts, height: 240, live: true })) && !/
 ok(!/<script/.test(gameLine(pts, { ...opts, height: 58, label: "<script>" })), "words are escaped");
 ok(lineLabel([[0, 0], [10, 3], [20, -2]], "Hawks", "Hornets") === "Hornets by 2. Hawks led by as many as 3. Hornets led by as many as 2.", "the line in words");
 ok(lineLabel([[0, 0], [10, 3]], "Hawks", "Hornets") === "Hawks by 3. Hawks led by as many as 3. Hornets never led.", "a team that never led");
+// the 30 teams as ESPN colors them (Dec 30 2026), in all 870 matchups
+const T = "2 Celtics 008348 ffffff,22 Blazers e03a3e 000000,26 Jazz 4e008e 79a3dc,21 Suns 29127a e56020,14 Heat 98002e 000000,5 Cavaliers 860038 bc945c,20 76ers 1d428a e01234,27 Wizards e31837 002b5c,29 Grizzlies 5d76a9 12173f,23 Kings 5a2d81 6a7a82,24 Spurs 000000 c4ced4,4 Bulls ce1141 000000,11 Pacers 0c2340 ffd520,25 Thunder 007ac1 ef3b24,17 Nets 000000 ffffff,13 Lakers 552583 fdb927,10 Rockets ce0e2d 000000,6 Mavericks 0064b1 bbc4ca,19 Magic 0150b5 9ca0a3,8 Pistons 1d428a c8102e,30 Hornets 008ca8 1d1060,16 Timberwolves 266092 79bc43,3 Pelicans 0a2240 b4975a,28 Raptors d91244 000000,7 Nuggets 0e2240 fec524,15 Bucks 00471b eee1c6,1 Hawks c8102e fdb927,12 Clippers 12173f c8102e,9 Warriors fdb927 1d428a,18 Knicks 1d428a f58426"
+  .split(",").map((x) => x.split(" ")).map(([id, short, c, a]) => ({ id, short, color: `#${c}`, alt: `#${a}` })), pic = (t: (typeof T)[number]) => readable(POSTER_COLORS[t.id][0]), wrong: string[] = []; let moved = 0;
+for (const home of T) for (const away of T) if (home !== away) {
+  const k = inksOf({ home, away }), first = inks(home, away), took = (line: string, me: typeof home, them: typeof home) => apart(line, pic(them)) < 90 && apart(line, pic(them)) < apart(line, pic(me));
+  if (apart(k.home, k.away) < 90 || took(k.home, home, away) || took(k.away, away, home) || onWhite(k.home) < 3 || onWhite(k.away) < 3) wrong.push(`${away.short} at ${home.short}`); moved += +(k.home !== first.home || k.away !== first.away);
+}
+ok(T.length === 30 && !wrong.length, `no team's line is the color of the other team's pictures: ${wrong.join(", ")}`);
+ok(moved < 90, `most matchups keep both teams' own colors (${moved} of 870 change)`);
+const bulls = T.find((t) => t.id === "4")!, hawks = T.find((t) => t.id === "1")!; ok(inksOf({ home: hawks, away: bulls }).home === pic(hawks) && inksOf({ home: hawks, away: bulls }).away === bulls.color, "Bulls at Hawks: a red line for the Bulls, green for the Hawks");
 console.log(`${n - fails}/${n} passed`); if (fails) process.exit(1);

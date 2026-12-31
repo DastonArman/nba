@@ -12,7 +12,7 @@ import { gameLine, lineLabel, thin, type LineTeam, type Pt } from "./gameline";
 import type { TeamNight } from "./gamelog";
 import type { GameReport } from "./gamereport";
 import { poster } from "./playerart";
-import { LEAD_SPAN, nick, wholeGame } from "./rows";
+import { LEAD_SPAN, inksOf, nick, wholeGame } from "./rows";
 import { esc } from "./ui";
 
 export type Pic =
@@ -37,7 +37,7 @@ export function playerFact(s: { kind: Kind; title: string }, men: number, who: s
 /** team: the short name of the team the story is about. */
 export function gamePic(g: Pick<GameReport, "home" | "away" | "why">, team: string | null): Pic | null {
   const diff = g.why?.diff ?? []; if (diff.length < 3) return null;
-  const pts = diff.map((d): Pt => [d.x, d.y]), t = (s: "home" | "away"): LineTeam => ({ short: nick(g[s]), color: g[s].color, alt: g[s].alt }), last = pts[pts.length - 1][1], w = last > 0 ? 1 : -1;
+  const pts = diff.map((d): Pt => [d.x, d.y]), ink = inksOf(g), t = (s: "home" | "away"): LineTeam => ({ short: nick(g[s]), color: ink[s] }), last = pts[pts.length - 1][1], w = last > 0 ? 1 : -1;
   return { k: "game", home: t("home"), away: t("away"), pts: thin(pts), won: team !== nick(g[last > 0 ? "away" : "home"]), by: Math.abs(last), down: Math.max(0, ...pts.map((p) => -p[1] * w)) };
 }
 
