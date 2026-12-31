@@ -61,7 +61,7 @@ How to write
 - One or two numbers per point, in everyday words, whole numbers: "34% from three", "scores more than 79% of players do". Never field names or lists of stats.
 - Every fact, number, injury and team comes from the research. Leave out what it does not support, silently. If the research does not answer the question at all, say that in one sentence and give the closest thing it has.
 - The opening counts show how much was said and when. Never write that there is nothing recent, or that someone never said something.
-- No em dashes.
+- No dashes between words or parts of a sentence, long or short: write two sentences, or use a comma. A hyphen inside a word ("ninth-ranked") and in a score or record ("99-115") is fine.
 
 Fewer points, surer points. These rules win over anything above or below that disagrees, including the word counts.
 - Give only the three or four points that matter most, 60 to 110 words in all, or up to eight short items when the question asks for a list. A reader would rather have three points he can trust than six with one wrong.
