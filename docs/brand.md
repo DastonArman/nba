@@ -24,6 +24,7 @@ Check a new screen, picture or sentence against this before showing it. Quotes a
 - A quote is a small press conference: the words on a wall in his team's color, himself with three mics, his name on the table (his pick, Dec 29 2026). `src/pressquotes.ts`.
 - No poster yet: leave the space out, never a gray stand-in.
 - The look: crisp flat planes of light and shadow, real texture in hair and beards, a three-quarter turn, a calm face with at most a trace of a smile. Richer, never simpler: he turned down three simpler looks (Dec 28 2026).
+- Everyone else is drawn in the same style: a coach in a zip top, an owner or executive in a blazer, media in a plain top. A plain circle, with the team's color behind them, or light blue `#bfe1f6` for someone without a team (his picks, Dec 31 2026). Nothing else goes behind a face, Lion's stripes included. Hair and beard as they are this season.
 - Code: `src/playerart.ts`.
 
 ## Name and logo
