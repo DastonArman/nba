@@ -757,6 +757,18 @@
    "daston": [{"day": "2026-12-30", "words": "The formatting of our in progress question page is kinda shit imo. Let's mock our ways to make way better and clearer showing progress. There also isn't even info saying if this was a quick or deep question I picked, which I forgot", "about": "the page while an answer is written"}, {"day": "2026-12-30", "words": "This whole flow had a dozen pain points of frustration and lack of polish, deep investigate", "about": "his 75 second recording of asking, leaving and coming back"}, {"day": "2026-12-30", "words": "But don't go word by word too slowly, I hate when it's too slow or artificially slow", "about": "how an answer's words come in"}]
   },
   {
+   "id": "answer-look",
+   "name": "A finished answer: top, points, graph, follow-up box",
+   "kind": "page",
+   "state": "not checked",
+   "checked": "2026-12-30",
+   "daston": [{"day": "2026-12-30", "words": "Can we work on the formatting look of the finished answer and how easy it is to scroll and the whole look of the answer?", "about": "the finished answer"}, {"day": "2026-12-30", "words": "2. Poster (card)", "about": "the top of an answer"}, {"day": "2026-12-30", "words": "I don't like when parts name stays on top from 4 tho, take that out", "about": "scrolling: everything open, and no name or bar that stays on top"}, {"day": "2026-12-30", "words": "But iterate on bullets look more", "about": "the points"}, {"day": "2026-12-30", "words": "2. Two lines (card)", "about": "a point and its reason, over a dot for each reason"}, {"day": "2026-12-30", "words": "6. Dot in team color (card)", "about": "what marks a point"}, {"day": "2026-12-30", "words": "10. Ranks in color (card)", "about": "numbers inside a point"}, {"day": "2026-12-30", "words": "12. After the short answer (card)", "about": "where the graph stands"}, {"day": "2026-12-30", "words": "14. Faces (card)", "about": "an answer that ranks players"}, {"day": "2026-12-30", "words": "18. Back on scroll up (card)", "about": "the follow-up box"}, {"day": "2026-12-30", "words": "I hate dashes tho so fix that in these mocks and re ask", "about": "dashes as marks and between words"}],
+   "proof": "Rebuilt Dec 30 from his picks on two rounds of mocks. Looked at full size at 390 and 320 px with two real answers (Rockets, best sophomore) and an old one with no team. Both arrive piece by piece in a browser test: nothing already on the page moves, the color reaches behind the clock, and the follow-up box leaves and returns in its own place. The words that color a rank were tried on 290 places in 136 real answers. Not yet on a phone.",
+   "next": "Open a real answer on his iPhone: the color behind the clock, and the follow-up box with the keyboard open. See on real questions how often the opening fits the poster.",
+   "files": ["src/answertop.ts", "src/chatui.ts", "src/answerstyle.ts", "src/answerchart.ts"],
+   "tests": ["scripts/answertop-test.ts", "scripts/chatmd-test.ts", "scripts/app-check.mjs"]
+  },
+  {
    "id": "chat-run",
    "name": "Getting an answer to the phone",
    "kind": "safety",

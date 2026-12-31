@@ -6,7 +6,8 @@
  */
 import { ask, Spent, str } from "./brief";
 import { KEY, type FriendAnswer } from "./friendask";
-import { askText, cast, experts, faceFor, MAX_OUT, readShort, type Src, SYSTEM, WORST, wrong } from "./friendfill";
+import { cast, faceFor } from "./answertop";
+import { askText, experts, MAX_OUT, readShort, type Src, SYSTEM, WORST, wrong } from "./friendfill";
 import { isHome } from "./house";
 import type { Env } from "./ingest";
 import { once } from "./once";

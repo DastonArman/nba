@@ -25,9 +25,10 @@ import { aboutWords, nuggetsOf } from "./nuggets";
 import { teamNick } from "./rows";
 import { QUICK_READ_STYLE, QUICK_STYLE } from "./answerstyle";
 import { pickAndWrite, DEEP_SLOW_MS, SLOW_MS, TERRA_EST, withBackup, writerOf } from "./answerwriter";
-import { chartSvg, rankedChart } from "./answerchart";
+import { answerChart, rankedChart } from "./answerchart";
 import { readPeople } from "./statspage";
 import { guardAnswer } from "./answerguard";
+import { cast, COVER_SQL, dressRuns, topper, type Dressed } from "./answertop";
 
 /** Website chat (Phase 1). Messages API (Haiku 5.5), tools run in process,
  *  hits go back as search_result blocks so the API's native citations come out as source chips. Everything is traced in D1
@@ -328,6 +329,7 @@ export function aboutLine(p: { players: string[]; teams: string[]; people: strin
 interface Follow { note: string; keep: number[] }
 async function runPack(env: Env, o: { question: string; /** the words as they were typed: a rewrite drops a pasted report */ typed: string; newest: Newest; follow?: Follow | null; lens: string | null; model: string; modes?: boolean; quick?: boolean; guard?: ReturnType<typeof visitorGuard> | null; send: Send; trace: any[]; tot: { in: number; out: number; cr: number; cw: number }; onReason: (d: string) => void }): Promise<{ text: string; srcs: PackSource[]; extraUsd: number; err: string | null }> {
   let t = Date.now(); const lap = () => { const x = Date.now() - t; t = Date.now(); return x; };
+  const top = topper(o.question, env.STATS_DB ? cast(env, new Date()).catch((e) => { console.warn("no one to stand beside an answer:", String(e).slice(0, 200)); return null; }) : Promise.resolve(null), o.send); let soFar = ""; // who the answer is about, never waited for
   o.send({ t: "status", d: "Working out what to look up", n: 0 });
   let quick = !!o.quick; const readQuick = quick && (await switchOn(env, "chat_quick_read", o.question)); // Quick plans like Deep (each part of the question, owners and coaches by name) but still searches the short way
   let pl = await planQuestion(env, o.question, o.lens, readQuick || (!quick && (await deepOn(env))), !quick && (await wideOn(env)), newsLines(o.newest.news));
@@ -348,15 +350,16 @@ async function runPack(env: Env, o: { question: string; /** the words as they we
   if (!pack.passages.length && !pack.notes.length) return { text: "I couldn't find anything on that in the shows you follow.", srcs: [], extraUsd: pl.usd, err: null };
   if (o.modes) { const lines = nuggetsOf(pack.passages, 6, aboutWords(pack.subjects)); if (lines.length) o.send({ t: "nuggets", d: lines }); }
   o.send({ t: "status", d: `Reading ${pack.passages.length} passages`, n: 2 });
+  if (pack.chart) o.send({ t: "chart", d: answerChart(pack.chart) }); // it stands right after the short answer, so it has to be there before what follows (a ranking's own chart comes at the end, under its list)
   type Draft = { by: "terra" | "haiku"; pack: typeof pack; st: ReturnType<typeof stamp>; seen: string; err: string | null };
   let extraUsd = pl.usd;
   const full = pack; if (o.guard) o.guard.passages([...full.passages.map((p) => p.text), ...(await turnTexts(env, full)).values()]); // the whole turn, because the writer may be shown more of it than the pack holds
   // Terra's words go out as they are written (jobs_settings chat_stream = 1; "test" = self-tests only). Nothing re-reads Terra's draft, so waiting for the end only cost time; the quote check still corrects the text once it is done.
   const cs = await getSetting(env, "chat_stream"), streaming = cs === "1" || (cs === "test" && o.question.startsWith("[selftest]"));
-  let over = false, first = 0, sentAny = false; const w0 = Date.now(), show = (d: string) => { if (over) return; first ||= Date.now() - w0; sentAny = true; o.send({ t: "text", d }); };
+  let over = false, first = 0, sentAny = false; const w0 = Date.now(), show = (d: string) => { if (over) return; first ||= Date.now() - w0; sentAny = true; top.see(soFar += d); o.send({ t: "text", d }); };
   const terra = async (began: () => void, fastRead = false): Promise<Draft> => {
     let out = markFilter(show);
-    const live = streaming ? { text: (d: string) => out.push(d), restart: () => { out = markFilter(show); if (sentAny && !over) { sentAny = false; o.send({ t: "fix", d: "" }); } } } : undefined;
+    const live = streaming ? { text: (d: string) => out.push(d), restart: () => { out = markFilter(show); if (sentAny && !over) { sentAny = false; soFar = ""; o.send({ t: "fix", d: "" }); } } } : undefined;
     const less = !fastRead && !!pl.plan.deep && (await getSetting(env, "chat_effort_deep")) === "low"; // how much Terra thinks before a Deep answer: medium unless he picks low (waiting on his card, Dec 29 2026)
     const w = await pickAndWrite(env, full, o.question, today(), o.lens, fastRead ? (readQuick ? QUICK_READ_STYLE : QUICK_STYLE) : {}, (s) => { if (s === "write") began(); o.send({ t: "status", d: s === "pick" ? "Choosing the best evidence" : "Writing the answer", n: s === "pick" ? 2 : 3 }); }, undefined, { live, ...(fastRead ? { effort: "low", read: readQuick, take: Math.min(30, Math.max(4, Number(await getSetting(env, "chat_quick_take")) || 8)) } : less ? { effort: "low" } : {}) });
     if (live) out.end();
@@ -397,10 +400,11 @@ async function runPack(env: Env, o: { question: string; /** the words as they we
   const { text: raw, cited } = readMarks(st.text, pack);
   const g = await guardAnswer(raw, pack, await turnTexts(env, pack), o.question, await judgeFor(env)), srcs = sourcesFor(pack, cited, g);
   o.trace.push({ step: "check", ms: lap(), log: g.log, stamped: st.log, metrics: metricsOf(pack, g, srcs) });
+  const cover = await top.end(g.text); o.trace.push({ step: "cover", cover });
   if (o.guard || g.text !== seen) o.send({ t: "fix", d: g.text });
   for (const s of srcs) o.send({ t: "src", s });
   if (!pack.chart && !err && pl.plan.kind === "rank") pack.chart = rankedChart(o.question, pl.plan, g.text, await readPeople(env).catch(() => null)); // compares the players the answer ranks, so it waits for the answer
-  const chart = pack.chart && !err ? chartSvg(pack.chart) : null; if (chart) o.send({ t: "chart", d: chart });
+  const chart = pack.chart && !err ? answerChart(pack.chart) : null; if (chart) o.send({ t: "chart", d: chart });
   o.trace.push({ step: "chart", chart: pack.chart ?? null });
   return { text: o.guard ? o.guard.whole(g.text) : g.text, srcs: o.guard ? srcs.map((s) => ({ ...s, quote: "" })) : srcs, extraUsd, err };
 }
@@ -433,7 +437,7 @@ export function chatStream(env: Env, ctx: ExecutionContext, user: { id: string; 
 }
 
 // ---------- reads for pages ----------
-export interface RunRow { id: number; qid: number; user_id: string; team: string | null; question: string; model: string; deeper: number; at: number; status: string; answer: string | null; sources: string | null; usd: number; error: string | null; chart?: string | null; rid?: string | null; /** Written the Deep way. */ deep?: number; /** How it was asked: `kindOf`. */ mode?: string | null }
+export interface RunRow { id: number; qid: number; user_id: string; team: string | null; question: string; model: string; deeper: number; at: number; status: string; answer: string | null; sources: string | null; usd: number; error: string | null; chart?: string | null; rid?: string | null; /** Written the Deep way. */ deep?: number; /** How it was asked: `kindOf`. */ mode?: string | null; /** Who stands on top, as saved (src/answertop.ts), and the same drawn. */ cover?: string | null; top?: Dressed }
 /** `who`: Daston or Deanna for the questions of the house, anyone else for only their own (src/house.ts). `q` is looked for with instr: the database refuses a LIKE pattern over 50 characters, so searching for a whole past question failed. One still being answered is in the list from the moment it is sent (his recording, Dec 29 2026: "No questions yet" while his was being written); its page picks up the live answer. */
 export async function recentQuestions(env: Env, who: string, q: string, before: number, limit = 30) {
   await ensureChat(env);
@@ -442,7 +446,7 @@ export async function recentQuestions(env: Env, who: string, q: string, before: 
 }
 export async function runsOf(env: Env, qid: number, who: string): Promise<RunRow[]> {
   await ensureChat(env);
-  return (await env.DB.prepare("SELECT id, qid, user_id, team, question, model, deeper, at, status, answer, sources, usd, error, rid, CASE WHEN json_valid(trace) THEN (SELECT json_extract(value,'$.chart') FROM json_each(trace) WHERE json_extract(value,'$.step') = 'chart') END chart, CASE WHEN json_valid(trace) THEN EXISTS (SELECT 1 FROM json_each(trace) WHERE json_extract(value,'$.plan.deep') = 1) ELSE 0 END deep, CASE WHEN json_valid(trace) THEN (SELECT json_extract(value,'$.mode') FROM json_each(trace) WHERE json_extract(value,'$.step') = 'news') END mode FROM chat_runs WHERE qid = ? ORDER BY id").bind(qid).all<RunRow>()).results.filter((r) => ownerOf(r.user_id) === ownerOf(who));
+  return dressRuns(env, (await env.DB.prepare(`SELECT id, qid, user_id, team, question, model, deeper, at, status, answer, sources, usd, error, rid, CASE WHEN json_valid(trace) THEN (SELECT json_extract(value,'$.chart') FROM json_each(trace) WHERE json_extract(value,'$.step') = 'chart') END chart, CASE WHEN json_valid(trace) THEN EXISTS (SELECT 1 FROM json_each(trace) WHERE json_extract(value,'$.plan.deep') = 1) ELSE 0 END deep, CASE WHEN json_valid(trace) THEN (SELECT json_extract(value,'$.mode') FROM json_each(trace) WHERE json_extract(value,'$.step') = 'news') END mode, ${COVER_SQL} FROM chat_runs WHERE qid = ? ORDER BY id`).bind(qid).all<RunRow>()).results.filter((r) => ownerOf(r.user_id) === ownerOf(who)));
 }
 export async function traceOf(env: Env, id: number) {
   await ensureChat(env);
@@ -470,8 +474,8 @@ export async function closeStuck(env: Env, now = Math.floor(Date.now() / 1000)):
 /** One run's current state, for a phone whose stream dropped before the answer arrived. */
 export async function runStatus(env: Env, id: number): Promise<RunRow | null> {
   await ensureChat(env);
-  const r = await env.DB.prepare("SELECT id, qid, user_id, team, question, model, deeper, at, status, answer, sources, usd, error, CASE WHEN json_valid(trace) THEN (SELECT json_extract(value,'$.chart') FROM json_each(trace) WHERE json_extract(value,'$.step') = 'chart') END chart FROM chat_runs WHERE id = ?").bind(id).first<RunRow>();
+  const r = await env.DB.prepare(`SELECT id, qid, user_id, team, question, model, deeper, at, status, answer, sources, usd, error, CASE WHEN json_valid(trace) THEN (SELECT json_extract(value,'$.chart') FROM json_each(trace) WHERE json_extract(value,'$.step') = 'chart') END chart, ${COVER_SQL} FROM chat_runs WHERE id = ?`).bind(id).first<RunRow>();
   // a run the Worker never finished would poll forever
   if (r && r.status === "running" && Date.now() / 1000 - r.at > STUCK_S) { await closeStuck(env); r.status = "error"; r.error = NEVER_FINISHED; }
-  return r;
+  return r && (await dressRuns(env, [r]))[0];
 }
