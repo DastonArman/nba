@@ -10,6 +10,16 @@ concurrency:
   group: pages-${{ github.event.pull_request.number }}
   cancel-in-progress: true
 jobs:
+  standard:   # was the change held up against docs/standard.md? Reads the pull request's text, a few seconds
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 2   # and main itself, to see which addresses are new
+      - env:
+          SAID: ${{ github.event.pull_request.body }}
+        run: node scripts/standard.mjs pr
   try:
     strategy:
       fail-fast: false
