@@ -1,6 +1,7 @@
 /** Which moments tell a finished game, the poster over them, and where the numbers stand on the lead graph, on eight real games of December 2026 (scripts/fixtures/moments-dec29.json: who scored what and when). Add each game told wrong. */
 import * as fs from "node:fs";
-import { finalOf, finalPoster, markSpots, momentRows } from "../src/finalgame";
+import { finalOf, finalPoster, markSpots, momentRows, numInk } from "../src/finalgame";
+import { onWhite } from "../src/gameline";
 import { momentsOf } from "../src/moments";
 let bad = 0, n = 0; const ok = (x: unknown, what: string, got: unknown = "") => { n++; if (!x) { bad++; console.log("FAIL", what, got); } }, is = (a: unknown, b: unknown, what: string) => ok(JSON.stringify(a) === JSON.stringify(b), what, `got ${JSON.stringify(a)}, not ${JSON.stringify(b)}`);
 const G = JSON.parse(fs.readFileSync("scripts/fixtures/moments-dec29.json", "utf8")) as any[], g = (id: string) => G.find((x) => x.id === id), F = (id: string) => finalOf(g(id), g(id).expected ?? undefined)!, said = (id: string) => F(id).moments.map((m) => `${m.when}: ${m.head}. ${m.line}`);
@@ -25,4 +26,5 @@ for (const x of G) {
   const s = markSpots([{ x: 48, y: 12, up: true }, { x: 90, y: 74, up: false }, { x: 94, y: 88, up: false }, { x: 95.4, y: 98, up: false }], 170); ok(s.every((a, i) => a.top >= 12 && a.top <= 158 && s.every((b, j) => i === j || Math.hypot((a.x - b.x) * 2.84, a.top - b.top) >= 24)), "numbers never cover each other or leave the graph", s);
   const p = markSpots([{ x: 88, y: 74, up: false }, { x: 92.5, y: 88, up: false }, { x: 94, y: 98, up: false }], 170); ok(p.every((a, i) => p.every((b, j) => i === j || Math.hypot((a.x - b.x) * 2.84, Math.max(0, Math.min(b.y, b.top) - a.top, a.top - Math.max(b.y, b.top))) >= 16)), "no number stands on another one's stem", p);
 }
+for (const c of ["#B4975A", "#FDB927", "#0c1220", "#ED174C"]) ok(onWhite(numInk(c)) >= 4.5, `a white number can be read on ${c}`);
 console.log(bad ? `${bad} of ${n} FAILED` : `${n} passed`); process.exit(bad ? 1 : 0);

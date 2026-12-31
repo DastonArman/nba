@@ -4,6 +4,7 @@
  * "effectively making the game into a narrative to simply understand". It works out nothing another file owns: the story is `storyOf` (src/nightstories.ts), the moments are `momentsOf` (src/moments.ts).
  * The words on the poster and its picture are always about the same man, and he always has a moment when he has one to show.
  */
+import { readable } from "./gameline";
 import type { LiveGame, PlayerLine } from "./live";
 import type { GameMen } from "./gamemen";
 import { leadOf, momentsOf, type GameMoment } from "./moments";
@@ -55,11 +56,13 @@ export function finalPoster(f: Final, g: LiveGame, men: GameMen): string {
   const team = g[f.man.side].id, c = heroColors(team), pid = men[f.man.id]?.pid ?? null, art = hasPoster(pid) ? standing(pid, c.jersey, 212) : "";
   return `<div class="fp" style="background:${c.back};color:${c.ink}"><div><b>${hold(f.head)}</b>${f.line ? `<p>${hold(f.line)}</p>` : ""}</div><i${looks(pid) === "right" ? ` class="turn"` : ""}>${art ? goFace(pid, art) : cutout({ pid: null }, c.jersey, 170)}</i></div>`;
 }
+/** The color behind a white number, on the graph and in the list: a pale team's line color is too faint for it (3.1 to 1 on the Pelicans' gold, Dec 31 2026). */
+export const numInk = (color: string): string => readable(color, 4.6);
 /** "How it went": one row a moment, in order, each with the number it has on the graph. */
 export function momentRows(f: Final, g: LiveGame, men: GameMen): string {
   if (!f.moments.length) return "";
   const ink = inksOf(g), lo = (n: number, m: number) => `<span${n < m ? ` class="lo"` : ""}>${n}</span>`;
-  return `<div class="sec">How it went</div>${f.moments.map((m, i) => { const pid = men[m.man]?.pid ?? null; return `<div class="hr rr bt">${goFace(hasPoster(pid) ? pid : null, poster({ pid: hasPoster(pid) ? pid : null, team: g[m.side].id }, 48, true, true))}<span><b><em class="no" style="background:${ink[m.side]}">${i + 1}</em>${typo(m.head).replace(/(?<=[A-Za-z])-(?=[A-Z])/g, "\u2011")}</b><small>${typo(m.line)}</small></span><strong>${lo(m.away, m.home)}\u2011${lo(m.home, m.away)}<small>${m.when}</small></strong></div>`; }).join("")}`;
+  return `<div class="sec">How it went</div>${f.moments.map((m, i) => { const pid = men[m.man]?.pid ?? null; return `<div class="hr rr bt">${goFace(hasPoster(pid) ? pid : null, poster({ pid: hasPoster(pid) ? pid : null, team: g[m.side].id }, 48, true, true))}<span><b><em class="no" style="background:${numInk(ink[m.side])}">${i + 1}</em>${typo(m.head).replace(/(?<=[A-Za-z])-(?=[A-Z])/g, "\u2011")}</b><small>${typo(m.line)}</small></span><strong>${lo(m.away, m.home)}\u2011${lo(m.home, m.away)}<small>${m.when}</small></strong></div>`; }).join("")}`;
 }
 /** Where the numbers stand on the lead graph: a dot on the line at the moment, the number beside it on a short stem, a longer one where two moments are close. `x` in % of the width, the rest in px. */
 export function markSpots(l: { x: number; y: number; up: boolean }[], H: number): { x: number; y: number; top: number }[] {
