@@ -20,7 +20,7 @@ from skimage.measure import approximate_polygon, find_contours
 
 SRC, OUT = sys.argv[1].rstrip("/") + "/", "public/f"
 TS = open("src/playerart.ts").read(); V = re.search(r"ART_V = (\d+)", TS)[1]
-REDRAWN = dict(re.findall(r"(\d+): (\d+)", re.search(r"REDRAWN[^=]*= \{(.*?)\}", TS)[1])); ver = lambda pid: REDRAWN.get(str(pid), V)
+REDRAWN = dict(re.findall(r'(-?\d+)"?: (\d+)', re.search(r"REDRAWN[^=]*= \{(.*?)\}", TS)[1])); ver = lambda pid: REDRAWN.get(str(pid), V)
 VOICE = 10 ** 9  # a head coach is minus his ESPN id (coachPid), a voice from the shows is below minus this (voicePid)
 file = lambda pid: f"v{-int(pid) - VOICE}" if int(pid) < -VOICE else f"c{-int(pid)}" if int(pid) < 0 else pid
 SMALL, LARGE = 288, 720  # as saved: 96 px on a phone with 3 dots a pixel, and 240 px
