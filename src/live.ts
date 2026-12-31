@@ -24,7 +24,7 @@ import { type Costs, BUILD_S, buildRead, freshenTick, whosOut, queuedReads, unwr
 import { readReport } from "./gamereport";
 import { readStory, type GameStory } from "./gamestory";
 import { BEST_CSS, bestTonight, earlier } from "./bestfive";
-import { STORIES_CSS, storiesMorning, storiesTonight } from "./nightstories";
+import { STORIES_CSS, storiesMorning, storiesTonight, storyOf } from "./nightstories";
 import { lastNight, nightResults, nightTitle, reasonRows, storyLast, storyNames, storyPlayers, storySources, STORY_CSS } from "./gamestoryview";
 import { chanceOf, chanceRow, readMargin } from "./winchance";
 import { tvChips } from "./watch";
@@ -41,7 +41,7 @@ import { BREAKS_CSS, howOf, matchup, readBreaks, type GameHow, type SeasonBreaks
 import { HURT_CARD_CSS, hurtTap, type HurtTap } from "./hurtcard";
 import { hurtOn } from "./hurtlist";
 import { gameGroups, injuryNote, lit, LIST_CSS, LIST_JS, DUO_CSS, MARK_CSS, tipShort } from "./gamelist";
-import { isOurs, seenNow, todaysPicks, type Today } from "./picks";
+import { isOurs, outlooks, seenNow, todaysPicks, type Today } from "./picks";
 import { ASK_BOX_CSS, ASK_BOX_JS, boxFor } from "./gameask";
 import { askers } from "./account";
 import { PERSON_JS } from "./chatui";
@@ -493,12 +493,13 @@ export function top3(players: PlayerLine[], s: "home" | "away"): PlayerLine[] {
 }
 
 /** The luck-adjusted score, right under the real one so the two read together. */
-/** What the page says first after the score, in a space that never changes size, and what goes with it further down: the other side's case. A written verdict's first sentence is the headline. */
-function headline(g: LiveGame, story: GameStory | null): { head: string; under: string } {
+/** What the page says first after the score, in a space that never changes size, and what goes with it further down: the other side's case. A finished game with a story leads with it, the same one its tile on home tells (`storyOf` in src/nightstories.ts), and the written verdict follows whole; without one, the verdict's first sentence is the headline. */
+function headline(g: LiveGame, story: GameStory | null, expected?: number): { head: string; under: string } {
+  const own = g.state === "post" ? storyOf(g, expected) : null; if (own && story) return { head: own.page, under: `<p class="dk">${esc(story.verdict)}</p>` };
   if (story) { const m = /^(.+?[.!?])\s+(?=[A-Z])(.+)$/s.exec(story.verdict); return { head: m ? m[1] : story.verdict, under: m ? `<p class="dk">${esc(m[2])}</p>` : "" }; }
   const w = g.why; if (!w) return { head: "", under: "" }; if (!w.edges) return { head: w.verdict, under: "" }; // a report saved before edges, until it is reworked
-  const t = topLines(g, w.edges, bigFact(g), w.moved), note = g.wp.length > 1 ? w.note.replace(/\s*ESPN's model[^.]*\./, "") : w.note; // the win chance graph already says who the model favors
-  const said = new Set(w.rows.map((r) => w.heads[r.side])); if (w.rows.some((r) => ahead(g, r.side))) said.add("Thanks to"); // the rows under that heading already make the case
+  const man = own && g.players.find((p) => p.id === own.man), t = topLines(g, w.edges, own ? { side: own.side, back: null, late: null, star: man && own.page.includes(man.name) ? { name: man.name, pts: man.pts } : null, text: own.page } : bigFact(g), w.moved), note = g.wp.length > 1 ? w.note.replace(/\s*ESPN's model[^.]*\./, "") : w.note; // the win chance graph already says who the model favors
+  const said = new Set(w.rows.map((r) => w.heads[r.side])); if (w.rows.some((r) => ahead(g, r.side))) { said.add("Thanks to"); said.add("What won it"); } // the rows under that heading already make the case
   return { head: t.head, under: `${t.under.filter((x) => !said.has(x.label)).map((x) => `<p class="dk"><b>${esc(x.label)}:</b> ${esc(x.text)}</p>`).join("")}${note ? `<p class="nt">${esc(note)}</p>` : ""}` };
 }
 
@@ -509,14 +510,14 @@ const whole = (html: string) => html.replace(/[\w’]+(?:-[\w’]+)+/g, (x) => `
 /** Before tip: the read and the season, cut up for the three tabs. `head` is plain text. */
 export interface Before { head: string; /** the line over the headline: each team's chance to win */ over?: string; /** the headline is being written: its place says so */ wait?: boolean; sheet: string; game: string; teams: string; players: string }
 /** The refreshable part of a game page: the score and three tabs (src/gamesheet.ts), each thing always in the same tab and in the same order. data-state lets the page stop polling after the final. */
-export function renderGame(g: LiveGame, /** before tip, its three parts; after, the read as it was, for a card */ pre: Before | string = "", story: GameStory | null = null, /** the ask box, always the last thing on the page */ box = "", /** what each team usually scores in the half court and on the break */ season: SeasonBreaks | null = null, /** tonight's questions and their answers so far (src/gameplan.ts) */ plan = "", /** what is normal in a game this season */ norms: Norms | null = null, /** what the page knows about each player: his picture, his usual, how much he adds */ men: GameMen = {}): string {
+export function renderGame(g: LiveGame, /** before tip, its three parts; after, the read as it was, for a card */ pre: Before | string = "", story: GameStory | null = null, /** the ask box, always the last thing on the page */ box = "", /** what each team usually scores in the half court and on the break */ season: SeasonBreaks | null = null, /** tonight's questions and their answers so far (src/gameplan.ts) */ plan = "", /** what is normal in a game this season */ norms: Norms | null = null, /** what the page knows about each player: his picture, his usual, how much he adds */ men: GameMen = {}, /** home minus away as saved before tip: a finished game far from it says so first */ expected?: number): string {
   if (story) story = storyNames(story, g);
   const status = g.state === "in" ? `<b>${clockSecs(g.clock) > 0 || g.period > 4 ? `${esc(ORD(g.period))}</b><b>${esc(g.clock)}` : g.period === 2 ? "Half" : `End</b><b>${esc(ORD(g.period))}`}</b>` : g.state === "post" ? `<b>${esc(g.detail || "Final")}</b>` : `<b>${esc(tipET(g.start))}</b>${esc(tvChips(g).chips.join(" · "))}`;
   const ink = inksOf(g), pre0 = g.state === "pre", ahead = (s: "home" | "away") => g[s].score >= g[s === "home" ? "away" : "home"].score, team = (s: "home" | "away") => pre0 ? `<a class="tm" href="${teamHref(g[s].abbr)}">${teamDot(ink[s])} ${esc(nick(g[s]))}<small>${esc(g[s].record)}</small></a>` : s === "away" ? `<a class="tm" href="${teamHref(g.away.abbr)}">${teamDot(ink.away)}${esc(nick(g.away))}</a><strong${ahead("away") ? "" : ' class="lo"'}>${g.away.score}</strong>` : `<strong${ahead("home") ? "" : ' class="lo"'}>${g.home.score}</strong><a class="tm" href="${teamHref(g.home.abbr)}">${esc(nick(g.home))}${teamDot(ink.home)}</a>`;
   let part: Record<"game" | "teams" | "players", string>;
   if (g.state === "pre") { const b = typeof pre === "string" ? { head: "", sheet: "", game: pre, teams: "", players: "" } : pre; part = { game: (b.head || b.over || b.wait ? (b.head ? headSpace(b.head, b.over ?? "", whole) : noHead(b.over ?? "", b.wait ? WRITING : "")) : "") + b.sheet + b.game, teams: b.teams, players: b.players }; }
   else {
-    const w = g.why, { head, under } = headline(g, g.state === "post" ? story : null), st = g.state === "post" ? story : null;
+    const w = g.why, { head, under } = headline(g, g.state === "post" ? story : null, expected), st = g.state === "post" ? story : null;
     // the written explanation takes the place of the automatic reasons, which it was written from
     const why = st ? `<div class="sec">How it was won</div>${under}${reasonRows(st)}` : w ? `${reasonList(w, g, men, norms) || `<div class="sec">${g.state === "in" ? "What matters right now" : "What mattered"}</div><p class="none">Nothing is standing out yet.</p>`}${under}`
       : `<div class="sec">${g.state === "in" ? "What matters right now" : "What mattered"}</div><div class="why"><table>${g.moments.length ? g.moments.map(whyRow).join("") : `<tr><td class="none" colspan="2">Nothing unusual yet.</td></tr>`}</table></div>`;
@@ -666,11 +667,11 @@ async function gameView(env: Env, id: string, opts: GameOpts): Promise<{ html: s
   // A finished game is worked out once and saved (gamereport.ts): no fetch, and the numbers never drift with the season averages.
   // Asked for together, because every wait for the database is time the tapped page isn't there.
   const read = storedRead(env, id).catch(() => null), story = readStory(env, id, opts.peek).catch(() => null), done = await readReport(env, id).catch(() => null);
-  const asks = readPlan(env.DB, id).catch(caught("game plan"));
+  const asks = readPlan(env.DB, id).catch(caught("game plan")), looked = outlooks(env.DB, [id]).catch(caught("game page margin"));
   const men = (g: LiveGame) => gameMen(env, g, done?.season ?? seasonOf(now)).catch((e) => { console.warn("players on a game page:", e); return {}; });
   const norms = readNorms(env, done?.season ?? seasonOf(now)).catch(caught("game norms"));
   const breaks = readBreaks(env, done?.season ?? seasonOf(now)).catch(caught("season breaks"));
-  if (done) { const st = await read, plan = planHtml(await asks, done); return { g: done, html: renderGame(done, st?.status === "ok" && st.read ? renderRead(st.read, done, opts.visitor, undefined, !!plan) : "", await story, "", (await breaks) ?? null, plan, (await norms) ?? null, await men(done)) }; }
+  if (done) { const st = await read, plan = planHtml(await asks, done); return { g: done, html: renderGame(done, st?.status === "ok" && st.read ? renderRead(st.read, done, opts.visitor, undefined, !!plan) : "", await story, "", (await breaks) ?? null, plan, (await norms) ?? null, await men(done), (await looked)?.get(id)?.margin) }; }
   // Everything else at once, because each wait after another is time on the page he tapped from (2.5 seconds for Celtics at Bulls, Dec 30 2026). A game with a saved margin is on today's list, so the scoreboard isn't asked first.
   const saved = readMargin(env.DB, id).catch(caught("chance to win")), fetcher = opts.fetcher ?? fetch;
   const absent = readNow(env, now).catch(caught("game page absences")); const pairs = readPairs(env, now).catch(caught("game page pairs"));
@@ -692,7 +693,7 @@ async function gameView(env: Env, id: string, opts: GameOpts): Promise<{ html: s
       const [seats, margin, out] = await Promise.all([places, saved, p ? p.out : whosOut(env, g, now, costs, hurt).catch((e) => { console.warn("who's out:", e); return ""; })]);
       return { g, html: renderGame(g, { head: m ? m[1] : p?.verdict ?? "", wait: note === WRITING, over: chanceRow(chanceOf(margin, g)), sheet: placeSheet(g, seats ?? null, teams ?? null), game: (m ? `<p class="dk">${esc(m[2])}</p>` : "") + plan + (p?.watch ?? "") + (note === WRITING ? "" : note) + (p?.foot ?? ""), teams: (p?.season ?? "") + matchup(g, (await breaks) ?? null), players: out + (p?.players ?? "") }) };
     }
-    return { g, html: renderGame(g, has ? renderRead(has, g, opts.visitor, undefined, !!plan, hurt) : "", null, await boxFor(env, g, opts.fetcher ?? fetch, now), null, plan + (note === WRITING ? `<div class="src">${WRITING}</div>` : note), (await norms) ?? null, await men(g)) };
+    return { g, html: renderGame(g, has ? renderRead(has, g, opts.visitor, undefined, !!plan, hurt) : "", null, await boxFor(env, g, opts.fetcher ?? fetch, now), null, plan + (note === WRITING ? `<div class="src">${WRITING}</div>` : note), (await norms) ?? null, await men(g), (await looked)?.get(id)?.margin) };
   } catch (e) { return { html: errBox(e) }; }
 }
 
