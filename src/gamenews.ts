@@ -67,7 +67,7 @@ export function storyNews(s: Facts["stories"][number], t: Side, stars: Star[], f
 export function newsIn(g: { home: Side; away: Side }, stars: Record<string, Star[]>, f: Facts): News[] {
   const out: News[] = [];
   for (const t of [g.away, g.home]) {
-    const opp = t === g.home ? g.away : g.home, gs = f.games.get(t.id) ?? [], men = stars[t.id] ?? [];
+    const opp = t === g.home ? g.away : g.home, gs = f.games.get(t.id) ?? [], men = (stars[t.id] ?? []).filter((m) => !m.fill);
     for (const m of men.filter((x) => x.playing === "playing")) {
       const l = f.played.get(m.pid) ?? [], last = l.at(-1), missed = gs.filter((x) => !last || x.night > last.night).length;
       if (last && !l.some((x) => x.team === t.id)) out.push({ kind: "back", text: `${m.short}’s first game for the ${nick(t)}`, size: 100 + m.power });

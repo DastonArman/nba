@@ -1,7 +1,7 @@
 /** Which games are picks, whose stars play, and how slowly taps move the order. The slate is Dec 27 2026 as saved that day at noon. */
 import { DatabaseSync } from "node:sqlite";
 import { outlookFromRecords, pickGames, rateGame, type Outlook } from "../src/picks";
-import { findStars, isStar, playingOf, starPower, todaysStars, topStars, type Star } from "../src/stars";
+import { findStars, isStar, playingOf, starPower, fillTo, todaysStars, topStars, type Star } from "../src/stars";
 import { gettingBetter, isLate, learn, learnedNow, NOTHING_LEARNED, pairsOf, saveTap, tapsFrom, tapsOn, type Parts, type Seen, type TapRow } from "../src/taps";
 import { tapRoute } from "../src/live";
 let bad = 0; const ok = (c: unknown, m: string) => { if (!c) { bad++; console.error("FAIL", m); } };
@@ -55,6 +55,20 @@ is4(["ty jerome", "cedric coward", "zach edey"].map((n) => isStar(facts(n, 0, 10
 is4(top(facts("jaren jackson", 0.1, 14, 22, 9), facts("lauri markkanen", 1.5, 18, 31, 15), facts("keyonte george", -0.4, 20, 34)), "markkanen,jackson", "his Jazz");
 is4(top(facts("norman powell", 0.3, 21, 29, 20), facts("matas buzelis", -1.3, 16, 31), facts("caleb wilson", -0.4, 19, 31, 10)), "powell,wilson", "the Bulls have their All-Star, then the rookie they build around");
 is4(top(facts("tyler herro", 0.5, 21), facts("ryan rollins", -0.4, 13, 26), facts("domantas sabonis", -0.1, 14, 31), facts("zach lavine", -1.1, 20), facts("darius acuff", -2, 25, 37), facts("darius garland", 1.1, 19, 31), facts("brandon ingram", -0.4, 16, 30), facts("brandon miller", 0.9, 20), facts("kon knueppel", 1.4, 3, 6, 1, [81, 18, 31]), facts("bronny james", -5, 2, 5)), "", "nobody on the Bucks, Kings, Clippers or Hornets, his words");
+{ /* "Each team needs at least 1-2 ppl lol" (Daston, Dec 31 2026): that day's teams with fewer than two stars. Each man: name, EPM and DARKO averaged, games, points, minutes, last season's three */
+  const men = (l: string, most: number) => l.split(";").map((x) => { const [n, r, g, ppg, mpg, ...prev] = x.trim().split(/ (?=[-\d])/), f = { ...facts(n, +r, +ppg, +mpg, +g, prev.length ? (prev.map(Number) as [number, number, number]) : undefined), share: +g / most }; return { n: n.split(" ").pop()!, rank: starPower(f).rank, ppg: (f.games >= 5 || !f.prevGames ? f.ppg : f.prevPpg) * (0.6 + 0.4 * f.share), star: isStar(f) }; });
+  const two = (l: string, most: number) => { const all = men(l, most), stars = all.filter((m) => m.star); return [...stars, ...fillTo(stars, all.filter((m) => !m.star))].map((m) => m.n).join(); };
+  is4(two("julius randle 0.6 33 22.6 34; trey murphy 0.75 24 16.7 32.8; day'ron sharpe 2.75 32 8.8 26; mikel brown -1.45 28 14.9 27; egor demin -1.65 26 11.1 21.9", 33), "randle,murphy", "Nets");
+  is4(two("zion williamson 1.3 30 22.3 33.7; saddiq bey -0.35 34 14.3 28.4; jeremiah fears -2.9 34 15.1 31.1; jalen green -1.25 31 14 28.1; herbert jones -0.15 32 5.5 23.5", 34), "williamson,bey", "Pelicans");
+  is4(two("devin booker 2.85 32 26.8 35.3; miles bridges 0.1 32 15.3 30.1; dillon brooks -0.3 27 17.3 29.1; collin gillespie 1.3 27 10.6 25.4; jordan goodwin 1.2 28 7.8 21.6", 32), "booker,bridges", "Suns");
+  is4(two("brandon miller 1.15 30 19.9 31.8; coby white 1.25 21 18.1 25.5; naz reid -0.5 31 17.8 33.2; moussa diabate 1.45 26 9.9 29.7; kon knueppel 1.35 1 3 6 81 18.5 31.5", 32), "miller,white", "Hornets");
+  is4(two("darius acuff -1.75 31 24.6 36.5; domantas sabonis 0.05 30 14.2 30.9; zach lavine -1.25 24 19.2 31.5; de andre hunter -1.85 29 14.1 33.8", 33), "acuff,sabonis", "Kings");
+  is4(two("darius garland 1 28 18.9 31.4; aaron gordon 1 28 10.9 28.1; brandon ingram -0.65 15 16.2 30; brook lopez -0.1 32 13.2 24.2", 32), "garland,gordon", "Clippers");
+  is4(two("trae young 1.55 33 17.4 34.1; aj dybantsa -2.15 29 17.2 34.4; kyshawn george -0.35 31 17.6 33.7; alex sarr -0.8 32 10.7 26.8", 33), "young,george", "Wizards");
+  is4(two("tyler herro 0.25 28 20.6 31.7; brayden burries -0.5 34 12.8 25.4; ryan rollins -0.5 31 12.7 26.2; jaime jaquez -0.95 24 14.8 27.7; kyle kuzma -3.3 26 13.1 27.7", 34), "herro,burries", "Bucks"); }
+{ const g = game("SA", "BKN"), bkn = [star("Randle", 2.6), star("Murphy", 1.9)], l = { away: { full: 5, tonight: 5 }, home: { full: -6, tonight: -6 }, margin: -9 };
+  ok(rateGame(g, l, S({ BKN: bkn.map((m) => ({ ...m, fill: true as const })) })).score === rateGame(g, l, {}).score, "filling up a team's row makes none of its games worth watching"); }
+
 /* the same query the site runs, on a small database */
 const db = new DatabaseSync(":memory:");
 db.exec(`CREATE TABLE players (player_id INTEGER, name TEXT, name_norm TEXT, team_espn_id TEXT, active INTEGER, espn_id TEXT); CREATE TABLE injury_latest (player_id INTEGER, status TEXT, short_comment TEXT, long_comment TEXT, reported_at TEXT, last_seen TEXT);
@@ -71,14 +85,14 @@ const noon = new Date("2026-12-27T17:35:00Z"), qs = async (sql: string, b: unkno
 const main = async () => {
   const f = await findStars(qs, noon), is = (t: string) => f.teams[t]?.map((s) => `${s.short} ${s.playing}`).join();
   ok(Object.values(f.teams).flat().every((s) => s.espn === String(9000 + s.pid)), "each star has the id of his page");
-  ok(is("9") === "Steph playing" && is("16") === "Ant out" && is("13") === "Luka doubtful", `Dec 27 as ESPN had it: ${JSON.stringify(f.teams)}`);
+  ok(is("9") === "Steph playing,Player playing" && !f.teams["9"][0].fill && f.teams["9"][1].fill === true && is("16") === "Ant out" && is("13") === "Luka doubtful", `Dec 27 as ESPN had it: ${JSON.stringify(f.teams)}`);
   ok(is("27") === "AD maybe", "a note about yesterday's game says nothing about today");
   { // practice run for taking EPM out (docs/sources.json): with DARKO alone the same men are stars
     db.exec("CREATE TEMP TABLE kept AS SELECT * FROM stat_latest WHERE source = 'dunksandthrees'; UPDATE stat_latest SET source = 'darko', dataset = 'dpm', vals = json_object('dpm', json_extract(vals,'$.tot')) WHERE source = 'dunksandthrees'");
     const who = (x: typeof f) => JSON.stringify(Object.entries(x.teams).map(([t, l]) => [t, l.map((s) => s.short)])); ok(who(await findStars(qs, noon)) === who(f), "without EPM, DARKO alone still finds the stars");
     db.exec("DELETE FROM stat_latest WHERE source = 'darko'; INSERT INTO stat_latest SELECT * FROM kept; DROP TABLE kept"); }
   const kv = (value: string) => ({ DB: { prepare: () => ({ bind: () => ({ first: async () => ({ value }) }) }) } }) as any;
-  ok((await todaysStars(kv(JSON.stringify(f)), new Date(+noon + 3600_000)))?.teams["9"].length === 1 && (await todaysStars(kv(JSON.stringify(f)), new Date(+noon + 5 * 3600_000))) === null, "an hours-old list is not shown: a hurt player could read as playing");
+  ok((await todaysStars(kv(JSON.stringify(f)), new Date(+noon + 3600_000)))?.teams["9"].length === 2 && (await todaysStars(kv(JSON.stringify(f)), new Date(+noon + 5 * 3600_000))) === null, "an hours-old list is not shown: a hurt player could read as playing");
 
   /* ---- taps ---- */
   const P = (good: number, close: number, starPts: number, follow = 0): Parts => ({ good, close, stars: starPts, follow, tv: 0 });

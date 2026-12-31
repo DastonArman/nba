@@ -29,14 +29,14 @@ export const FOLLOWED = new Set(["anthony edwards", "lamelo ball", "stephen curr
 /**
  * Daston's own calls (Dec 27 2026): "Grizzlies have Coward + Ty Jerome ... Jazz have Markannen + JJJ", "Grizz alsoi have Edey". Coward and Jerome clear the bar by themselves;
  * the other three need this. Caleb Wilson is our reading of "Bulls have some possible ppl!" and the site's own answer he
- * then sent (chat_runs 122, best Bulls "now or projected to in the future"): he is the player they build around, back after missing 20 games. He also said the Bucks, Kings, Clippers and Hornets "have nobody": BAR is set so that they don't.
+ * then sent (chat_runs 122, best Bulls "now or projected to in the future"): he is the player they build around, back after missing 20 games. He also said the Bucks, Kings, Clippers and Hornets "have nobody": BAR is set so that they don't. Since Dec 31 2026 such a team shows its two best known men (`fillTo`).
  */
 export const NAMED = new Set(["cedric coward", "ty jerome", "zach edey", "lauri markkanen", "jaren jackson", "caleb wilson"]);
 
 /** What the page says about a star. A player ESPN calls probable, or says nothing about, is playing; "maybe" also covers a note about a game that is over. */
 export type Playing = "playing" | "maybe" | "doubtful" | "out";
 export const playingOf = (a: Avail | null): Playing => (a === null || a === "probable" ? "playing" : a === "out" || a === "doubtful" ? a : "maybe");
-export interface Star { pid: number; /** his ESPN id, for the link to his page; lists saved before Dec 31 2026 have none */ espn?: string; name: string; short: string; /** how big a star, see starPower */ power: number; followed: boolean; playing: Playing; /** on a night after today, when it differs (`laterOf`) */ later?: Playing; /** out for the season (`doneFor`) */ gone?: true; /** what was said this morning, when it was something else (`since`) */ was?: Playing }
+export interface Star { pid: number; /** his ESPN id, for the link to his page; lists saved before Dec 31 2026 have none */ espn?: string; name: string; short: string; /** how big a star, see starPower */ power: number; followed: boolean; playing: Playing; /** on a night after today, when it differs (`laterOf`) */ later?: Playing; /** out for the season (`doneFor`) */ gone?: true; /** what was said this morning, when it was something else (`since`) */ was?: Playing; /** no star, only the best his team has (`fillTo`): shown in a row, but he makes no game worth watching and no news */ fill?: true }
 export interface Stars { at: string; /** when ESPN's injury report was last read */ report: string | null; teams: Record<string, Star[]>; /** what was said about each when the day began, at 6 AM in New York, by player id */ morning?: Record<string, Playing> }
 
 /** `mpg` and `ppg` are this season's, the prev ones last season's. `share` = the part of his team's games he has played, 0 to 1. */
@@ -59,6 +59,13 @@ export function topStars<T extends { rank: number; followed: boolean }>(all: T[]
   return by.filter((s) => s.followed || n++ < room);
 }
 
+/** "Each team needs at least 1-2 ppl lol" (Daston, Dec 31 2026, once the stars were faces on home): a team with fewer than two is filled up with its best known men. Here scoring counts for more
+ * than in `starPower`, because these are the names a fan would say: by worth alone the Nets show Day'Ron Sharpe before Trey Murphy. */
+export const LEAST = 2;
+export const fillTo = <T extends { rank: number; ppg: number }>(stars: T[], rest: T[]): T[] => [...rest].sort((a, b) => known(b) - known(a)).slice(0, Math.max(0, LEAST - stars.length));
+const known = (m: { rank: number; ppg: number }) => m.rank + m.ppg / 6;
+
+type Found = Star & { rank: number; ppg: number };
 /** Every team's stars with today's status, best first. Cheap enough for every ten minutes: a few thousand rows. */
 export async function findStars(qs: Q, now = new Date()): Promise<Stars> {
   const { season, prev } = seasonFor(now), day = (n: number) => new Date(now.getTime() - n * 86400_000).toISOString().slice(0, 10);
@@ -73,17 +80,18 @@ export async function findStars(qs: Q, now = new Date()): Promise<Stars> {
   ]);
   const per = (j: string | null) => { const v = j ? JSON.parse(j) : {}, g = v.GamesPlayed ?? 0; return { g, p: g ? (v.Points ?? 0) / g : 0, m: g ? (v.Minutes ?? 0) / g : 0 }; };
   const epm = new Map<number, number>(), dpm = new Map<number, number>(); for (const r of rates) { const v = JSON.parse(r.vals); if (r.source === "darko") dpm.set(r.pid, v.dpm); else epm.set(r.pid, v.tot); }
-  const teams: Record<string, (Star & { rank: number })[]> = {}, most = new Map<string, number>(), games = new Map<string, ReturnType<typeof recentGames>>();
+  const teams: Record<string, { stars: Found[]; rest: Found[] }> = {}, most = new Map<string, number>(), games = new Map<string, ReturnType<typeof recentGames>>();
   const lastPlayed = lastDates(box as any), played = (t: string) => games.get(t) ?? games.set(t, recentGames(box as any, t)).get(t)!;
   for (const r of rows) most.set(String(r.team), Math.max(most.get(String(r.team)) ?? 1, per(r.v).g));
   for (const r of rows) {
     const v = per(r.v), pv = per(r.pv), f: StarFacts = { name_norm: r.name_norm, epm: epm.get(r.pid) ?? null, dpm: dpm.get(r.pid) ?? null, games: v.g, ppg: v.p, mpg: v.m, prevGames: pv.g, prevPpg: pv.p, prevMpg: pv.m, share: v.g / most.get(String(r.team))! };
-    if (!isStar(f)) continue;
+    if (!r.v && !r.pv) continue; // never played
+    const star = isStar(f), { power, rank } = starPower(f), ppg = v.g >= 5 || !pv.g ? v.p : pv.p;
     let avail: Avail | null = null, later: Avail | null = null;
     if (r.status) { const missed = missedLately(played(String(r.team)), lastPlayed.get(r.pid)); avail = availOf(String(r.status), String(r.c ?? ""), now, r.ra, missed); later = laterOf(avail, String(r.c ?? ""), String(r.lc ?? ""), missed); }
-    (teams[String(r.team)] ??= []).push({ pid: r.pid, ...(r.espn ? { espn: String(r.espn) } : {}), name: r.name, short: shortName(r.name), power: starPower(f).power, rank: starPower(f).rank, followed: FOLLOWED.has(r.name_norm), playing: playingOf(avail), ...(playingOf(later) !== playingOf(avail) ? { later: playingOf(later) } : {}), ...(r.status && doneFor(String(r.c ?? ""), String(r.lc ?? "")) ? { gone: true as const } : {}) });
+    const t = (teams[String(r.team)] ??= { stars: [], rest: [] }); (star ? t.stars : t.rest).push({ pid: r.pid, ...(r.espn ? { espn: String(r.espn) } : {}), name: r.name, short: shortName(r.name), power, rank, ppg: ppg * (0.6 + 0.4 * Math.min(1, f.share)), followed: FOLLOWED.has(r.name_norm), playing: playingOf(avail), ...(playingOf(later) !== playingOf(avail) ? { later: playingOf(later) } : {}), ...(r.status && doneFor(String(r.c ?? ""), String(r.lc ?? "")) ? { gone: true as const } : {}), ...(star ? {} : { fill: true as const }) });
   }
-  return { at: now.toISOString(), report: seen[0]?.t ?? null, teams: Object.fromEntries(Object.entries(teams).map(([t, all]) => [t, topStars(all).map(({ rank, ...s }) => s)])) };
+  return { at: now.toISOString(), report: seen[0]?.t ?? null, teams: Object.fromEntries(Object.entries(teams).map(([t, all]) => [t, [...topStars(all.stars), ...fillTo(all.stars, all.rest)].map(({ rank, ppg, ...s }) => s)])) };
 }
 
 /** Today's list beside the one the day began with: `before` is the last one saved today, or nothing on the day's first run. Someone new to the list starts from what is said now, so he is never news by himself. */
