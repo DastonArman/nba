@@ -1800,6 +1800,29 @@
    ]
   },
   {
+   "id": "styles",
+   "name": "How teams play: all 30 by kind, How they play on a team’s page, and how two styles match up before a game",
+   "kind": "page",
+   "state": "not checked",
+   "pages": [
+    "/stats/styles",
+    "/team/ABBR",
+    "/game/ID"
+   ],
+   "files": [
+    "src/styles.ts",
+    "src/stylespage.ts"
+   ],
+   "tests": [
+    "scripts/styles-test.ts"
+   ],
+   "bar": 1,
+   "proof": "Dec 31: on 493 games the habits repeat from odd to even games (.64 to .95 on offense, .61 to .80 on defense), 3P% does not (.09); how two styles differ says nothing about the winner. Every line for all 30 teams and all 435 pairs checked by rule; drawn at 390 px, the ruler finds nothing.",
+   "estimates": [],
+   "next": "Watch whether the kinds stay put week to week, and tell him when a team changes kind often.",
+   "daston": []
+  },
+  {
    "id": "rim",
    "name": "Rim defense: the list of centers, and the lines on a center’s page",
    "kind": "page",
