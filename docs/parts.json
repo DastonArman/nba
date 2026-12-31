@@ -2101,11 +2101,11 @@
     "scripts/tradepage-test.ts"
    ],
    "bar": 1,
-   "proof": "Dec 31: the facts were gathered from the real rows of the Davis trade, a page written by hand from them passed every check, and a fresh reader told the trade back correctly.",
+   "proof": "Dec 31: the facts were gathered from the real rows of the Davis trade, a page written by hand from them passed every check, and a fresh reader told the trade back correctly. The site then wrote the page itself three times: every line held against its sources, and what read badly became a rule for the writer or a check. A second fresh reader told the third one back correctly.",
    "estimates": [
     {"what": "A team's place if healthy is our own rating", "since": "2026-12-31"}
    ],
-   "next": "Read the first page the site writes by itself, line by line against its sources, then show it to him. From about Jan 12: how the page changes once Davis has played.",
+   "next": "Show him the real page and turn it on after his yes. From about Jan 12: how the page changes once Davis has played.",
    "daston": [
     {
      "day": "2026-12-31",
