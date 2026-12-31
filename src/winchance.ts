@@ -5,7 +5,6 @@
  * Against ESPN's chance at tip on the same 400 games, ESPN was better early in the season (.624 against .642, lower is better, the gap .018 +/- .012) and level once both teams had 10 games (.652 against .655). So before that we say nothing.
  * Once a game starts the page's chance is ESPN's live one, about 8 points from ours on average, so ours is shown before tip only and never beside a score. Never print the margin itself.
  */
-import { opens } from "./ui";
 import type { Side } from "./live";
 
 /** Points: how far a final typically lands from the margin we expected. */
@@ -29,8 +28,5 @@ export function chanceOf(margin: number | null | undefined, g: Teams): { home: n
 export async function readMargin(db: D1Database, id: string): Promise<number | null> {
   return (await db.prepare("SELECT margin FROM pregame_estimates WHERE event_id = ?").bind(id).first<{ margin: number }>().catch((e) => { if (/no such table/.test(String(e))) return null; throw e; }))?.margin ?? null;
 }
-/** The line under the tabs of a game's page before tip, over the headline; it leaves at tip (src/leadsplit.ts holds what the estimate of the score without shooting luck became). Visitor on the left, home on the right. */
-export function chanceRow(c: { home: number; away: number } | null): string {
-  if (!c) return "";
-  return opens("lk", `<b>${c.away}%</b><span>Chance to win<i aria-hidden="true">i</i></span><b>${c.home}%</b>`, "Chance to win", `<p>Our own estimate, from how good each team has been, who is out, home court and rest. It changes with the injury news until tip.</p><p>In past games where it said about 70%, that team won 69% of the time.</p>`);
-}
+/** What a tap on either team's chance says, on the picture of a game's page before tip (src/gamebefore.ts); the chance leaves at tip. */
+export const chanceCard = `<p>Our own estimate, from how good each team has been, who is out, home court and rest. It changes with the injury news until tip.</p><p>In past games where it said about 70%, that team won 69% of the time.</p>`;

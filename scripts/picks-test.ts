@@ -57,9 +57,9 @@ is4(top(facts("norman powell", 0.3, 21, 29, 20), facts("matas buzelis", -1.3, 16
 is4(top(facts("tyler herro", 0.5, 21), facts("ryan rollins", -0.4, 13, 26), facts("domantas sabonis", -0.1, 14, 31), facts("zach lavine", -1.1, 20), facts("darius acuff", -2, 25, 37), facts("darius garland", 1.1, 19, 31), facts("brandon ingram", -0.4, 16, 30), facts("brandon miller", 0.9, 20), facts("kon knueppel", 1.4, 3, 6, 1, [81, 18, 31]), facts("bronny james", -5, 2, 5)), "", "nobody on the Bucks, Kings, Clippers or Hornets, his words");
 /* the same query the site runs, on a small database */
 const db = new DatabaseSync(":memory:");
-db.exec(`CREATE TABLE players (player_id INTEGER, name TEXT, name_norm TEXT, team_espn_id TEXT, active INTEGER); CREATE TABLE injury_latest (player_id INTEGER, status TEXT, short_comment TEXT, long_comment TEXT, reported_at TEXT, last_seen TEXT);
+db.exec(`CREATE TABLE players (player_id INTEGER, name TEXT, name_norm TEXT, team_espn_id TEXT, active INTEGER, espn_id TEXT); CREATE TABLE injury_latest (player_id INTEGER, status TEXT, short_comment TEXT, long_comment TEXT, reported_at TEXT, last_seen TEXT);
 CREATE TABLE stat_latest (source TEXT, dataset TEXT, season TEXT, phase TEXT, split TEXT, entity_kind TEXT, entity_id INTEGER, vals TEXT); CREATE TABLE snapshots (snapshot_id INTEGER, source TEXT, dataset TEXT, status TEXT, split TEXT, source_as_of TEXT); CREATE TABLE stat_rows (snapshot_id INTEGER, entity_kind TEXT, entity_id INTEGER, vals TEXT);`);
-const add = (id: number, name: string, norm: string, team: string, r: number, ppg: number, inj?: [string, string, string]) => { db.prepare("INSERT INTO players VALUES (?,?,?,?,1)").run(id, name, norm, team);
+const add = (id: number, name: string, norm: string, team: string, r: number, ppg: number, inj?: [string, string, string]) => { db.prepare("INSERT INTO players VALUES (?,?,?,?,1,?)").run(id, name, norm, team, String(9000 + id));
   db.prepare("INSERT INTO stat_latest VALUES ('pbpstats','totals','2026-27','regular','player','player',?,?)").run(id, JSON.stringify({ GamesPlayed: 25, Points: 25 * ppg, Minutes: 25 * 33 }));
   db.prepare("INSERT INTO stat_latest VALUES ('dunksandthrees','epm','2026-27','','','player',?,?)").run(id, JSON.stringify({ tot: r })); if (inj) db.prepare("INSERT INTO injury_latest(player_id, status, short_comment, reported_at, last_seen) VALUES (?,?,?,?,?)").run(id, ...inj, "2026-12-27T17:30Z"); };
 add(1, "Stephen Curry", "stephen curry", "9", 6.1, 29, ["Day-To-Day", "Curry is probable for Sunday's game against the Timberwolves due to right elbow injury management.", "2026-12-27T00:52Z"]);
@@ -70,6 +70,7 @@ add(5, "Bench Player", "bench player", "9", -1, 6);
 const noon = new Date("2026-12-27T17:35:00Z"), qs = async (sql: string, b: unknown[] = []) => db.prepare(sql).all(...(b as any[])) as any[];
 const main = async () => {
   const f = await findStars(qs, noon), is = (t: string) => f.teams[t]?.map((s) => `${s.short} ${s.playing}`).join();
+  ok(Object.values(f.teams).flat().every((s) => s.espn === String(9000 + s.pid)), "each star has the id of his page");
   ok(is("9") === "Steph playing" && is("16") === "Ant out" && is("13") === "Luka doubtful", `Dec 27 as ESPN had it: ${JSON.stringify(f.teams)}`);
   ok(is("27") === "AD maybe", "a note about yesterday's game says nothing about today");
   { // practice run for taking EPM out (docs/sources.json): with DARKO alone the same men are stars
