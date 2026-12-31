@@ -106,14 +106,14 @@ export function whoIsHe(f: Facts): string {
 export function hurtLabel(word: string, part: string, back: string, note: string): [string, string] {
   const of = part ? `, ${part}` : "", say = (b: string, t: string): [string, string] => (textWidth(b + ".", 16, 700) + textWidth(` ${t}`, 16, 600) <= 326 ? [b, t] : [b, ""]), low = back && back[0].toLowerCase() + back.slice(1);
   if (back === "Next season") return [`Out for the season${of}`, ""];
-  const head = `${word}${of}`, w = /^(Maybe|Likely|Doubtful|Not) (.+)$/.exec(back);
-  if (w) return w[1] === "Not" ? (word === "Out" ? say(head, "No return date yet") : [head, ""]) : w[1] === "Doubtful" ? [head, ""] : say(head, `${w[1] === "Maybe" ? "Could" : "Should"} play ${w[2]}`);
+  const head = `${word}${of}`, w = /^(Maybe|Likely|Doubtful|Out) (.+)$/.exec(back);
+  if (w) return w[1] === "Out" ? (word === "Out" ? say(head, "No return date yet") : [head, ""]) : w[1] === "Doubtful" ? [head, ""] : say(head, `${w[1] === "Maybe" ? "Could" : "Should"} play ${w[2]}`);
   if (word !== "Out" || !back) return [head, ""];
   if (back === "No date yet") return say(head, "No return date yet");
-  if (/^(Early|Mid|Late)\b/.test(back)) return say(head, `${/\b(aim|hop|target)/i.test(note) ? "Aiming for" : /\b(could|may|might|possib)/i.test(note) ? "Maybe back" : "Back"} ${low}`);
+  if (/^(Early|Mid|Late)\b/.test(back)) return say(head, `${/\b(aim|hop|target)/i.test(note) ? "Aiming for" : /\b(could|may|might|possib)/i.test(note) ? "Could return" : "Should return"} ${low}`);
   if (/^All-Star/.test(back)) return say(head, "Not before the All-Star break");
   if (/ or later$/.test(back)) return say(head, `Not before ${back.replace(/ or later$/, "")}`);
-  if (/^[A-Z][a-z]{2} \d/.test(back)) return say(head, `Back around ${back}`);
+  if (/^[A-Z][a-z]{2} \d/.test(back)) return say(head, `Could return ${back}`);
   return say(head, back);
 }
 

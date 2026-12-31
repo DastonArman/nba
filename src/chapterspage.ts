@@ -31,7 +31,7 @@ function chapter(c: Chapter, team: string, now: boolean): string {
 }
 /** What comes next. A return is only said with a date: "weeks from Dec 14" can't be placed by anyone. */
 export function nextLine(s: TeamSeason, now: Date): string {
-  const x = s.next; if (!x) return ""; const when = x.note ? backOn({ c: x.note.c, lc: x.note.lc, ra: x.note.ra, status: x.note.status }, now) : "", under = x.under ?? (/^(?:No |Not |Next |Doubtful|Day to|Week to|Weeks|Months)/.test(when) ? "" : when);
+  const x = s.next; if (!x) return ""; const when = x.note ? backOn({ c: x.note.c, lc: x.note.lc, ra: x.note.ra, status: x.note.status }, now) : "", under = x.under ?? (/^(?:No |Out |Next |Doubtful|Day to|Week to|Weeks|Months)/.test(when) ? "" : when);
   return under ? `<div class="nx">${poster({ pid: x.pid, team: s.id }, 56, true, true)}<span><b>${typo(x.title)}</b><small>${typo(under)}</small></span></div>` : "";
 }
 export function renderSeason(s: TeamSeason, now = new Date()): string {

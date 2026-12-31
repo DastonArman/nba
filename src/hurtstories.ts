@@ -19,10 +19,10 @@ const share = (r: string) => { const [w, l] = r.split("-").map(Number); return w
 /** What `backOn` says, as a sentence. */
 export function backSaid(b: string): string {
   if (b === "Day to day") return "He is day to day."; if (b === "No date yet") return "No date for his return yet."; if (b === "Next season") return "He is out for the season.";
-  if (/^Maybe /.test(b)) return `He may play ${b.slice(6)}.`; if (/^Likely /.test(b)) return `He will likely play ${b.slice(7)}.`; if (/^Doubtful /.test(b)) return `He is doubtful for ${b.slice(9)}.`; if (/^Not /.test(b)) return `He won’t play ${b.slice(4)}.`;
+  if (/^Maybe /.test(b)) return `He may play ${b.slice(6)}.`; if (/^Likely /.test(b)) return `He will likely play ${b.slice(7)}.`; if (/^Doubtful /.test(b)) return `He is doubtful for ${b.slice(9)}.`; if (/^Out /.test(b)) return `He won’t play ${b.slice(4)}.`;
 if (b === "Week to week") return "He is week to week."; if (b === "All-Star or later") return "He is out until at least the All-Star break.";
   const long = /^(Weeks|Months) from /.exec(b); if (long) return `He is out for ${long[1].toLowerCase()}.`; if (/ or later$/.test(b)) return `He is out until at least ${b.slice(0, -9)}.`;
-  return `He should be back ${/^[A-Z][a-z]{2} \d/.test(b) ? b.replace(/^(.*) to /, "between $1 and ") : `in ${b[0].toLowerCase()}${b.slice(1)}`}.`;
+  return `He could return ${/^[A-Z][a-z]{2} \d/.test(b) ? b.replace(/^(.*) to /, "between $1 and ") : `in ${b[0].toLowerCase()}${b.slice(1)}`}.`;
 }
 export function hurtStories(men: HurtMan[], teams: TeamsNow | null, now: Date): TopStory[] {
   const out: TopStory[] = [], led = new Set<string>(), short = (m: HurtMan) => shortNames([m.name]).get(m.name) ?? m.name, back = (m: HurtMan) => backSaid(backOn(m, now)), left = () => men.filter((m) => !led.has(m.abbr) && m.worth >= BIG.worth);
