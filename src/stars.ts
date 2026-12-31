@@ -51,7 +51,8 @@ export function starPower(p: StarFacts): { power: number; rank: number; /** All-
   return { power: Math.round(10 * power) / 10, rank: power * (0.6 + 0.4 * Math.min(1, p.share)), won: won.some((h) => h.year === last) ? "now" : won.length ? "before" : "never" };
 }
 /** Points a night to count. Last season's All-Stars get the benefit of a slow start; anyone else has to be worth it now. */
-const BAR = { now: 1.8, before: 2.5, never: 2.7 }, MOST = 4;
+const BAR = { now: 1.8, before: 2.5, never: 2.7 };
+export const MOST = 4;
 export const isStar = (p: StarFacts) => { const s = starPower(p); return FOLLOWED.has(p.name_norm) || NAMED.has(p.name_norm) || s.power >= BAR[s.won]; };
 /** Biggest first, whatever his status tonight. Someone they follow is never the one cut. */
 export function topStars<T extends { rank: number; followed: boolean }>(all: T[]): T[] {
@@ -62,12 +63,24 @@ export function topStars<T extends { rank: number; followed: boolean }>(all: T[]
 /** "Each team needs at least 1-2 ppl lol" (Daston, Dec 31 2026, once the stars were faces on home): a team with fewer than two is filled up with its best known men. Here scoring counts for more
  * than in `starPower`, because these are the names a fan would say: by worth alone the Nets show Day'Ron Sharpe before Trey Murphy. */
 export const LEAST = 2;
-export const fillTo = <T extends { rank: number; ppg: number }>(stars: T[], rest: T[]): T[] => [...rest].sort((a, b) => known(b) - known(a)).slice(0, Math.max(0, LEAST - stars.length));
+export const fillTo = <T extends { rank: number; ppg: number }>(stars: T[], rest: T[], least = LEAST): T[] => [...rest].sort((a, b) => known(b) - known(a)).slice(0, Math.max(0, least - stars.length));
 const known = (m: { rank: number; ppg: number }) => m.rank + m.ppg / 6;
 
 type Found = Star & { rank: number; ppg: number };
+
+/** Daston's own list for a team, in his order (src/mystars.ts). `roster` = everyone on the team when he made it, so a star who comes later is told from one he left out. */
+export interface Own { pids: number[]; roster: number[] }
+/** "I'm def gonna work on the list of "stars" for each team and their exact order" (Daston, Dec 31 2026): his list wins over every rule here. A man who has left the team drops out, a star who has joined since
+ * goes in where his size puts him, and with none of his men left the rules take over again. A man he chose is a star like any other, so `fill` is gone. */
+export function ownStars<T extends { pid: number; rank: number; ppg: number; fill?: true }>(own: Own, all: T[]): T[] | null {
+  const mine = own.pids.flatMap((p) => all.find((m) => m.pid === p) ?? []).map(({ fill, ...m }) => m as T); if (!mine.length) return null;
+  for (const m of all.filter((x) => !x.fill && !own.roster.includes(x.pid)).sort((a, b) => b.rank - a.rank)) { const at = mine.findIndex((x) => x.rank < m.rank); mine.splice(at < 0 ? mine.length : at, 0, m); }
+  return [...mine, ...fillTo(mine, all.filter((x) => !mine.some((m) => m.pid === x.pid)), Math.min(LEAST, own.pids.length))].slice(0, MOST);
+}
+/** Someone he can pick from, best known first. */
+export interface Listed { pid: number; name: string }
 /** Every team's stars with today's status, best first. Cheap enough for every ten minutes: a few thousand rows. */
-export async function findStars(qs: Q, now = new Date()): Promise<Stars> {
+export async function findStars(qs: Q, now = new Date(), own: Record<string, Own> = {}): Promise<Stars & { men: Record<string, Listed[]> }> {
   const { season, prev } = seasonFor(now), day = (n: number) => new Date(now.getTime() - n * 86400_000).toISOString().slice(0, 10);
   const totals = "SELECT vals FROM stat_latest WHERE source='pbpstats' AND dataset='totals' AND season=? AND phase='regular' AND split='player' AND entity_kind='player' AND entity_id=p.player_id";
   const [rows, rates, box, seen] = await Promise.all([
@@ -85,13 +98,14 @@ export async function findStars(qs: Q, now = new Date()): Promise<Stars> {
   for (const r of rows) most.set(String(r.team), Math.max(most.get(String(r.team)) ?? 1, per(r.v).g));
   for (const r of rows) {
     const v = per(r.v), pv = per(r.pv), f: StarFacts = { name_norm: r.name_norm, epm: epm.get(r.pid) ?? null, dpm: dpm.get(r.pid) ?? null, games: v.g, ppg: v.p, mpg: v.m, prevGames: pv.g, prevPpg: pv.p, prevMpg: pv.m, share: v.g / most.get(String(r.team))! };
-    if (!r.v && !r.pv) continue; // never played
     const star = isStar(f), { power, rank } = starPower(f), ppg = v.g >= 5 || !pv.g ? v.p : pv.p;
     let avail: Avail | null = null, later: Avail | null = null;
     if (r.status) { const missed = missedLately(played(String(r.team)), lastPlayed.get(r.pid)); avail = availOf(String(r.status), String(r.c ?? ""), now, r.ra, missed); later = laterOf(avail, String(r.c ?? ""), String(r.lc ?? ""), missed); }
     const t = (teams[String(r.team)] ??= { stars: [], rest: [] }); (star ? t.stars : t.rest).push({ pid: r.pid, ...(r.espn ? { espn: String(r.espn) } : {}), name: r.name, short: shortName(r.name), power, rank, ppg: ppg * (0.6 + 0.4 * Math.min(1, f.share)), followed: FOLLOWED.has(r.name_norm), playing: playingOf(avail), ...(playingOf(later) !== playingOf(avail) ? { later: playingOf(later) } : {}), ...(r.status && doneFor(String(r.c ?? ""), String(r.lc ?? "")) ? { gone: true as const } : {}), ...(star ? {} : { fill: true as const }) });
   }
-  return { at: now.toISOString(), report: seen[0]?.t ?? null, teams: Object.fromEntries(Object.entries(teams).map(([t, all]) => [t, [...topStars(all.stars), ...fillTo(all.stars, all.rest)].map(({ rank, ppg, ...s }) => s)])) };
+  const by = <T>(f: (t: string, all: Found[]) => T) => Object.fromEntries(Object.entries(teams).map(([t, x]) => [t, f(t, [...x.stars, ...x.rest])]));
+  return { at: now.toISOString(), report: seen[0]?.t ?? null, teams: by((t, all) => ((own[t] && ownStars(own[t], all)) ?? [...topStars(teams[t].stars), ...fillTo(teams[t].stars, teams[t].rest)]).map(({ rank, ppg, ...s }) => s)),
+    men: by((_, all) => all.sort((a, b) => known(b) - known(a)).map((m) => ({ pid: m.pid, name: m.name }))) };
 }
 
 /** Today's list beside the one the day began with: `before` is the last one saved today, or nothing on the day's first run. Someone new to the list starts from what is said now, so he is never news by himself. */
@@ -107,14 +121,17 @@ export function injuryNews(men: Star[]): string {
 
 const KEY = "stars:now", NIGHT = "stars:night:", OLD_MS = 3 * 3600_000;
 /** Cron, every five minutes: works the list out ahead, so a page reads one row. */
-export async function starsTick(env: Env, now = new Date()): Promise<boolean> {
-  if (now.getUTCMinutes() % 5 !== 2 || !env.STATS_DB) return false;
-  const db = env.STATS_DB, [found, last] = await Promise.all([findStars(async (sql, b = []) => (await db.prepare(sql).bind(...b).all<any>()).results, now), env.DB.prepare("SELECT value FROM kb_report WHERE key = ?").bind(NIGHT + nightOf(now)).first<{ value: string }>()]);
+export const starsTick = async (env: Env, now = new Date()): Promise<boolean> => (now.getUTCMinutes() % 5 === 2 && !!env.STATS_DB ? !!(await saveStars(env, now)) : false);
+export const OWN_KEY = "stars:own:", MEN_KEY = "stars:men";
+/** Works the list out and saves it: from the cron, and at once when Daston changes his own (src/mystars.ts). */
+export async function saveStars(env: Env, now = new Date()): Promise<Stars> {
+  const db = env.STATS_DB!, mine = (await env.DB.prepare("SELECT key, value FROM kb_report WHERE key >= ? AND key < ?").bind(OWN_KEY, `${OWN_KEY}~`).all<{ key: string; value: string }>()).results, own = Object.fromEntries(mine.map((r) => [r.key.slice(OWN_KEY.length), JSON.parse(r.value) as Own]));
+  const [{ men, ...found }, last] = await Promise.all([findStars(async (sql, b = []) => (await db.prepare(sql).bind(...b).all<any>()).results, now, own), env.DB.prepare("SELECT value FROM kb_report WHERE key = ?").bind(NIGHT + nightOf(now)).first<{ value: string }>()]);
   const s = since(found, last ? JSON.parse(last.value) : null);
   if (Object.keys(s.teams).length < 12) throw new Error(`stars for only ${Object.keys(s.teams).length} teams`); // the last good list stays, until it is too old to trust
   const save = env.DB.prepare("INSERT OR REPLACE INTO kb_report (key, value) VALUES (?, ?)"), v = JSON.stringify(s);
-  await env.DB.batch([save.bind(KEY, v), save.bind(NIGHT + nightOf(now), v)]); // the second stays as it was when the night ended, for its page later
-  return true;
+  await env.DB.batch([save.bind(KEY, v), save.bind(NIGHT + nightOf(now), v), save.bind(MEN_KEY, JSON.stringify(men))]); // the second stays as it was when the night ended, for its page later
+  return s;
 }
 /** Stars by ESPN team id. Null when the list is missing or hours old: saying nothing beats saying a hurt player is playing. */
 export async function todaysStars(env: Env, now = new Date()): Promise<Stars | null> {
