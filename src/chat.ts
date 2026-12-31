@@ -341,7 +341,7 @@ async function runPack(env: Env, o: { question: string; /** the words as they we
   }
   Object.assign(pl.plan, await extrasOn(env, "", o.question), quick ? { quick: true, once: true } : {}, o.follow?.keep.length ? { keep: o.follow.keep } : {});
   const fresh = await freshOf(env, o.question, pl.plan, o.newest.news, undefined, o.newest.reading).then((f) => f ?? (o.typed !== o.question ? freshOf(env, o.typed, pl.plan, o.newest.news, undefined, o.newest.reading) : null)).catch((e) => { console.warn("fresh news not matched", String(e).slice(0, 200)); return null; }); if (fresh) pl.plan = freshPlan(pl.plan, fresh);
-  o.trace.push({ step: "plan", ms: lap(), plan: pl.plan, fallback: pl.fallback });
+  o.trace.push({ step: "plan", ms: lap(), plan: pl.plan, fallback: pl.fallback, ...(pl.dropped ? { dropped: pl.dropped } : {}) });
   const who = [...pl.plan.players, ...(pl.plan.staff ?? []), ...pl.plan.teams, ...pl.plan.people].slice(0, 3).join(", ");
   o.send({ t: "status", d: who ? `Going through everything on ${who}` : "Going through the library", n: 1, about: aboutLine(pl.plan) });
   const [found, web] = await Promise.all([researchFor(env, pl.plan, o.question), webFor(env, pl.plan, o.question)]);
