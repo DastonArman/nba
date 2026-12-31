@@ -18,7 +18,7 @@ const row = (name: string, page = h) => { const at = page.indexOf(`<b>${name}</b
 
 ok(d.men.every((m) => h.split(`<b>${m.name.replace(/'/g, "’")}</b><small>`).length === 2), "everyone is on it exactly once");
 const names = JSON.parse(/data-names="([^"]*)"/.exec(h)![1].replace(/&quot;/g, '"')) as string[], G = names.map((_, g) => [...h.matchAll(/data-g="(\d)" data-o="(\d+)"/g)].filter((x) => +x[1] === g).length);
-ok(names[0] === "May play Tuesday" && names[2] === "Out Tuesday, no date after that" && G.join() === "19,8,12,22,8,35,4", "the groups and how many", [names, G]);
+ok(names[0] === "May play Tuesday" && names[2] === "Out Tuesday, no return date yet" && G.join() === "19,8,12,22,8,35,4", "the groups and how many", [names, G]);
 ok(["Wembanyama", "Dončić|Doncic", "Leonard", "Curry", "Edwards"].every((x, i) => new RegExp(x).test([...h.matchAll(/<\/svg><span><b>([^<]*)/g)][i][1])), "it opens with the best players first", [...h.matchAll(/<\/svg><span><b>([^<]*)/g)].slice(0, 5).map((x) => x[1]));
 ok(/4-10<i>12-7 with him<\/i>/.test(row("Stephen Curry")) && row("Stephen Curry").includes("Right elbow soreness, Dec 16 to 26") && row("Stephen Curry").includes("bone bruise and is considered day-to-day"), "his card: the record, his other injury, the report's words");
 ok(!v.includes("is considered day-to-day") && row("Stephen Curry", v).includes("Latest report"), "a visitor gets when the report was, never ESPN's sentence");
@@ -27,7 +27,7 @@ ok(row("Jimmy Butler III").includes("Not yet this season") && !row("Jimmy Butler
 ok(!/undefined|NaN|null/.test(h + v) && renderHurt(null, now, true).includes("hasn’t loaded yet"), "nothing missing on the page, and one before the first save");
 ok(renderHurt({ ...d, seen: "2026-12-28T20:00:00Z" }, now, true).includes("as of Monday, 3:00 PM"), "an old report says its day");
 const wed = d.men.map((m, i) => (i ? m : { ...m, c: "X (knee) is questionable for Wednesday's game." })); ok(renderHurt({ ...d, men: wed }, now, true).includes("May play the next game"), "two different days: the group names neither");
-for (const [b, g] of [["Likely tonight", 0], ["Doubtful Friday", 0], ["Not tonight", 2], ["Week to week", 3], ["Jan 18 to 25", 3], ["Weeks from Dec 14", 3], ["Feb 12 to 26", 4], ["Months from Oct 28", 4], ["All-Star or later", 4], ["Next season", 6]] as const) ok(groupOf(b, now) === g, `group of ${b}`, groupOf(b, now));
+for (const [b, g] of [["Likely tonight", 0], ["Doubtful Friday", 0], ["Out tonight", 2], ["Week to week", 3], ["Jan 18 to 25", 3], ["Weeks from Dec 14", 3], ["Feb 12 to 26", 4], ["Months from Oct 28", 4], ["All-Star or later", 4], ["Next season", 6]] as const) ok(groupOf(b, now) === g, `group of ${b}`, groupOf(b, now));
 for (const m of d.men) { const b = backOn(m, now); if (groupOf(b, now) === 4 && /^Jan/.test(b)) ok(false, "January is within a month", b); }
 
 for (const [c, want] of [["Porzingis announced on his social media that he's stepping away from basketball.", false], ["Nickel recorded 11 points (3-11 FG, 1-9 3Pt, 4-5 FT), two rebounds and two steals in 21 minutes during Tuesday's 148-98 preseason loss to the Raptors.", false], ["Lovering will come off the bench in Tuesday's tilt with the 76ers.", false], ["Saunders signed a two-way contract with the Grizzlies on Saturday, Shams Charania of ESPN reports.", false],

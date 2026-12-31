@@ -7,6 +7,7 @@
  * No video list: a "Most watched on YouTube" group was live for a few minutes on Dec 27 2026 and he hated it ("just like highlights and jokes"). Views reward clips, not news.
  * A visitor gets our words and links. The opening lines of an article are shown only to someone signed in: they are another site's words.
  */
+import { tradesOn } from "./tradepage";
 import { briefNews, MISSED_CSS } from "./brief";
 import { TEAMS } from "./briefoff";
 import { bigStories, headline, judge, plain, sizeOf, type BigStory, type Kind } from "./bigstories";
@@ -50,7 +51,7 @@ const DRAWN = 8;
 const SMALL_NEWS = 25;
 
 export interface Article { id: number; title: string; body: string; url: string | null; at: string; source: string }
-export interface NewsRow { /** he has played since: what the box score says took the story's place (`cameBack`) */ back?: { head: string; why: string; at: string } | null; /** its source is an episode, not an article */ ep?: boolean; id: number; title: string; what: string; court: "on" | "off"; rumor: boolean; at: string; size: number; rank: number; team: string | null; game: string | null; link: string | null; source: string | null; experts: string[]; /** the full names of the players in it, for the names fans use */ people?: string[]; pic?: Pic | null; /** one line under the headline: a record without him, minutes that fell */ fact?: string | null; /** the source's headline, when a newer injury report took its place (`overtake`) */ was?: string; kind?: Kind; /** the written headline and why it matters; without them the source's headline stands */ head?: string; why?: string }
+export interface NewsRow { /** a big trade: what it means has a page of its own (src/tradepage.ts) */ trade?: true; /** he has played since: what the box score says took the story's place (`cameBack`) */ back?: { head: string; why: string; at: string } | null; /** its source is an episode, not an article */ ep?: boolean; id: number; title: string; what: string; court: "on" | "off"; rumor: boolean; at: string; size: number; rank: number; team: string | null; game: string | null; link: string | null; source: string | null; experts: string[]; /** the full names of the players in it, for the names fans use */ people?: string[]; pic?: Pic | null; /** one line under the headline: a record without him, minutes that fell */ fact?: string | null; /** the source's headline, when a newer injury report took its place (`overtake`) */ was?: string; kind?: Kind; /** the written headline and why it matters; without them the source's headline stands */ head?: string; why?: string }
 
 /** Words that keep their capital even when an article never writes them mid-sentence. */
 const PROPER = /^(january|february|march|april|june|july|august|september|october|november|december|(mon|tues|wednes|thurs|fri|satur|sun)day|christmas|thanksgiving|all-star|east|west|eastern|western|american|european|olympics?|achilles|all-nba|i)$/i, PLACES = /\b(golden state|new york|new orleans|san antonio|san francisco|los angeles|las vegas|oklahoma city)\b/gi;
@@ -169,6 +170,7 @@ async function newsData(env: Env, now: Date, old: News | null): Promise<News & {
   const names = new Map(people.results.map((p) => [p.key, p])), by = new Map(stories.map((s) => [s.id, s]));
   const rows = newsRows(stories, new Map(items.results.map((i) => [i.id, i])), (ks) => ks.map((k) => teams.get(names.get(k)?.team ?? "")?.nick).find(Boolean) ?? null, now, (k) => { const n = names.get(k); return n && { name: n.name, person: n.kind === "person" }; });
   for (const r of rows) { const l = off.get(r.id); if (l) Object.assign(r, offLink(l.link, r)); }
+  const trades = (await tradesOn(env, rows.filter((r) => r.kind === "trade").map((r) => r.id)).catch(caught("news trade pages"))) ?? new Set<number>(); for (const r of rows) if (trades.has(r.id)) r.trade = true;
   // these change only when another game is saved, so the last ones are kept until then: working one out reads every report of the season
   const same = !!old && !!drawn && old.drawn === drawn, had = new Map((same ? old.rows : []).filter((r) => r.fact !== undefined).map((r) => [`${r.id}|${r.was ?? r.title}`, { pic: r.pic?.k === "face" ? null : r.pic, fact: r.fact }]));
   for (const r of rows.slice(0, DRAWN)) { const k = `${r.id}|${r.title}`; const x = had.get(k) ?? (await picFor(env, r, by.get(r.id)!, names, teams, now).catch(caught("news drawing"))) ?? {}; r.pic = x.pic ?? null; r.fact = x.fact ?? null; }
@@ -257,7 +259,7 @@ function cardOf(r: NewsRow, visitor: boolean): string {
 const rumorOf = (r: NewsRow) => (r.rumor && !r.head ? `<span class="nm">Rumor</span>` : "");
 function row(r: NewsRow, visitor: boolean, page?: string): string {
   const art = r.pic ? (r.pic.k === "face" ? goFace(r.pic.pid, poster(r.pic, 64)) : drawPic(r.pic, `n${r.id}`)) : "", said = [whyOf(r), factOf(r)].filter(Boolean).join(" ");
-  const cls = `nr${art ? (r.pic!.k === "face" ? " two" : " two wide") : ""}`, face = `<span class="nx">${rumorOf(r)}<span class="nh">${headOf(r)}</span>${said && `<span class="nf">${said}</span>`}</span>${art && `<span class="np">${art}</span>`}`, to = page ?? (r.game ? `/game/${r.game}` : "");
+  const cls = `nr${art ? (r.pic!.k === "face" ? " two" : " two wide") : ""}`, face = `<span class="nx">${rumorOf(r)}<span class="nh">${headOf(r)}</span>${said && `<span class="nf">${said}</span>`}</span>${art && `<span class="np">${art}</span>`}`, to = r.trade ? `/trade/${r.id}` : page ?? (r.game ? `/game/${r.game}` : "");
   return `<li class="ns" data-at="${Date.parse(r.at)}" data-s="${r.size}">${to ? `<a class="${cls}" href="${esc(to)}">${face}</a>` : opens(cls, face, headOf(r), cardOf(r, visitor))}</li>`;
 }
 const everyone = (all = 0) => (all ? `<a class="er" href="/hurt"><span>Everyone who’s hurt<u>${all}</u></span></a>` : "");
@@ -269,7 +271,7 @@ function table(hurt: HurtRow[], rows: NewsRow[], visitor: boolean, now: Date, al
     if (h.man) return `<li>${tap(h.pid, inside, "hr", s && { news: { why: `<b>${headOf(s)}</b>${whyOf(s) && `<br>${whyOf(s)}`}`, link: articleOf(s) } })}</li>`;
     return `<li>${s ? opens("hr", inside, headOf(s), cardOf(s, visitor)) : `<a class="hr" href="${playerHref(h.espn)}">${inside}</a>`}</li>`;
   };
-  return hurt.length ? `<section id="hu"><div class="hh"><span>Back</span><i>Without him</i></div><ul class="nl">${hurt.map(line).join("")}</ul>${everyone(all)}</section>` : "";
+  return hurt.length ? `<section id="hu"><div class="hh"><span>Return</span><i>Without him</i></div><ul class="nl">${hurt.map(line).join("")}</ul>${everyone(all)}</section>` : "";
 }
 
 type BriefNews = Awaited<ReturnType<typeof briefNews>>;

@@ -1057,6 +1057,11 @@
    ],
    "daston": [
     {
+     "day": "2026-12-31",
+     "words": "\"back\" here is confusing between the body part and generally when a player is healthy again or returns from injury lol. \"Not tonight\" also weids",
+     "about": "the injury card: a sentence now, and no \"Back\" as a label anywhere"
+    },
+    {
      "day": "2026-12-29",
      "words": "Can it have an expand option somehow to go somewhere to view all injuries across league with info per injury to satisfy all curiosity Deanna would havr",
      "about": "the ask, from Who's hurt on News"
@@ -2067,6 +2072,41 @@
     }, { "day": "2026-12-31", "words": "the most important things we can tell them is, hey, here's what the expert's opinion generally is on that person", "about": "the page now opens with what experts think" }
     , { "day": "2026-12-31", "words": "it doesn't really make sense to say, hey, JJ Redick is one of the best coaches, and what stands out is just, I don't know, his lineup choices", "about": "three stories that were all lineups; now the experts, then whether our numbers agree, the other side and the rest, picked as \"1. Yes, build it\"" }
     , { "day": "2026-12-31", "words": "you should be able to tap on his name and go to his coach page", "about": "every coach’s full name is a link now, and his page leads on to the team’s season, the award race and all 30" }
+   ]
+  },
+  {
+   "id": "tradepage",
+   "name": "What a big trade means: a page opened from News with what each team gets, what could go wrong and where experts split",
+   "kind": "page",
+   "state": "not checked",
+   "pages": [
+    "/trade",
+    "/news/happened"
+   ],
+   "files": [
+    "src/tradepage.ts",
+    "src/tradeview.ts"
+   ],
+   "tests": [
+    "scripts/tradepage-test.ts"
+   ],
+   "bar": 1,
+   "proof": "Dec 31: the facts were gathered from the real rows of the Davis trade, a page written by hand from them passed every check, and a fresh reader told the trade back correctly.",
+   "estimates": [
+    {"what": "A team's place if healthy is our own rating", "since": "2026-12-31"}
+   ],
+   "next": "Read the first page the site writes by itself, line by line against its sources, then show it to him. From about Jan 12: how the page changes once Davis has played.",
+   "daston": [
+    {
+     "day": "2026-12-31",
+     "words": "Still make sure it's cohesive holistic narrative tho even if you show two team posters",
+     "about": "the page of the Davis trade"
+    },
+    {
+     "day": "2026-12-31",
+     "words": "Yes, build it now (card)",
+     "about": "at most $3 a month; he reads the real page before anything goes live"
+    }
    ]
   },
   {
