@@ -24,7 +24,9 @@ export interface WhyBase { players: Map<string, PlayerBase>; teams: Map<string, 
 export const LEAGUE_DEFAULT: LeagueBase = { three: 0.36, rim: 0.66, mid: 0.43, ft: 0.78 };
 
 type F = "threes" | "twos" | "mix" | "oreb" | "to" | "ftall";
-export interface WhyRow { /** a man far above his usual (`farAbove`) */ far?: boolean; side: HA; tag: string; /** what happened, in a sentence: the row on the page opens with it (his pick "Yes, say what happened", Dec 29 2026) */ say?: string; /** the one number behind it, on the right, and what it counts, always printed with it (his words, Dec 29 2026: "You have to say what a number is") */ num?: string; unit?: string; /** the gray line under what happened: the other team's number, or his usual */ under?: string; /** whose number it is, when it is a team's: the jersey beside the row */ of?: HA; /** the stat whose color it takes when it is unusual for an NBA game (src/norms.ts), and whether the row says it is good */ norm?: { k: "three" | "rim" | "rest" | "twos" | "ft" | "to" | "orb"; good: boolean }; /** both teams' numbers in one line, for the slide-up card, chat and the writers */ fact: string; sub: string; call?: string; pts: number; key: string; f?: F; /** a big game by one player: how far past the bar he is (1 = just there) */ big?: number }
+export interface WhyRow { /** a man far above his usual (`farAbove`) */ far?: boolean; side: HA; tag: string; /** what happened, in a sentence: the row on the page opens with it (his pick "Yes, say what happened", Dec 29 2026) */ say?: string; /** the one number behind it, on the right, and what it counts, always printed with it (his words, Dec 29 2026: "You have to say what a number is") */ num?: string; unit?: string; /** the gray line under what happened: the other team's number, or his usual */ under?: string; /** whose number it is, when it is a team's: the jersey beside the row */ of?: HA; /** the stat whose color it takes when it is unusual for an NBA game (src/norms.ts), and whether the row says it is good */ norm?: { k: "three" | "rim" | "rest" | "twos" | "ft" | "to" | "orb"; good: boolean }; /** both teams' numbers in one line, for the slide-up card, chat and the writers */ fact: string; sub: string; call?: string; pts: number; key: string; f?: F; /** a big game by one player: how far past the bar he is (1 = just there) */ big?: number; /** a team's reason: the men behind it, for the picture beside it */ led?: Led }
+/** The two men who did most of what a team's row counts, biggest first, and the gray line for each picture. `one` is there only when the first did about a third of it by himself (`ALONE`) and more than anyone else. */
+export interface Led { ids: string[]; one?: string; two?: string }
 export interface SwingLabel { x: number; text: string; side: HA }
 /** `side` = who the lead belongs to (null = tied). `mid` goes after "leads by 5"; `took` replaces "leads by" when the lead is minutes old. */
 export interface Moved { side: HA | null; mid: string; took?: "took" | "retook" }
@@ -245,7 +247,7 @@ const pc = (x: number) => Math.round(100 * x);
 const ORDQ = (p: number) => (p <= 4 ? `${["1st", "2nd", "3rd", "4th"][p - 1]} quarter` : `start of ${pn(p)}`);
 const pn = (p: number) => (p <= 4 ? `Q${p}` : p === 5 ? "OT" : `${p - 4}OT`);
 
-export interface WhyInput { state: "in" | "post"; period: number; clock: string; home: WhySide; away: WhySide; names: Map<string, string>; wp: { id: string; p: number }[]; evs: Ev[]; /** the plays with shot counts matched to the box score ; see matchBox */ counted?: Ev[]; /** points off turnovers from the box score, so the reasons say what the comparison table says; the play list counts them a little differently */ offTo?: Record<HA, number>; /** the shot model's luck-adjusted score right now, when it is on */ luck?: LuckScore; base: WhyBase }
+export interface WhyInput { state: "in" | "post"; period: number; clock: string; home: WhySide; away: WhySide; names: Map<string, string>; wp: { id: string; p: number }[]; evs: Ev[]; /** the plays with shot counts matched to the box score ; see matchBox */ counted?: Ev[]; /** points off turnovers from the box score, so the reasons say what the comparison table says; the play list counts them a little differently */ offTo?: Record<HA, number>; /** the shot model's luck-adjusted score right now, when it is on */ luck?: LuckScore; /** box score lines: a man's turnovers and offensive rebounds, so a row says what the Players tab says */ lines?: { id: string; oreb: number; to: number }[]; base: WhyBase }
 
 /* ---------- runs ---------- */
 interface Run { side: HA; a: number; b: number; i: number; j: number }
@@ -272,6 +274,26 @@ const teamRow = (r: WhyRow) => !!r.f && !r.key.includes(":");
 
 /** The luck-adjusted score as the threes row says it. */
 const luckLine = (g: WhyInput) => `Shooting luck-adjusted score: ${luckText(g.luck ?? luckScore(boxFrom(g.counted ?? g.evs), g.base, { home: g.home.score, away: g.away.score }), { home: g.home.abbr, away: g.away.abbr })}.`;
+
+/** From this share of it one man stands alone beside a team's reason: "a face when one man did about a third of it", his pick "3. A player, or what happened" and then "1. Two faces" when nobody did, Dec 30 2026. */
+const ALONE = 0.3;
+type Shots = "three" | "rim" | "mid" | "ft";
+/** Who is behind a team's row: makes when it says the shots fall, misses when they don't (and only men who shot above or below their usual), tries, turnovers, rebounds or a run's points otherwise. */
+function ledBy(r: WhyRow, g: WhyInput, box: Box, run: Map<string, number> | null, live: boolean): Led | undefined {
+  if (!r.of) return undefined;
+  const k = r.norm?.k, zs: Shots[] = k === "three" || r.unit === "threes taken" ? ["three"] : k === "rim" || r.unit === "rim shots" ? ["rim"] : k === "rest" || r.unit === "mid-range" ? ["mid"] : k === "ft" ? ["ft"] : k === "twos" ? ["rim", "mid"] : [];
+  const tries = r.key === "mix" || (k === "ft" && /more free throws$/.test(r.say ?? "")), good = r.norm?.good !== false, line = new Map(g.lines?.map((x) => [x.id, x]));
+  const men = [...box.players].filter(([, p]) => p.side === r.of).map(([id, p]) => {
+    const m = zs.reduce((n, z) => n + p[z].m, 0), a = zs.reduce((n, z) => n + p[z].a, 0), over = m - zs.reduce((n, z) => n + p[z].a * rate(g.base, id, z), 0);
+    const n = run ? run.get(id) ?? 0 : k === "to" ? line.get(id)?.to ?? p.to : k === "orb" ? line.get(id)?.oreb ?? p.oreb : tries ? a : good ? m : a - m;
+    return { id, m, a, n, fits: !zs.length || tries || (good ? over > 0 : over < 0), over: Math.abs(over), pts: p.pts };
+  }).filter((x) => x.n > 0 && g.names.has(x.id)), all = men.reduce((n, x) => n + x.n, 0);
+  const l = men.filter((x) => x.fits).sort((a, b) => b.n - a.n || b.over - a.over || b.pts - a.pts || a.id.localeCompare(b.id)), [x, y] = l; if (!x) return undefined;
+  const nm = (q: { id: string }) => g.names.get(q.id)!, both = y ? `${nm(x)} and ${nm(y)}` : "", shot = zs.length && !(tries && r.key === "mix");
+  const one = x.n < 2 || x.n < ALONE * all || (y && y.n === x.n) ? undefined : run ? `${r.under}, with ${x.n} points by ${nm(x)}` : shot ? `${nm(x)} ${live ? "is" : "went"} ${x.m} of ${x.a}` : `${nm(x)} ${live ? "has" : "had"} ${x.n} of them`;
+  const two = !y ? undefined : run ? `${r.under}, with ${x.n + y.n} points by ${both}` : !shot ? `${both} ${live ? "have" : "had"} ${x.n + y.n} of them` : x.m === y.m && x.a === y.a ? `${both} ${live ? "are" : "went"} ${x.m} of ${x.a} each` : `${x.m + y.m} of ${x.a + y.a} from ${both}`;
+  return one || two ? { ids: l.slice(0, 2).map((q) => q.id), ...(one ? { one } : {}), ...(two ? { two } : {}) } : undefined;
+}
 
 /* ---------- main ---------- */
 export function explain(g: WhyInput): Why | null {
@@ -427,7 +449,8 @@ export function explain(g: WhyInput): Why | null {
   /* momentum: the last few minutes live, the stretch that decided it after the final */
   const sc = evs.filter((e) => e.pts > 0 && e.side);
   const run = live ? bestRun(sc, now - 300, 300) : bestRun(sc, 0, 420);
-  const runWho = (r: Run) => { const m = new Map<string, number>(); for (const e of sc.slice(r.i, r.j + 1)) if (e.side === r.side) m.set(e.who, (m.get(e.who) ?? 0) + e.pts); const [id, n] = [...m].sort((x, y) => y[1] - x[1])[0]; return n >= 0.45 * r.a && n >= 5 ? ` ${nm(id)} had ${n} of the ${r.a}.` : ""; };
+  const runMen = (r: Run) => { const m = new Map<string, number>(); for (const e of sc.slice(r.i, r.j + 1)) if (e.side === r.side) m.set(e.who, (m.get(e.who) ?? 0) + e.pts); return m; };
+  const runWho = (r: Run) => { const m = runMen(r), [id, n] = [...m].sort((x, y) => y[1] - x[1])[0]; return n >= 0.45 * r.a && n >= 5 ? ` ${nm(id)} had ${n} of the ${r.a}.` : ""; };
   if (run && !over) {
     const s = run.side, st = sc[run.i], en = sc[run.j], pre = run.i ? sc[run.i - 1] : null, was = pre ? (s === "home" ? pre.home - pre.away : pre.away - pre.home) : 0, is = s === "home" ? en.home - en.away : en.away - en.home;
     const lead = (x: number) => (x > 0 ? `up ${x}` : x < 0 ? `down ${-x}` : "tied");
@@ -466,6 +489,7 @@ export function explain(g: WhyInput): Why | null {
       if (f.length) x.sub += ` ${f.map(say).join(", ")}.`;
       if (but.length) x.sub += ` ${f.length ? "But " : ""}${say(but[0])}.`;
     } }
+  for (const r of pick) if (r.of) { const led = ledBy(r, g, box, r.key === "run" && run ? runMen(run) : null, live); if (led) r.led = led; }
   // leader's reasons first, then the other side's, then fouls; what the headline names opens its group
   const ord = (r: WhyRow) => (r.tag === "Fouls" ? 2 : r.side === ahead ? 0 : 1);
   pick.sort((a, b) => ord(a) - ord(b) || +opens.has(b) - +opens.has(a) || +named.has(b) - +named.has(a) || size(b) - size(a));
