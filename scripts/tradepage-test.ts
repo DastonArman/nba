@@ -26,6 +26,8 @@ const d1 = (db: DatabaseSync): any => { const st = (q: string, a: any[] = []): a
   ok(/weekday/.test(why((d) => { d.next[0].text = "Anthony Davis could play on Saturday."; })), "no weekday, the page is read for weeks");
   ok(/dash/.test(why((d) => { d.question = "They differ – how long can Stephen Curry's Warriors last?"; })), "no dashes");
   { const early = Object.keys(f.takes).find((k) => !f.takes[k].after)!; ok(/before the deal, and experts have talked since/.test(why((d) => { d.takes[0].take = early; })), "an old take isn't passed off as a view of the deal"); }
+  ok(/must name him/.test(why((d) => { d.sides[1].poster = "Help for later"; })) && /say who AJ Dybantsa is/.test(why((d) => { d.sides[1].gain.pop(); })), "a face that wasn't in the trade is named and introduced");
+  ok(/same face twice/.test(why((d) => { d.sides[0].gain[1].who = d.sides[0].gain[0].who; })) && /whole percent/.test(why((d) => { d.sides[0].gain[0].text = "He makes 75.4% there."; })) && /"coverages"/.test(why((d) => { d.sides[0].gain[0].text = "He can play many coverages."; })), "what the first real page got wrong: one face twice, decimals, words a newer fan doesn't know");
   ok(/used twice/.test(why((d) => { d.sides[0].gain[1].num = d.sides[0].gain[0].num; })), "a number stands once");
   ok(whoOf(f, "pick 2032", new Map())?.k === "pick" && whoOf(f, "Wizards", new Map())?.k === "team" && whoOf(f, "Nobody Here", new Map()) === null, "who may stand beside a row");
 
