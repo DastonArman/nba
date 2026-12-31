@@ -9,7 +9,7 @@
  */
 import type { Kind } from "./bigstories";
 import { gameLine, lineLabel, thin, type LineTeam, type Pt } from "./gameline";
-import type { TeamNight } from "./gamelog";
+import { recordOf, type TeamNight } from "./gamelog";
 import type { GameReport } from "./gamereport";
 import { poster } from "./playerart";
 import { LEAD_SPAN, nick, wholeGame } from "./rows";
@@ -23,7 +23,7 @@ export type Pic =
 const SOME = 3, EARLY = 10, LATE = 5, DROP = 0.7, COMEBACK = 10;
 const LEAVING = /\b(away from|part(s|ing)? ways|future|bench\w*|role|minutes|trade|request\w*|buyout|sent home)\b/i;
 const mean = (a: number[]) => Math.round(a.reduce((s, x) => s + x, 0) / a.length);
-const record = (g: TeamNight[]): string => `${g.filter((x) => x.m > 0).length}‑${g.filter((x) => x.m < 0).length}`; // a hyphen that never ends a line: "4-9" is one thing
+const record = (g: TeamNight[]): string => recordOf(g).replace("-", "‑"); // a hyphen that never ends a line: "4-9" is one thing
 
 /** One line under the headline, or null. It names him, and a story about several injured players has none: one man's record would pass for all of theirs. `men`: how many players the story is about. */
 export function playerFact(s: { kind: Kind; title: string }, men: number, who: string, nights: TeamNight[]): string | null {

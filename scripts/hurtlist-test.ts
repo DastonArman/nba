@@ -2,7 +2,7 @@
 import { hurtIs, onlyTraded } from "../src/hurt";
 import * as fs from "fs";
 import { DatabaseSync } from "node:sqlite";
-import { manyNights, teamNights } from "../src/gamelog";
+import { manyNights, recordOf, teamNights } from "../src/gamelog";
 import { FONT_PATH, fontFile } from "../src/font";
 import { buildHurt, groupOf, hurtHtml, isHurt, renderHurt, spells, type HurtList } from "../src/hurtlist";
 import { backOn } from "../src/newshurt";
@@ -73,8 +73,10 @@ ok(d.men.every((m) => isHurt(m.c!)), "nobody real is dropped", d.men.filter((m) 
     const db = new DatabaseSync(":memory:"), put = (night: string, home: string, away: string, hs: number, as: number, men: [string, string, number][] = []) => db.prepare("INSERT INTO game_reports VALUES ('ok','regular','2026-27',?,?,?,?,?,?)").run(night, home, away, hs, as, JSON.stringify({ players: men.map(([side, id, min]) => ({ side, id, min })) }));
     db.exec("CREATE TABLE game_reports (status TEXT, phase TEXT, season TEXT, night TEXT, home TEXT, away TEXT, home_score INT, away_score INT, facts TEXT)");
     put("2026-11-01", "BKN", "BOS", 90, 100, [["away", "8", 20]]); put("2026-11-03", "BKN", "NO", 99, 100, [["away", "7", 30]]); put("2026-11-05", "NO", "BOS", 90, 100, [["home", "7", 30]]); put("2026-11-07", "BKN", "BOS", 90, 100, [["away", "8", 0]]); put("2026-11-09", "NO", "BKN", 90, 104, [["away", "7", 33]]); put("2026-11-11", "BKN", "MIA", 110, 104, [["home", "7", 0]]);
+    db.prepare("INSERT INTO game_reports VALUES ('ok','regular','2026-27','2026-11-12','MIA','BOS',100,90,?)").run(JSON.stringify({ home: { record: "" }, players: [{ side: "away", id: "8", min: 20 }] })); // the Cup final
     const q = async (s: string, b: unknown[] = []) => db.prepare(s).all(...(b as any[])) as any[], men = [["7", "BKN"], ["8", "BOS"], ["9", "MIA"], ["7", "NO"]] as const;
     for (const [espn, abbr] of men) { const a = (await manyNights(q, "2026-27", [{ espn, abbr }])).get(espn), b = await teamNights(q, "2026-27", espn, abbr); ok(JSON.stringify(a) === JSON.stringify(b) && (abbr === "NO" || b.length > 0), `${espn} on ${abbr}: the same nights both ways`, [a, b]); }
+    { const g = (await manyNights(q, "2026-27", [{ espn: "8", abbr: "BOS" }])).get("8")!, r = recordOf(g); ok(g.length === 4 && r === "3-0", "the Cup final is in no record", [g, r]); }
     db.exec("CREATE TABLE players (player_id INT, espn_id TEXT, name TEXT, team_espn_id TEXT, active INT); CREATE TABLE teams (espn_id TEXT, abbr TEXT, name TEXT); CREATE TABLE injury_latest (player_id INT, status TEXT, short_comment TEXT, long_comment TEXT, reported_at TEXT, last_seen TEXT); CREATE TABLE injury_history (player_id INT, kind TEXT, short_comment TEXT, reported_at TEXT, seen_at TEXT)");
     db.exec("INSERT INTO players VALUES (1,'7','A Man','17',1),(2,'9','B Man','14',1); INSERT INTO teams VALUES ('17','BKN','Brooklyn Nets'),('14','MIA','Miami Heat'); INSERT INTO injury_latest VALUES (1,'Out','Man (knee) is out for Tuesday''s game.','','2026-12-28T20:00Z','2026-12-29T07:00Z'),(2,'Out','Man signed a contract.','','2026-12-28T20:00Z','2026-12-29T07:00Z'); INSERT INTO injury_history VALUES (1,'set','Man (wrist) is out.','2026-12-10T20:00Z','2026-12-10T21:00Z')");
     const b = await buildHurt(q, q, new Map([["A Man|BKN", 2]]), now), m = b.men[0]; ok(b.men.length === 1 && m.nick === "Nets" && m.last === "2026-11-09" && m.off === "1-1" && m.on === "1-0" && m.worth === 2 && m.also[0].what === "wrist" && b.seen === "2026-12-29T07:00Z", "worked out from the databases", b);

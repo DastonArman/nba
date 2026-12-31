@@ -10,6 +10,8 @@
  * one on some night and 13 were gone by Dec 30. Even so shuffled seasons give the league about two, and he was told.
  * NEVER SAY WHY WITHOUT A FACT: on 492 games streaks were no more common than in shuffled seasons, and teams were only 2.6 +/- 1.3 points worse without a star (worse in 14 of 23), so it is always "without him", never "because", and a streak is never called getting better.
  */
+import { chapterStories } from "./chapterstories";
+import type { TopStory } from "./topstories";
 import type { Env } from "./ingest";
 import { seasonOf } from "./live";
 import { luckOff } from "./luckswitch";
@@ -21,7 +23,7 @@ import { knownMen, seasonGames, worth } from "./teamrating";
 
 const KEY = "chapters:latest";
 /** Raise when a rule, a word or what is saved changes. */
-export const CHAPTERS_V = 2;
+export const CHAPTERS_V = 4;
 const OUT = 6, RUN = 7, LEAST = 4, REST = 6, BIG = 1.5, /** his part of a deal that is worth a face */ FACE = 0.3, COURT = 2;
 
 /** One finished game. `men`: ESPN id, side, minutes, points. `d` = the margin when it was decided, `luck` = without shooting luck; home minus away, both. */
@@ -47,8 +49,8 @@ export interface Chapter {
 }
 export interface TeamSeason { id: string; abbr: string; nick: string; w: number; l: number; ch: Chapter[]; next: { pid: number; title: string; /** said by the page, the day it is read */ note?: Note; under?: string } | null }
 /** One team's line on the page of all thirty. */
-export interface LeagueRow { id: string; abbr: string; nick: string; a: string; /** which group it is in */ kind: Chapter["kind"]; /** the chapter in one line, the same shape for all of a group */ line: string; w: number; l: number; /** the record before it, null when it is the whole season */ was: string | null; pid: number; gray: boolean }
-export interface Chapters { v: number; sig: string; season: string; through: string; swings: Record<string, string>; stars: Record<string, StarNow[]>; league: LeagueRow[]; teams: Record<string, TeamSeason> }
+export interface LeagueRow { id: string; abbr: string; nick: string; a: string; /** which group it is in */ kind: Chapter["kind"]; /** the chapter in one line, the same shape for all of a group */ line: string; w: number; l: number; /** the record before it, null when it is the whole season */ was: string | null; pid: number; gray: boolean; /** most of it was shooting luck */ luck?: true }
+export interface Chapters { v: number; sig: string; season: string; through: string; swings: Record<string, string>; stars: Record<string, StarNow[]>; league: LeagueRow[]; /** the stories on top of the page of all thirty (src/chapterstories.ts) */ told?: TopStory[]; teams: Record<string, TeamSeason> }
 
 const W = "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty".split(" "), num = (n: number) => W[n] ?? String(n), /** inside a sentence */ few = (n: number) => (n <= 10 ? W[n] : String(n)), cap = (s: string) => s[0].toUpperCase() + s.slice(1);
 const day = (d: string) => new Date(d + "T12:00:00Z").toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" }), mean = (x: number[]) => x.reduce((a, b) => a + b, 0) / x.length;
@@ -204,15 +206,15 @@ function lineOf(c: Chapter, whole: boolean): string {
   return m ? `${m[2] === "came back" ? `${m[1]} back` : m[2] === "left" ? `${m[1]} gone` : `With ${m[1]}`}${since}` : c.kind === "out" ? `${c.title}${whole ? " most of the season" : since}` : c.title;
 }
 /** Every team's season. `swings` comes back with the new ones in it. */
-export function chaptersOf(d: Input): Pick<Chapters, "teams" | "league" | "swings"> {
+export function chaptersOf(d: Input): Pick<Chapters, "teams" | "league" | "swings" | "told"> {
   const all = gamesOf(d), where: Where = new Map(); for (const [t, L] of all) for (const g of L) for (const e of g.men.keys()) (where.get(e) ?? where.set(e, []).get(e)!).push({ n: g.n, t }); for (const w of where.values()) w.sort((a, b) => a.n.localeCompare(b.n));
   const swings = { ...d.swings }, teams: Record<string, TeamSeason> = {};
   for (const team of d.teams) {
     const L = all.get(team.abbr); if (!L) continue; if (d.rating.size === 30) { const k = swingOf(L.map((g) => g.x)); if (k !== null) swings[team.abbr] = L[k].n; }
     const k = swings[team.abbr] ? L.findIndex((g) => g.n >= swings[team.abbr]) : -1, s = tell(d, team, all, where, k > 0 ? k : null); if (s) teams[team.abbr] = s;
   }
-  const league = Object.values(teams).map((s): LeagueRow => { const c = s.ch[s.ch.length - 1], gray = c.kind === "out", f = (gray ? c.off[0] : c.on[0]) ?? c.off[0]; return { id: s.id, abbr: s.abbr, nick: s.nick, a: c.a, kind: c.kind, line: lineOf(c, s.ch.length === 1), w: c.w, l: c.l, was: s.ch.length === 1 ? null : `${s.w - c.w}-${s.l - c.l}`, pid: f?.pid ?? 0, gray }; }).sort((a, b) => b.w / (b.w + b.l) - a.w / (a.w + a.l) || b.w + b.l - a.w - a.l || a.nick.localeCompare(b.nick));
-  return { teams, league, swings };
+  const league = Object.values(teams).map((s): LeagueRow => { const c = s.ch[s.ch.length - 1], gray = c.kind === "out", f = (gray ? c.off[0] : c.on[0]) ?? c.off[0]; return { id: s.id, abbr: s.abbr, nick: s.nick, a: c.a, kind: c.kind, line: lineOf(c, s.ch.length === 1), w: c.w, l: c.l, was: s.ch.length === 1 ? null : `${s.w - c.w}-${s.l - c.l}`, pid: f?.pid ?? 0, gray, ...(/Most of it was shooting luck/.test(c.text) ? { luck: true as const } : {}) }; }).sort((a, b) => b.w / (b.w + b.l) - a.w / (a.w + a.l) || b.w + b.l - a.w - a.l || a.nick.localeCompare(b.nick));
+  return { teams, league, swings, told: chapterStories(Object.values(teams)) };
 }
 
 const yearBefore = (s: string) => { const y = +s.slice(0, 4) - 1; return `${y}-${String((y + 1) % 100).padStart(2, "0")}`; };
@@ -220,7 +222,7 @@ const yearBefore = (s: string) => { const y = +s.slice(0, 4) - 1; return `${y}-$
 export async function chaptersTick(env: Env, now = new Date()): Promise<"" | "built"> {
   const db = env.STATS_DB; if (!db || now.getUTCMinutes() % 30 !== 23) return ""; const season = seasonOf(now);
   const qk = async (sql: string, b: unknown[] = []) => (await env.DB.prepare(sql).bind(...b).all<any>()).results, qs = async (sql: string, b: unknown[] = []) => (await db.prepare(sql).bind(...b).all<any>()).results;
-  const [done, had, stars, ranks, off, hurt] = await Promise.all([qk("SELECT count(*) n, max(night) night, max(saved_at) at FROM game_reports WHERE status='ok' AND season=? AND phase='regular'", [season]), env.DB.prepare("SELECT json_remove(value,'$.teams','$.league') v FROM kb_report WHERE key = ?").bind(KEY).first<{ v: string }>(), todaysStars(env, now), readRankings(env, now), luckOff(env), qs("SELECT count(*) n, max(reported_at) at FROM injury_latest")]);
+  const [done, had, stars, ranks, off, hurt] = await Promise.all([qk("SELECT count(*) n, max(night) night, max(saved_at) at FROM game_reports WHERE status='ok' AND season=? AND phase='regular'", [season]), env.DB.prepare("SELECT json_remove(value,'$.teams','$.league','$.told') v FROM kb_report WHERE key = ?").bind(KEY).first<{ v: string }>(), todaysStars(env, now), readRankings(env, now), luckOff(env), qs("SELECT count(*) n, max(reported_at) at FROM injury_latest")]);
   if (!done[0]?.n || !stars) return ""; // without today's stars nobody can be called missing: the last one stays
   const old = had ? (JSON.parse(had.v) as Pick<Chapters, "v" | "sig" | "season" | "swings" | "stars">) : null, same = old?.season === season, sig = [CHAPTERS_V, season, done[0].n, done[0].night, done[0].at, ranks?.sig ?? "", off, hurt[0]?.n, hurt[0]?.at, Object.values(stars.teams).flat().filter((s) => !s.fill).map((s) => s.pid).sort().join(",")].join(":"); if (old?.sig === sig) return "";
   const [rows, T, P, sg] = await Promise.all([qk("SELECT event_id id, night, home, away, home_score hs, away_score aws, json_extract(facts,'$.decided.full') d, json_extract(facts,'$.luck.home') - json_extract(facts,'$.luck.away') luck, json_extract(facts,'$.home.record') rec, (SELECT group_concat(json_extract(p.value,'$.id') || ':' || substr(json_extract(p.value,'$.side'),1,1) || ':' || json_extract(p.value,'$.min') || ':' || json_extract(p.value,'$.pts')) FROM json_each(facts,'$.players') p) men FROM game_reports WHERE status='ok' AND season=? AND phase='regular' ORDER BY night", [season]),
@@ -240,4 +242,4 @@ const read = async <T>(env: Env, path: string, now: Date): Promise<{ through: st
   return r?.x && r.season === seasonOf(now) && r.v <= CHAPTERS_V ? { through: r.through, x: JSON.parse(r.x) } : null;
 };
 export const readSeason = async (env: Env, abbr: string, now = new Date()): Promise<TeamSeason | null> => (/^[A-Z]{2,4}$/.test(abbr) ? (await read<TeamSeason>(env, `$.teams.${abbr}`, now))?.x ?? null : null);
-export const readLeague = async (env: Env, now = new Date()): Promise<{ through: string; rows: LeagueRow[] } | null> => { const r = await read<LeagueRow[]>(env, "$.league", now); return r ? { through: r.through, rows: r.x } : null; };
+export const readLeague = async (env: Env, now = new Date()): Promise<{ through: string; rows: LeagueRow[]; told: TopStory[] } | null> => { const [r, t] = await Promise.all([read<LeagueRow[]>(env, "$.league", now), read<TopStory[]>(env, "$.told", now)]); return r ? { through: r.through, rows: r.x, told: t?.x ?? [] } : null; };

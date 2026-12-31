@@ -37,28 +37,30 @@ export async function playerGames(qk: Q, season: string, espnId: string): Promis
   return { games, color: rows[rows.length - 1]?.color ?? null };
 }
 
-export interface TeamNight { night: string; /** his team's margin */ m: number; /** his minutes, null when he didn't play */ min: number | null }
+export interface TeamNight { night: string; /** his team's margin */ m: number; /** his minutes, null when he didn't play */ min: number | null; /** the Cup final: ESPN sends an empty record with it, and the standings leave it out */ cup?: true }
+/** Wins and losses as the standings count them: the one place a list of nights becomes a record. */
+export const recordOf = (g: TeamNight[]): string => { const l = g.filter((x) => !x.cup); return `${l.filter((x) => x.m > 0).length}-${l.filter((x) => x.m < 0).length}`; };
 /** Every game his team has played this season, with or without him. For someone who changed teams, only the games since. */
 export async function teamNights(qk: Q, season: string, espnId: string, team: string): Promise<TeamNight[]> {
   if (!/^\d+$/.test(espnId)) return [];
   const him = "(SELECT json_extract(p.value,'$.side') || ':' || json_extract(p.value,'$.min') FROM json_each(g.facts,'$.players') p WHERE json_extract(p.value,'$.id') = ?2)";
   const [rows, else_] = await Promise.all([
-    qk(`SELECT g.night, g.home, g.home_score hs, g.away_score aws, ${him} him FROM game_reports g WHERE ${FINISHED} AND (g.home = ?3 OR g.away = ?3) ORDER BY g.night`, [season, espnId, team]),
+    qk(`SELECT g.night, g.home, g.home_score hs, g.away_score aws, json_extract(g.facts,'$.home.record') = '' cup, ${him} him FROM game_reports g WHERE ${FINISHED} AND (g.home = ?3 OR g.away = ?3) ORDER BY g.night`, [season, espnId, team]),
     qk(`SELECT max(g.night) night FROM game_reports g WHERE ${FINISHED} AND g.home <> ?3 AND g.away <> ?3 AND instr(g.facts, ?2) > 0`, [season, `"id":"${espnId}"`, team])]);
-  const all = rows.map((r) => { const home = r.home === team, [side, min] = String(r.him ?? "").split(":"); return { night: r.night as string, m: home ? r.hs - r.aws : r.aws - r.hs, min: side === (home ? "home" : "away") && +min > 0 ? +min : null, against: !!r.him && side !== (home ? "home" : "away") }; });
+  const all = rows.map((r) => { const home = r.home === team, [side, min] = String(r.him ?? "").split(":"); return { night: r.night as string, m: home ? r.hs - r.aws : r.aws - r.hs, min: side === (home ? "home" : "away") && +min > 0 ? +min : null, cup: !!r.cup, against: !!r.him && side !== (home ? "home" : "away") }; });
   const from = [else_[0]?.night ?? "", ...all.filter((x) => x.against).map((x) => x.night)].sort().pop()!;
-  return all.filter((x) => x.night > from).map(({ night, m, min }) => ({ night, m, min }));
+  return all.filter((x) => x.night > from).map(({ night, m, min, cup }) => ({ night, m, min, ...(cup ? { cup: true as const } : {}) }));
 }
 
 /** `teamNights` for many players in one read, by ESPN id: the same games by the same rule (scripts/hurtlist-test.ts holds them equal). `moved` collects those who played for another team earlier in the season. */
 export async function manyNights(qk: Q, season: string, men: { espn: string; abbr: string }[], moved?: Set<string>): Promise<Map<string, TeamNight[]>> {
-  const rows = await qk(`SELECT g.night, g.home, g.away, g.home_score hs, g.away_score aws, (SELECT group_concat(json_extract(p.value,'$.id') || ':' || json_extract(p.value,'$.side') || ':' || json_extract(p.value,'$.min')) FROM json_each(g.facts,'$.players') p WHERE json_extract(p.value,'$.id') IN (SELECT value FROM json_each(?2))) men
+  const rows = await qk(`SELECT g.night, g.home, g.away, g.home_score hs, g.away_score aws, json_extract(g.facts,'$.home.record') = '' cup, (SELECT group_concat(json_extract(p.value,'$.id') || ':' || json_extract(p.value,'$.side') || ':' || json_extract(p.value,'$.min')) FROM json_each(g.facts,'$.players') p WHERE json_extract(p.value,'$.id') IN (SELECT value FROM json_each(?2))) men
     FROM game_reports g WHERE ${FINISHED} ORDER BY g.night`, [season, JSON.stringify(men.map((m) => m.espn))]);
-  const games = rows.map((r) => ({ night: r.night as string, home: r.home as string, away: r.away as string, m: r.hs - r.aws, men: new Map(String(r.men ?? "").split(",").filter(Boolean).map((x) => { const [id, side, min] = x.split(":"); return [id, { team: (side === "home" ? r.home : r.away) as string, min: +min || 0 }] as const; })) }));
+  const games = rows.map((r) => ({ night: r.night as string, home: r.home as string, away: r.away as string, m: r.hs - r.aws, cup: !!r.cup, men: new Map(String(r.men ?? "").split(",").filter(Boolean).map((x) => { const [id, side, min] = x.split(":"); return [id, { team: (side === "home" ? r.home : r.away) as string, min: +min || 0 }] as const; })) }));
   return new Map(men.map(({ espn, abbr }) => {
     const before = games.filter((g) => g.men.has(espn) && g.men.get(espn)!.team !== abbr).pop()?.night ?? ""; // another team's box score: only the games since count
     if (before) moved?.add(espn);
-    return [espn, games.filter((g) => g.night > before && (g.home === abbr || g.away === abbr)).map((g) => ({ night: g.night, m: g.home === abbr ? g.m : -g.m, min: g.men.get(espn)?.min || null }))];
+    return [espn, games.filter((g) => g.night > before && (g.home === abbr || g.away === abbr)).map((g) => ({ night: g.night, m: g.home === abbr ? g.m : -g.m, min: g.men.get(espn)?.min || null, ...(g.cup ? { cup: true as const } : {}) }))];
   }));
 }
 

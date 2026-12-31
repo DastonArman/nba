@@ -6,7 +6,7 @@
  */
 import { readAwards, type Awards } from "./awards";
 import { readLeague } from "./chapters";
-import { seasonHref } from "./chapterspage";
+import { seasonHref } from "./links";
 import { caseOf, type Row } from "./coachcase";
 import { HABITS, lastName, readCoaches, shown, type Coaches, type Coach, type CoachView, type Habit, type Man } from "./coaches";
 import { saidOf, type Entry } from "./coachsaid";

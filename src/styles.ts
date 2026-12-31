@@ -38,7 +38,7 @@ const r0 = Math.round, nth = (n: number) => n + (n % 100 > 10 && n % 100 < 14 ? 
 /** "Most threes in the league", "4th fewest threes". */
 const placeSaid = (p: number, what: string) => { const top = p <= 15, q = top ? p : 31 - p, w = top ? "most" : "fewest"; return q === 1 ? `${w === "most" ? "Most" : "Fewest"} ${what} in the league` : `${nth(q)} ${w} ${what}`; };
 /** For each habit: the title when a team does it a lot and when it rarely does, what is counted, the unit beside the number, and the few words for a list (both ways). */
-const SAY: Record<Habit, [much: string, little: string, what: string, unit: string, muchShort: string, littleShort: string]> = {
+export const SAY: Record<Habit, [much: string, little: string, what: string, unit: string, muchShort: string, littleShort: string]> = {
   rim: ["They get to the rim", "They rarely get to the rim", "shots at the rim", "of shots", "often at the rim", "rarely at the rim"], threes: ["They shoot lots of threes", "They shoot few threes", "threes", "of shots", "many threes", "few threes"],
   mid: ["They like the midrange", "They skip the midrange", "midrange shots", "of shots", "lots of midrange", "little midrange"], ast: ["They share the ball", "They go one on one", "points off a pass", "of points", "lots of passing", "little passing"],
   fast: ["They score on the break", "They rarely score on the break", "fast break points", "points a game", "many fast breaks", "few fast breaks"], pace: ["They speed the game up", "They slow the game down", "possessions a game", "possessions", "fast pace", "slow pace"],

@@ -3,15 +3,15 @@
  * The job: what has this team's season been so far, in a minute, for someone who hasn't followed it. Daston's picks, Dec 31 2026: posters, the newest on top; both faces with names while a star is out, whoever led them in color and the star in gray;
  * a tap opens a chapter's games UNDER its poster (over the slide-up card); one line on what comes next, on top; "1. Small" for the newest chapter on the team's page, up high; "1. All rows" for the thirty teams, then grouped by what is going on.
  */
+import { TOP_CSS, topStories, type TopStory } from "./topstories";
 import { readLeague, readSeason, type Chapter, type Face, type LeagueRow, type TeamSeason } from "./chapters";
 import type { Env } from "./ingest";
-import { teamHref } from "./links";
+import { seasonHref, teamHref } from "./links";
 import { backOn } from "./newshurt";
 import { heroColors, poster, standing } from "./playerart";
 import { clockCss, day, POSTER_CSS, POSTER_JS, top, typo } from "./posterpage";
 import { back, emptyPage, goRows, nav, page } from "./ui";
 
-export const seasonHref = (abbr: string) => `${teamHref(abbr)}/season`;
 /** The name of the view, on its tile and its page. */
 export const CHAPTERS = "Season in chapters";
 const MORE = `<svg width="9" height="15" viewBox="0 0 9 15" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1.5 1.5l6 6-6 6"/></svg>`;
@@ -51,7 +51,7 @@ const GROUPS: [string, LeagueRow["kind"][]][] = [["Missing a star", ["out"]], ["
 /** A name, a date and a nickname are never cut in two. */
 const whole = (s: string) => typo(s).replace(/(?<=[A-Z][a-z]+)(?<!\bWith(?:out)?) (?=[A-Z][a-z])/g, "\u00a0").replace(/\b([A-Z][a-z]{2}) (\d+)\b/g, "$1\u00a0$2").replace(/\b\w+-\w+\b/g, "<nobr>$&</nobr>");
 const row = (t: LeagueRow) => `<a class="cr" href="${seasonHref(t.abbr)}"><span class="f${t.gray ? " g" : ""}">${poster({ pid: t.pid, team: t.id }, 48, true, true)}</span><span><b>${typo(t.nick)}</b><small>${whole(t.line)}</small></span><span class="r"><b>${t.w}-${t.l}</b><small>${t.was ? `${t.was} before` : "all season"}</small></span></a>`;
-export const renderLeague = (l: LeagueRow[]): string => `<h1>${CHAPTERS}</h1>${GROUPS.map(([h, k]) => { const x = l.filter((t) => k.includes(t.kind)); return x.length ? `<h2 class="sh">${h}</h2>${x.map(row).join("")}` : ""; }).join("")}`;
+export const renderLeague = (l: LeagueRow[], told: TopStory[] = []): string => `<h1>${CHAPTERS}</h1>${topStories(told)}${GROUPS.map(([h, k]) => { const x = l.filter((t) => k.includes(t.kind)); return x.length ? `<h2 class="sh">${h}</h2>${x.map(row).join("")}` : ""; }).join("")}`;
 
 const MORE_CSS = `.qm{display:flex;align-items:center;gap:7px;font-size:16px;font-weight:700}`;
 export const BLOCK_CSS = `.qb{display:block;text-decoration:none;color:var(--fg);border-bottom:1px solid var(--line);margin:22px 0 20px;padding:0 0 16px;touch-action:manipulation}.qb:active{opacity:.55}.qt{display:grid;grid-template-columns:auto minmax(0,1fr) auto;column-gap:12px;align-items:center}.qt b{display:block;font-size:18px;line-height:1.25}.qt small{display:block;font-size:14px;color:var(--mut)}.qt strong{font-size:22px;font-weight:800;letter-spacing:-.02em;white-space:nowrap}.qx{display:block;font-size:16px;line-height:1.4;margin:10px 0 8px}.qp{display:flex}.qp svg+svg{margin-left:4px}.qp.g svg{filter:grayscale(1)}${MORE_CSS}@media(max-width:350px){.qp svg{width:40px;height:40px}}`;
@@ -64,10 +64,10 @@ ${MORE_CSS}@media(max-width:350px){.sf{gap:0 8px;flex-wrap:wrap}.sf.go{gap:0 12p
 const LEAGUE_CSS = `.sh{font-size:22px;margin:28px 0 8px}h1+.sh{margin-top:20px}.cr{display:grid;grid-template-columns:48px minmax(0,1fr) auto;gap:0 12px;align-items:center;padding:11px 0;border-top:1px solid var(--line);color:var(--fg);text-decoration:none;touch-action:manipulation}.cr:active{opacity:.55}.cr .f{display:flex}.cr .g{filter:grayscale(1)}.cr b{display:block;font-size:18px;font-weight:700;line-height:1.25}.cr small{display:block;font-size:14px;color:var(--mut);line-height:1.35;text-wrap:balance}.cr .r{text-align:right;white-space:nowrap}`;
 
 export const seasonHtml = (s: TeamSeason, now = new Date()): Response => page(`${s.nick} season`, `${nav("none")}${renderSeason(s, now)}`, { css: POSTER_CSS + SEASON_CSS + clockCss(s.id), script: POSTER_JS, about: `The ${s.nick}’ season so far, in chapters` });
-export const leagueHtml = (l: LeagueRow[]): Response => page(CHAPTERS, `${nav("stats")}${back("/stats", "Stats")}${renderLeague(l)}`, { css: LEAGUE_CSS, about: "What each team’s season has been about lately" });
+export const leagueHtml = (l: LeagueRow[], told: TopStory[] = []): Response => page(CHAPTERS, `${nav("stats")}${back("/stats", "Stats")}${renderLeague(l, told)}`, { css: (told.length ? TOP_CSS : "") + LEAGUE_CSS, about: "What each team’s season has been about lately" });
 export async function seasonPage(env: Env, abbr: string, now = new Date()): Promise<Response> {
   const s = await readSeason(env, abbr.toUpperCase(), now); return s ? seasonHtml(s, now) : emptyPage("Not yet", `${nav("none")}<h1>No chapters yet</h1><p class="sub">They start after a team’s first few games.</p>${goRows([teamHref(abbr), "The team’s page"], ["/stats", "Stats"])}`);
 }
 export async function chaptersPage(env: Env, now = new Date()): Promise<Response> {
-  const d = await readLeague(env, now); return d?.rows.length ? leagueHtml(d.rows) : emptyPage(CHAPTERS, `${nav("stats")}<h1>${CHAPTERS}</h1><p class="sub">It starts after each team’s first few games.</p>${goRows(["/stats", "Stats"])}`);
+  const d = await readLeague(env, now); return d?.rows.length ? leagueHtml(d.rows, d.told) : emptyPage(CHAPTERS, `${nav("stats")}<h1>${CHAPTERS}</h1><p class="sub">It starts after each team’s first few games.</p>${goRows(["/stats", "Stats"])}`);
 }
