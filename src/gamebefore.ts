@@ -17,6 +17,7 @@ import { playerHref } from "./links";
 import { who } from "./livewhy";
 import { cutout, duo, hasPoster, heroColors, looks, poster, standing } from "./playerart";
 import { nick } from "./rows";
+import { goFace, manOf, pageButtons } from "./nametap";
 import { shortNames } from "./shortnames";
 import { playingOf, type Playing, type Star } from "./stars";
 import type { Best } from "./statspage";
@@ -190,7 +191,7 @@ export function beforeTip(g: G, t: Tonight, full = ""): string {
   // like the live page, nobody stands alone twice: at his second reason the next man joins him
   const row = (r: Reason) => {
     const b = behind(r, g, t, pairs), own = shown(r), pids = own.length ? own : b ? (b.alone && !was.has(b.pids[0]) ? b.pids.slice(0, 1) : b.pids) : [], team = g[r.man?.of ?? r.of ?? r.side].id; if (b && pids.length === 1) was.add(pids[0]); if (pids.length > 1) pairs.add(pairOf(pids));
-    return opens("hr rr", `${pids.length > 1 ? duo(pids[0], pids[1], team) : poster({ pid: pids[0], team }, 48, true, true)}<span><b>${typo(r.say)}</b><small>${typo(r.under)}</small></span>${r.num === undefined ? "" : `<strong>${typeof r.num === "number" ? placeMark(r.num) : esc(r.num)}<small>${esc(r.unit!)}</small></strong>`}`, typo(r.say), [...r.more, ...(b ? [b.why] : [])].map((x) => `<p>${typo(x)}</p>`).join(""));
+    return opens("hr rr", `${pids.length > 1 ? duo(pids[0], pids[1], team, goFace) : goFace(pids[0], poster({ pid: pids[0], team }, 48, true, true))}<span><b>${typo(r.say)}</b><small>${typo(r.under)}</small></span>${r.num === undefined ? "" : `<strong>${typeof r.num === "number" ? placeMark(r.num) : esc(r.num)}<small>${esc(r.unit!)}</small></strong>`}`, typo(r.say), [...r.more, ...(b ? [b.why] : [])].map((x) => `<p>${typo(x)}</p>`).join("") + pageButtons([...new Set([...pids, ...(r.man?.pids ?? [])])].flatMap(manOf)));
   };
   return `${head ? `<p class="bhd">${typo(head)}</p>` : ""}${picture(g, t)}${groups.map((x) => `<div class="sec">${typo(x.head)}</div>${x.rows.map(row).join("")}`).join("")}${full ? opens("hr fold", "Full preview", "Full preview", full) : ""}`;
 }

@@ -17,7 +17,7 @@ const board = (h) => /<div id="live"[^>]*>([\s\S]*?)<\/div>(?:<a class="nx rl"[^
 const P = { "/": file("home"), "/news": file("news"), "/news/happened": file("news-happened"), "/news/hurt": file("news-hurt"), "/news/said": file("news-said"), "/hurt": file("hurt"), "/offline": file("offline/index"), "/ask": file("ask"), "/stats": file("stats"), "/stats/teams": file("teams"), "/stats/players": file("players"), "/stats/awards": file("awards"), "/stats/with": file("with"), "/stats/changed": file("changed"), "/stats/rim": file("rim"), "/award/mvp": file("award"), "/award/nba": file("allnba"), "/award/stars": file("allstars"), "/charts": file("charts"), "/player/5041939": file("player"), "/team/det": file("team"), "/team/dal": file("teamtwo"), "/brief": file("brief"), "/history": file("history"), "/account": file("account"), "/account/friends": file("accountfriends"), "/q/1": file("answer") };
 const WEEK = JSON.parse(readFileSync(`${dir}/week.json`, "utf8"));
 const game = file("live").replace('data-src="x"', 'data-src="/api/live/game/1"');
-let noweek = false, grow = "", told = [], asks = [], hits = [], taps = [], build = "v1", down = false, signedOut = false, finish = null, slow = 0, script = null, icon = false, worker = "", hang = false, whose = "daston", extra = "", posts = [], starts = [], ends = "running";
+let slowDay = 0, noweek = false, grow = "", told = [], asks = [], hits = [], taps = [], build = "v1", down = false, signedOut = false, finish = null, slow = 0, script = null, icon = false, worker = "", hang = false, whose = "daston", extra = "", posts = [], starts = [], ends = "running";
 const server = createServer((req, res) => {
   const u = new URL(req.url, "http://x"), path = u.pathname; hits.push(path + u.search); if (down) return req.socket.destroy(); if (hang) return;
   res.setHeader("connection", "close"); // a kept connection that is then cut seems to crash the network part of Safari's engine on Linux ("WebKit encountered an internal error", every request at once), a part no iPhone has. "opened with no signal" failed 70 of 180 tries with kept ones and none of 180 for that reason without (Dec 30 2026)
@@ -27,7 +27,7 @@ const server = createServer((req, res) => {
   if (path === "/login" && req.method === "POST") posts.push(path); if (path === "/login" || path === "/logout") { res.writeHead(302, { location: "/" }); return res.end(); }
   if (path === "/account/friends/link" && req.method === "POST") { posts.push(path); res.writeHead(303, { location: "/account/friends" }); return res.end(); }
   if (path === "/f/mark.png") return send("x", "image/png");
-  if (path === "/api/live/board") return send(extra + (WEEK[u.searchParams.get("day")] ?? board(P["/"])), "text/html", { "x-build": build });
+  if (path === "/api/live/board") return void setTimeout(() => send(extra + (WEEK[u.searchParams.get("day")] ?? board(P["/"])), "text/html", { "x-build": build }), u.searchParams.get("day") ? slowDay : 0);
   if (path.startsWith("/api/live/game/")) return send(/<div id="live"[^>]*>([\s\S]*?)<\/div><\/main>/.exec(game)[1].replace(/<p class="src">/, `${grow}$&`), "text/html", { "x-build": build });
   if (path === "/api/phone") { let b = ""; req.on("data", (d) => (b += d)); return req.on("end", () => { told.push(JSON.parse(b)); res.writeHead(204); res.end(); }); }
   if (path === "/api/taps") { let b = ""; req.on("data", (d) => (b += d)); return req.on("end", () => { taps.push(JSON.parse(b)); send("{}", "application/json"); }); }
@@ -328,6 +328,18 @@ const tests = {
     noweek = true; const n = await visit("/", { motion: true }); await n.p.waitForTimeout(300); await n.p.locator("#live .dayw").click(); await n.p.locator("#live .dayo [data-day]", { hasText: "Tomorrow" }).click(); ok(await n.p.evaluate(() => document.querySelector("#live .zh h2").textContent) === "Monday, December 28", "a day that isn't here yet says its date"); await n.p.waitForFunction(() => /worth/.test(document.querySelector("#live .zh h2").textContent), null, { timeout: 8000 }).catch(() => {}); ok(await n.p.evaluate(() => document.querySelector("#live .zh h2").textContent) === "Four worth watching tomorrow", "and its games follow"); noweek = false; await n.done();
   },
   /** Nights gone by (his picks, Dec 30 2026): last night from the line on top, the calendar opens any older one and any later one. */
+  /** A night weeks away comes from the server (his recording of Jan 14, Dec 31 2026: a second of empty page under a sleeping Lion). */
+  async "a far night"() {
+    const spring = "20270310", far = board(file("homefar")), old = "20261021";
+    try {
+      const t = await visit("/", { motion: true }), { p } = t; await p.waitForTimeout(400); WEEK[spring] = far; WEEK[old] = board(file("homepast")).replace('data-night="20261226"', `data-night="${old}"`);
+      await p.evaluate(() => { window.saw = []; window.jumps = 0; const l = document.getElementById("live"); new MutationObserver(() => { const f = l.firstElementChild, h = l.querySelector(".zh h2"); const now = [f?.dataset.night, l.querySelectorAll(":scope > [data-night] a[href^=\"/game/\"], :scope > [data-night] .vt").length, h?.textContent, l.querySelector(".zh .lion:not(.alt)")?.dataset.pose].join("|"); if (saw.at(-1) !== now) saw.push(now); if (l.querySelector(".zo") && !l.querySelector(".zo").seen) { l.querySelector(".zo").seen = 1; jumps++; } }).observe(l, { childList: true, subtree: true }); });
+      const to = async (d) => { await p.evaluate(() => { saw.length = 0; jumps = 0; }); await p.locator("#live .dayw").click(); await p.locator("#live [data-cal]").click(); await p.waitForTimeout(400); await p.locator(`#sheet [data-day="${d}"]`).click(); const at = Date.now(); await p.waitForFunction((d) => document.querySelector("#live > [data-night]").dataset.night === d, d, { timeout: 5000 }); return Date.now() - at; }, seen = () => p.evaluate(() => saw.filter((x) => !x.startsWith("20261227"))), jumps = () => p.evaluate(() => jumps);
+      slowDay = 200; const ms = await to(spring); await p.waitForTimeout(1500); let l = await seen(); ok(l.every((x) => +x.split("|")[1] > 0), "a night weeks away opens with its games, never empty", l.join(" , ")); ok(ms < 700, "as soon as the calendar is gone", ms); ok(await jumps() === 1, "and she jumps once", await jumps());
+      slowDay = 1500; await to(old); l = await seen(); ok(l.some((x) => x.startsWith(old) && /Wednesday, October 21/.test(x)) && !l.some((x) => x.startsWith(old) && x.endsWith("nap")), "on a slow line the day stands there, and she isn't asleep", l.join(" , ")); await p.waitForFunction(() => document.querySelectorAll("#live a[href^='/game/']").length > 0, null, { timeout: 6000 }); ok(true, "until its games are there"); ok(await jumps() === 1, "with one jump", await jumps());
+      delete WEEK["20270311"]; await t.done();
+    } finally { slowDay = 0; delete WEEK[spring]; delete WEEK[old]; }
+  },
   async "past nights"() {
     const past = board(file("homepast")), old = "20261021", spring = "20270310"; WEEK[spring] = board(file("homefar")); WEEK["20261226"] = past; WEEK[old] = past.replace('data-night="20261226"', `data-night="${old}"`);
     try {
@@ -446,7 +458,8 @@ const tests = {
     for (let i = 0; i < Math.min(n, 4); i++) { const x = names.nth(i), who = await x.evaluate((b) => b.nextElementSibling.content.querySelector("h3").textContent); await x.click(); ok(await p.textContent("#sheet h3") === who && await p.isVisible("#sheet .hk"), "a tap opens his card", who); ok(new URL(p.url()).pathname === "/", "and not the game"); await p.keyboard.press("Escape"); await p.waitForTimeout(350); }
     ok(await spots() === was, "nothing on the page moved");
     const small = await names.evaluateAll((l) => l.map((b) => { const r = b.getBoundingClientRect(); let k = 0; for (let y = -12; y < r.height + 12; y++) { const e = document.elementFromPoint(r.left + r.width / 2, r.top + y); if (e?.closest(".ij") === b) k++; } return r.top > 20 && r.bottom < innerHeight - 90 ? k : 99; }).filter((k) => k < 17)); ok(!small.length, "no name loses its own line to the one above or under it", small.join());
-    const fit = p.locator("#live .hasgo", { has: p.locator(".ps>span:not(.ij)") }).first(), href = await fit.locator(".rowgo").getAttribute("href"); await fit.locator(".ps>span:not(.ij)").first().click({ force: true }); ok(await t.at(href), "a healthy star opens the game"); await t.done();
+    // a healthy star opens his page, the rest of his row the game (his ask, Dec 31 2026)
+    const fit = p.locator("#live .hasgo", { has: p.locator(".ps .toman") }).first(), href = await fit.locator(".rowgo").getAttribute("href"), him = fit.locator(".ps .toman").first(), to = await him.getAttribute("href"); await him.evaluate((a) => (a.href = "/player/5041939")); await him.scrollIntoViewIfNeeded(); const h = await him.boundingBox(); await p.mouse.click(h.x + h.width / 2, h.y + h.height / 2); ok(/^\/player\/\d+$/.test(to) && await t.at("/player/5041939") && await t.same(), "a healthy star opens his page", to); await p.goBack(); await t.at("/"); await fit.locator(".rowgo").click(EDGE); ok(await t.at(href), "the rest of his row opens the game"); await t.done();
   },
   async "the slide-up card"() {
     const t = await visit("/news/happened", { motion: true }), { p } = t, card = () => p.evaluate(() => { const s = document.getElementById("sheet"); return { open: s.open, top: s.getBoundingClientRect().top }; }); await p.evaluate(() => { scrollTo(0, 60); document.querySelector("[data-sheet]").scrollIntoView({ block: "center" }); }); await p.waitForTimeout(200); const y = await t.y();
@@ -538,6 +551,11 @@ const tests = {
       ok(o.top === o.clock && o.top !== "rgb(238, 241, 245)" && o.him, `${name} at ${width}: the team's color, behind the clock too, and the player`, JSON.stringify(o)); ok(early ? o.chart < o.rest : o.chart > o.rest && o.faces === 4, `${name} at ${width}: the graph has its place, and a ranking its faces`, JSON.stringify(o)); ok(o.wide <= width, `${name} at ${width}: nothing sticks out`, o.wide);
       await t.tab("Ask"); await p.waitForTimeout(500); ok(await p.evaluate(() => getComputedStyle(document.querySelector("#clock")).backgroundColor) === "rgb(238, 241, 245)", `${name} at ${width}: the empty box is gray again`); await t.done();
     }
+  },
+  /** His ask (Dec 31 2026): a player's name in an answer opens his page, and coming back shows the answer again. */
+  async "a name in an answer"() {
+    P["/q/9"] = file("answerlong"); const t = await visit("/q/9"), { p } = t, him = p.locator(".ans a.toman").first(), to = await him.getAttribute("href"); ok(/^\/player\/\d+$/.test(to) && (await him.textContent()) === "Şengün", "his name is a link, as it was written", to);
+    await him.evaluate((a) => (a.href = "/player/5041939")); await him.click(); ok(await t.at("/player/5041939") && await t.same(), "a tap opens his page without loading anew"); await p.goBack(); ok(await t.at("/q/9") && await soon(() => p.isVisible(".ans a.toman")), "and back is the answer"); await t.done();
   },
   /** "18. Back on scroll up": out of the way while reading, back on the way up, never on top of its own place at the end. */
   async "the follow-up box comes back on the way up"() {

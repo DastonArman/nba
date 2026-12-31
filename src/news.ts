@@ -23,6 +23,7 @@ import { linesFor, textOf, writeLines, type Line, type Told } from "./newslines"
 import { offLines, type OffLine } from "./offnews";
 import { hurtShort } from "./hurt";
 import { HURT_CARD_CSS, hurtTap } from "./hurtcard";
+import { goFace } from "./nametap";
 import { countHurt, hurtOn } from "./hurtlist";
 import { backOn, pickHurt, soonest, without, withHim, type HurtNote, type HurtRow } from "./newshurt";
 import { playerHref } from "./links";
@@ -254,7 +255,7 @@ function cardOf(r: NewsRow, visitor: boolean): string {
 /** One story, a row of the list. */
 const rumorOf = (r: NewsRow) => (r.rumor && !r.head ? `<span class="nm">Rumor</span>` : "");
 function row(r: NewsRow, visitor: boolean, page?: string): string {
-  const art = r.pic ? (r.pic.k === "face" ? poster(r.pic, 64) : drawPic(r.pic, `n${r.id}`)) : "", said = [whyOf(r), factOf(r)].filter(Boolean).join(" ");
+  const art = r.pic ? (r.pic.k === "face" ? goFace(r.pic.pid, poster(r.pic, 64)) : drawPic(r.pic, `n${r.id}`)) : "", said = [whyOf(r), factOf(r)].filter(Boolean).join(" ");
   const cls = `nr${art ? (r.pic!.k === "face" ? " two" : " two wide") : ""}`, face = `<span class="nx">${rumorOf(r)}<span class="nh">${headOf(r)}</span>${said && `<span class="nf">${said}</span>`}</span>${art && `<span class="np">${art}</span>`}`, to = page ?? (r.game ? `/game/${r.game}` : "");
   return `<li class="ns" data-at="${Date.parse(r.at)}" data-s="${r.size}">${to ? `<a class="${cls}" href="${esc(to)}">${face}</a>` : opens(cls, face, headOf(r), cardOf(r, visitor))}</li>`;
 }
