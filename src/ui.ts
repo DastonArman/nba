@@ -86,9 +86,9 @@ const two = (line: string, full: string) => {
 };
 const BUBBLE = '<path d="M12 4c4.7 0 8.5 3.1 8.5 7s-3.8 7-8.5 7c-1 0-2-.1-2.9-.4L5 19.5l1-3.3C4.5 14.900 3.5 13.100 3.5 11c0-3.900 3.800-7 8.500-7z"/>';
 const TAB = {
-  games: two('<rect x="3" y="5" width="18" height="14" rx="3"/><path d="M12 5v14M7 10.500v3M17 10.500v3"/>', '<path stroke="none" d="M6 4h5v16H6a4 4 0 0 1-4-4V8a4 4 0 0 1 4-4zm7 0h5a4 4 0 0 1 4 4v8a4 4 0 0 1-4 4h-5z"/>'),
+  games: two('<rect x="3" y="5" width="18" height="14" rx="3"/><path d="M12 5v14"/><circle cx="12" cy="12" r="2.600"/>', '<rect x="2" y="4" width="20" height="16" rx="4" stroke="none"/><path d="M12 4v16" stroke="#fff" stroke-width="1.800"/><circle cx="12" cy="12" r="2.800" fill="none" stroke="#fff" stroke-width="1.800"/>'),
   news: two('<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 9h8M8 13h8M8 17h4"/>', '<path stroke="none" fill-rule="evenodd" d="M7 3h10a4 4 0 0 1 4 4v10a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V7a4 4 0 0 1 4-4zm1 5a1 1 0 0 0 0 2h8a1 1 0 0 0 0-2zm0 4a1 1 0 0 0 0 2h8a1 1 0 0 0 0-2zm0 4a1 1 0 0 0 0 2h4a1 1 0 0 0 0-2z"/>'),
-  stats: two('<rect x="4" y="12" width="4" height="8" rx="1.200"/><rect x="10" y="4" width="4" height="16" rx="1.200"/><rect x="16" y="9" width="4" height="11" rx="1.200"/>', '<g stroke="none"><rect x="3.200" y="11.200" width="5.600" height="9.600" rx="1.800"/><rect x="9.200" y="3.200" width="5.600" height="17.600" rx="1.800"/><rect x="15.200" y="8.200" width="5.600" height="12.600" rx="1.800"/></g>'),
+  stats: two('<path d="M3.500 20v-7.500H9V4.500h6v5h5.500V20z"/><path d="M9 12.500V20M15 9.500V20"/>', '<path d="M3.500 20v-7.500H9V4.500h6v5h5.500V20z"/><path d="M9 12.500V20.500M15 9.500V20.500" stroke="#fff" stroke-width="1.400" stroke-linecap="butt"/>'),
   ask: two(BUBBLE, BUBBLE),
 };
 export const nav = (on: "games" | "news" | "stats" | "ask" | "none") => {
