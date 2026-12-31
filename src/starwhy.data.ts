@@ -16,7 +16,7 @@ const DUNC = "Dunc’d On", PRIME = "Dunc’d On Prime", LOWE = "The Zach Lowe S
 
 export const STARS: Record<number, Star> = {
   // Cooper Flagg
-  113: { team: "6", title: "At 20, he already runs the offense", say: "{pts} points a game too, up from {pts-}.", if: "p.ast>=88 p.load>=90 ast>=6.5 pts>=25", nums: { cap: "Assists a game", key: "ast" },
+  113: { team: "6", title: "At 20, he passes like a point guard", say: "{pts} points a game too, up from {pts-}.", if: "p.ast>=88 p.load>=90 ast>=6.5 pts>=25", nums: { cap: "Assists a game", key: "ast" },
     rows: [{ title: "He lives at the free throw line", text: "{fta} free throws a game, up from {fta-}. Hardly anyone in the league takes more.", if: "p.fta>=93 fta>=7.5" }, { title: "He does it without a good three", text: "He makes {tp} of them. At the rim he makes {rimP}, up from {rimP-} last season.", if: "p.tp<=40 rimP>=68" }],
     ask: "How good can he get?", verdict: "Maybe one of the very best. His jump shot decides how far.",
     said: [s("Nate Duncan", "He gets to the rim and finishes", "Only LeBron and Luka carried an offense like this at 20. It may be the best season anyone that age has had.", DUNC, "31"), s("Danny Leroux", "His jump shot is still a question", "So it’s possible, but not likely, that he can be the best man on offense for a team that wins the title.", PRIME, "24")] },
