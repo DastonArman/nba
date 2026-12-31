@@ -16,6 +16,7 @@ import { livePart } from "./offline";
 import { MOTION_CSS, MOTION_JS } from "./motion";
 import { LEAD_SPAN, inksOf, nick, ROWS_CSS, wholeGame } from "./rows";
 import { planHtml, readPlan, PLAN_CSS } from "./gameplan";
+import { ideaFor, ideaLine, LINE_CSS } from "./weekidea";
 import { COST_CSS, costRows } from "./injurycost";
 import { STEP_CSS, stepLine } from "./pairpage";
 import { readPairs, stepsUp } from "./pairs";
@@ -674,7 +675,7 @@ async function gameView(env: Env, id: string, opts: GameOpts): Promise<{ html: s
   const men = (g: LiveGame) => gameMen(env, g, done?.season ?? seasonOf(now)).catch((e) => { console.warn("players on a game page:", e); return {}; });
   const norms = readNorms(env, done?.season ?? seasonOf(now)).catch(caught("game norms"));
   const breaks = readBreaks(env, done?.season ?? seasonOf(now)).catch(caught("season breaks"));
-  if (done) { const st = await read, plan = planHtml(await asks, done); return { g: done, html: renderGame(done, st?.status === "ok" && st.read ? renderRead(st.read, done, opts.visitor, undefined, !!plan) : "", await story, "", (await breaks) ?? null, plan, (await norms) ?? null, await men(done), (await looked)?.get(id)?.margin) }; }
+  if (done) { const week = ideaFor(env, done.start).catch(caught("game page week idea")), st = await read, plan = planHtml(await asks, done), idea = ideaLine(await week, done); return { g: done, html: renderGame(done, st?.status === "ok" && st.read ? renderRead(st.read, done, opts.visitor, undefined, !!plan) : "", await story, "", (await breaks) ?? null, idea + plan, (await norms) ?? null, await men(done), (await looked)?.get(id)?.margin) }; }
   // Everything else at once, because each wait after another is time on the page he tapped from (2.5 seconds for Celtics at Bulls, Dec 30 2026). A game with a saved margin is on today's list, so the scoreboard isn't asked first.
   const saved = readMargin(env.DB, id).catch(caught("chance to win")), fetcher = opts.fetcher ?? fetch;
   const absent = readNow(env, now).catch(caught("game page absences")); const pairs = readPairs(env, now).catch(caught("game page pairs"));
@@ -682,7 +683,7 @@ async function gameView(env: Env, id: string, opts: GameOpts): Promise<{ html: s
   if ((await saved) == null && !(await onBoard(id, fetcher, now))) return { html: NOT_TONIGHT };
   try {
     const g = await loadGame(env, id, fetcher, now);
-    const [st, teams, duos, hurt] = await Promise.all([read, absent, pairs, g.state === "post" ? undefined : tapsFor(env, [g], now, !!opts.visitor)]), side = (s: "away" | "home") => ({ id: g[s].id, abbr: g[s].abbr, name: nick(g[s]) }), before = g.state === "pre", has = st?.status === "ok" && st.read ? st.read : null;
+    const [st, teams, duos, hurt, week] = await Promise.all([read, absent, pairs, g.state === "post" ? undefined : tapsFor(env, [g], now, !!opts.visitor), ideaFor(env, g.start).catch(caught("game page week idea"))]), side = (s: "away" | "home") => ({ id: g[s].id, abbr: g[s].abbr, name: nick(g[s]) }), before = g.state === "pre", has = st?.status === "ok" && st.read ? st.read : null;
     const costs: Costs | undefined = before && teams ? (out) => costRows(teams, { away: side("away"), home: side("home") }, out, (abbr, men) => (duos ? stepLine(stepsUp(duos, String(g[g.away.abbr === abbr ? "away" : "home"].id), men.map((m) => ({ name: m.name, out: m.avail === "out" || m.avail === "doubtful" })))) : ""), hurt) : undefined; // once it starts the list is just who isn't playing
     const plan = planHtml(await asks, g, before ? st?.read?.out : []); let note = "";
     if (has) note = "";
@@ -694,10 +695,10 @@ async function gameView(env: Env, id: string, opts: GameOpts): Promise<{ html: s
     if (before) {
       const p = has ? readParts(has, g, opts.visitor, costs, !!plan, hurt) : null;
       const [seats, margin, b2b, stars, people, pids, both, styles, out] = await Promise.all([places, saved, tired, stars0, people0, faces, menFor(env, [g.away.id, g.home.id], seasonOf(now)).catch(caught("game page men")), styles0, p ? p.out : whosOut(env, g, now, costs, hurt).catch((e) => { console.warn("who's out:", e); return ""; })]);
-      const game = beforeTip(g, { margin: margin ?? null, b2b: b2b ?? null, asks: (await asks) ?? null, pids: pids ?? {}, stars: stars?.teams ?? null, best: people?.best ?? [], now: teams ?? null, men: both ?? null, styles: styles ?? null, tap: hurt, said: /^.+?[.!?](?=\s+[A-Z]|$)/s.exec(p?.verdict ?? "")?.[0] }, `${p?.verdict ? `<p class="pv">${esc(p.verdict)}</p>` : ""}${plan}${p?.watch ?? ""}${p?.foot ?? ""}`);
+      const game = beforeTip(g, { margin: margin ?? null, b2b: b2b ?? null, asks: (await asks) ?? null, pids: pids ?? {}, stars: stars?.teams ?? null, best: people?.best ?? [], now: teams ?? null, men: both ?? null, styles: styles ?? null, tap: hurt, said: /^.+?[.!?](?=\s+[A-Z]|$)/s.exec(p?.verdict ?? "")?.[0] }, `${p?.verdict ? `<p class="pv">${esc(p.verdict)}</p>` : ""}${plan}${p?.watch ?? ""}${p?.foot ?? ""}`, ideaLine(week, g, Object.values(stars?.teams ?? {}).flat().some((s) => s.pid === week?.found.pid && (s.playing === "out" || s.playing === "doubtful"))));
       return { g, html: renderGame(g, { game, teams: placeSheet(g, seats ?? null) + (p?.season ?? "") + matchup(g, (await breaks) ?? null), players: out + (p?.players ?? "") }) };
     }
-    return { g, html: renderGame(g, has ? renderRead(has, g, opts.visitor, undefined, !!plan, hurt) : "", null, await boxFor(env, g, opts.fetcher ?? fetch, now), null, plan + (note === WRITING ? `<div class="src">${WRITING}</div>` : note), (await norms) ?? null, await men(g), (await looked)?.get(id)?.margin) };
+    return { g, html: renderGame(g, has ? renderRead(has, g, opts.visitor, undefined, !!plan, hurt) : "", null, await boxFor(env, g, opts.fetcher ?? fetch, now), null, ideaLine(week, g) + plan + (note === WRITING ? `<div class="src">${WRITING}</div>` : note), (await norms) ?? null, await men(g), (await looked)?.get(id)?.margin) };
   } catch (e) { return { html: errBox(e) }; }
 }
 
@@ -757,5 +758,5 @@ export function gameLink(g: Pick<LiveGame, "home" | "away" | "state" | "start">,
 }
 export async function gamePage(env: Env, id: string, opts: GameOpts = {}) {
   const { html: frag, g } = await gameView(env, id, opts), q = opts.peek ? "?story=1" : "";
-  return page(g ? `${g.away.short} vs ${g.home.short}` : "Game", `${nav("games")}<div id="live" data-src="/api/live/game/${esc(id)}${q}">${livePart(frag)}</div>`, { link: g && gameLink(g, opts.now ?? new Date()), css: LIVE_CSS + READ_CSS + HURT_CARD_CSS + COST_CSS + STEP_CSS + PLAN_CSS + STORY_CSS + ASK_BOX_CSS, script: GAME_JS });
+  return page(g ? `${g.away.short} vs ${g.home.short}` : "Game", `${nav("games")}<div id="live" data-src="/api/live/game/${esc(id)}${q}">${livePart(frag)}</div>`, { link: g && gameLink(g, opts.now ?? new Date()), css: LIVE_CSS + READ_CSS + HURT_CARD_CSS + COST_CSS + STEP_CSS + PLAN_CSS + LINE_CSS + STORY_CSS + ASK_BOX_CSS, script: GAME_JS });
 }

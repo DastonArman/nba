@@ -31,9 +31,9 @@ const storyRow = (s: FrontStory & { big: boolean }, i: number) => { const art = 
 const hurtLine = (h: FrontHurt) => `<span class="fr fh">${poster({ pid: h.pid, team: h.team }, 40, true, true)}<span>${typo(h.name)}${h.what ? `<small>${typo(h.what[0].toUpperCase() + h.what.slice(1))}</small>` : ""}</span><em>${esc(h.back)}</em></span>`;
 const quoteTile = (q: Quoted) => { const c = heroColors(q.face?.team); return `<a class="ft fq" href="/news/said" style="background:${c.back};color:${c.ink}"><h2>What players said</h2><span class="fs"><span><q>${typo(q.text)}</q><small>${esc(q.who)}</small></span><span class="fm">${cutout(q.face ?? { pid: null }, c.jersey, 92)}${mics(c.back)}</span></span></a>`; };
 
-export function newsFront(x: { lion: Lion | null; missed: string; stories: FrontStory[]; hurt: FrontHurt[]; quotes: Quoted[] }, now: Date): string {
+export function newsFront(x: { lion: Lion | null; missed: string; stories: FrontStory[]; hurt: FrontHurt[]; quotes: Quoted[]; /** this week’s idea as a tile, src/weekidea.ts */ idea?: string }, now: Date): string {
   const q = frontQuote(x.quotes);
-  return `${x.lion ? lionTile(x.lion) : ""}${x.missed}<a class="ft" href="/news/happened"><h2>What happened</h2>${frontStories(x.stories, now).map(storyRow).join("") || `<span class="fr"><span>No NBA stories in the last three days.</span></span>`}</a>
+  return `${x.lion ? lionTile(x.lion) : ""}${x.missed}${x.idea ?? ""}<a class="ft" href="/news/happened"><h2>What happened</h2>${frontStories(x.stories, now).map(storyRow).join("") || `<span class="fr"><span>No NBA stories in the last three days.</span></span>`}</a>
 ${x.hurt.length ? `<a class="ft" href="/news/hurt"><h2>Who’s hurt</h2>${x.hurt.slice(0, ROWS).map(hurtLine).join("")}</a>` : ""}${q ? quoteTile(q) : ""}`;
 }
 export const FRONT_CSS = `.fl,.ft{box-sizing:border-box;border-radius:18px;text-decoration:none;overflow:hidden;touch-action:manipulation;-webkit-tap-highlight-color:transparent}.fl:active,.ft:active{opacity:.55}.ft{display:block;margin-top:10px;padding:14px 16px 6px;background:var(--pale)}.ft h2{margin:0;font-size:22px}

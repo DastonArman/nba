@@ -31,6 +31,7 @@ import { hasPoster, poster } from "./playerart";
 import { normName } from "../stats/src/norm";
 import { todaysQuotes } from "./pquotes";
 import { PRESS_CSS, pressQuotes, type Quoted } from "./pressquotes";
+import { ideaTile, readIdea, TILE_CSS } from "./weekidea";
 import { firstOf, FRONT_CSS, newsFront, type FrontStory } from "./newsfront";
 import { nick } from "./rows";
 import { readNow } from "./teamsnow";
@@ -283,10 +284,10 @@ function storiesOf(d: News, now: Date, brief: Partial<BriefNews>): { rows: NewsR
 const TOP = 1000;
 const lateNote = (d: News, now: Date) => (d.checked === null || +now / 1000 - d.checked > DAY / 1000 ? `<p class="warn">New stories haven’t loaded for over a day, so this may be out of date.</p>` : "");
 
-export function renderFront(d: News, now: Date, brief: Partial<BriefNews> = {}): string {
+export function renderFront(d: News, now: Date, brief: Partial<BriefNews> = {}, idea = ""): string {
   const { rows, extra } = storiesOf(d, now, brief), of = (r: NewsRow): FrontStory => ({ head: `${rumorOf(r)}${headOf(r)}`, why: r.why ? typo(firstOf(inShort(r.why, r.people ?? []))) : "", art: (n) => (!r.pic ? "" : r.pic.k === "face" ? poster(r.pic, n, true, true) : drawPic(r.pic, `n${r.id}`)), size: r.size, at: Date.parse(r.at) });
   const list = rows.map(of); if (extra) list.splice(1, 0, { head: typo(extra.head), why: typo(firstOf(extra.why)), art: () => "", size: TOP, at: extra.at });
-  return `${topLine("<h1>News</h1>")}${lateNote(d, now)}${newsFront({ lion: brief.lion ?? null, missed: brief.missed ?? "", stories: list, hurt: d.hurt ?? [], quotes: d.quotes ?? [] }, now)}`;
+  return `${topLine("<h1>News</h1>")}${lateNote(d, now)}${newsFront({ lion: brief.lion ?? null, missed: brief.missed ?? "", stories: list, hurt: d.hurt ?? [], quotes: d.quotes ?? [], idea }, now)}`;
 }
 /** The sections with a page of their own under /news/. */
 export const PARTS = { happened: "What happened", hurt: "Who’s hurt", said: "What players said" } as const;
@@ -319,7 +320,7 @@ const FRONT_JS = `try{${since("newsFront", "newsSeen")}if(from)document.querySel
 const LIST_JS = `{const L=document.getElementById("nl");try{${since("newsSeen")}
 if(from&&L){const S=[...L.children],old=s=>s.classList.contains("old");S.forEach(s=>s.classList.toggle("old",+s.dataset.at<=from));if(!S.every(old))L.replaceChildren(...S.filter(s=>!old(s)).sort((a,b)=>b.dataset.s-a.dataset.s||b.dataset.at-a.dataset.at),...S.filter(old));else S.forEach(s=>s.classList.remove("old"))}}catch(e){}}`;
 
-export const newsHtml = (d: News, now: Date, visitor: boolean, brief?: Partial<BriefNews>, part: Part | null = null): Response => part
+export const newsHtml = (d: News, now: Date, visitor: boolean, brief?: Partial<BriefNews>, part: Part | null = null, idea = ""): Response => part
   ? page(PARTS[part], `${nav("news")}${renderPart(part, d, now, visitor, brief)}`, { css: CSS + (part === "hurt" ? HURT_CARD_CSS : part === "said" ? PRESS_CSS : ""), ...(part === "happened" ? { script: LIST_JS } : {}) })
-  : page("News", `${nav("news")}${renderFront(d, now, brief)}`, { css: CSS + MISSED_CSS + FRONT_CSS, script: FRONT_JS });
-export const newsPage = async (env: Env, visitor: boolean, part: Part | null = null, now = new Date()): Promise<Response> => { const [d, brief] = await Promise.all([savedNews(env), part === "hurt" || part === "said" ? undefined : briefNews(env, now)]); return newsHtml(d, now, visitor, brief, part); };
+  : page("News", `${nav("news")}${renderFront(d, now, brief, idea)}`, { css: CSS + MISSED_CSS + FRONT_CSS + (idea ? TILE_CSS : ""), script: FRONT_JS });
+export const newsPage = async (env: Env, visitor: boolean, part: Part | null = null, now = new Date()): Promise<Response> => { const [d, brief, idea] = await Promise.all([savedNews(env), part === "hurt" || part === "said" ? undefined : briefNews(env, now), part ? undefined : readIdea(env, now).catch(caught("news week idea"))]); return newsHtml(d, now, visitor, brief, part, ideaTile(idea ?? null)); };

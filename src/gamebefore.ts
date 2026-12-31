@@ -198,14 +198,14 @@ function styleRows(g: G, t: Tonight, said: string[]): string {
 }
 
 /** The whole tab. `full` = the written preview, behind one row (HTML). */
-export function beforeTip(g: G, t: Tonight, full = ""): string {
+export function beforeTip(g: G, t: Tonight, full = "", /** the week’s idea, when one of these teams shows it (src/weekidea.ts) */ idea = ""): string {
   const head = headOf(g, t), groups = pick(g, t), shown = (r: Reason) => (r.man?.pids ?? []).filter((x): x is number => hasPoster(x)), was = new Set(groups.flatMap((x) => x.rows).map(shown).filter((l) => l.length === 1).flat()), pairs = new Set<string>();
   // like the live page, nobody stands alone twice: at his second reason the next man joins him
   const row = (r: Reason) => {
     const b = behind(r, g, t, pairs), own = shown(r), pids = own.length ? own : b ? (b.alone && !was.has(b.pids[0]) ? b.pids.slice(0, 1) : b.pids) : [], team = g[r.man?.of ?? r.of ?? r.side].id; if (b && pids.length === 1) was.add(pids[0]); if (pids.length > 1) pairs.add(pairOf(pids));
     return opens("hr rr", `${pids.length > 1 ? duo(pids[0], pids[1], team, goFace) : goFace(pids[0], poster({ pid: pids[0], team }, 48, true, true))}<span><b>${typo(r.say)}</b><small>${typo(r.under)}</small></span>${r.num === undefined ? "" : `<strong>${typeof r.num === "number" ? placeMark(r.num) : esc(r.num)}<small>${esc(r.unit!)}</small></strong>`}`, typo(r.say), [...r.more, ...(b ? [b.why] : [])].map((x) => `<p>${typo(x)}</p>`).join("") + pageButtons([...new Set([...pids, ...(r.man?.pids ?? [])])].flatMap(manOf)));
   };
-  return `${head ? `<p class="bhd">${typo(head)}</p>` : ""}${picture(g, t)}${groups.map((x) => `<div class="sec">${typo(x.head)}</div>${x.rows.map(row).join("")}`).join("")}${styleRows(g, t, groups.flatMap((x) => x.rows.map((r) => r.k)))}${full ? opens("hr fold", "Full preview", "Full preview", full) : ""}`;
+  return `${head ? `<p class="bhd">${typo(head)}</p>` : ""}${picture(g, t)}${groups.map((x) => `<div class="sec">${typo(x.head)}</div>${x.rows.map(row).join("")}`).join("")}${styleRows(g, t, groups.flatMap((x) => x.rows.map((r) => r.k)))}${idea}${full ? opens("hr fold", "Full preview", "Full preview", full) : ""}`;
 }
 /** Both teams' men with this season's averages, by ESPN team id. */
 export async function menFor(env: Env, teams: string[], season: string): Promise<Record<string, TeamMan[]>> {
