@@ -4,15 +4,15 @@
  * What it leaves alone: a name inside a link or a button (a story tile opens its game, an injured man's name his injury card, both Daston's picks), drawings, and a man's name on his own page.
  * A name inside a bigger thing to tap is made by hand, with `manPage` or `goFace`: the row's own link then lies under it (`.rowgo`, src/ui.ts).
  *
- * Full names of players on a roster are always linked. A short one ("Flagg", "KD") only when that man is on the page already, by his full name or a link to him: "Barnes" alone could be another Barnes.
+ * Full names of players on a roster are always linked. So is a nickname that is only his ("Steph", "KD"). A last name ("Flagg") only when that man is on the page already, by his full name or a link to him: "Barnes" alone could be another Barnes.
  * No underline and no color: "I don't want it to be too noisy with those dashed line underlines everywhere" (Dec 29 2026).
  */
 import { playerHref } from "./links";
-import { startsSentence, plainName, shortNames } from "./shortnames";
+import { inText, startsSentence, plainName, shortNames } from "./shortnames";
 import { esc } from "./ui";
 
 export interface Man { /** ESPN's id, the one in his page's address */ espn: string; pid: number; name: string }
-interface List { by: Map<string, string>; pid: Map<number, string>; name: Map<string, string>; full: RegExp | null }
+interface List { by: Map<string, string>; pid: Map<number, string>; name: Map<string, string>; full: RegExp | null; /** "Steph", "KD": names that say who on their own */ nick: Map<string, string> }
 /** The same text without accents, letter for letter, so a place in one is the same place in the other: ESPN writes Sengun, an answer Şengün. */
 const flat = (s: string) => s.replace(/[^\x00-\x7f]/g, (c) => { const b = c === "ı" ? "i" : c === "ł" ? "l" : c === "đ" ? "d" : c === "ø" ? "o" : c.normalize("NFD")[0]; return /[a-z]/i.test(b) ? b : c; });
 const MARK = /['’]|&#39;/g, key = (s: string) => flat(s).replace(MARK, "'"), src = (s: string) => flat(s).replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(MARK, "(?:['’]|&#39;)");
@@ -22,9 +22,10 @@ let list: List | null = null, read = 0;
 /** Two men with one name: neither is linked, because the name can't say which. */
 export function setMen(men: Man[]): void {
   const by = new Map<string, string>(), twice = new Set<string>();
-  for (const m of men) for (const n of new Set([m.name, plainName(m.name)].map(key))) { if (by.has(n) && by.get(n) !== m.espn) twice.add(n); by.set(n, m.espn); }
+  for (const m of men) for (const n of new Set([m.name, plainName(m.name), ...[inText(m.name).nick].filter(Boolean).map((n) => `${n} ${plainName(m.name).split(" ").slice(1).join(" ")}` /* Steph Curry */)].map(key))) { if (by.has(n) && by.get(n) !== m.espn) twice.add(n); by.set(n, m.espn); }
   twice.forEach((n) => by.delete(n));
-  list = { by, pid: new Map(men.map((m) => [m.pid, m.espn])), name: new Map(men.map((m) => [m.espn, m.name])), full: match([...by.keys()]) };
+  const nick = new Map<string, string>(); for (const m of men) { const n = key(inText(m.name).nick); if (n && !by.has(n) && !twice.has(key(m.name))) nick.set(n, m.espn); }
+  list = { by, nick, pid: new Map(men.map((m) => [m.pid, m.espn])), name: new Map(men.map((m) => [m.espn, m.name])), full: match([...by.keys(), ...nick.keys()]) };
 }
 const OLD_MS = 10 * 60_000;
 /** Reads the rosters' names, kept for ten minutes, so a page waits for them once and not every time. Without them names are plain text and every page still opens. */
@@ -63,13 +64,16 @@ function overText(html: string, fn: (text: string) => string): string {
 export function linkNames(html: string, me = ""): string {
   const l = list; if (!l?.full) return html;
   const here = new Set([...html.matchAll(/\/player\/(\d+)"/g)].map((m) => m[1])), go = (id: string, w: string) => (id === me ? w : `<a class="toman" href="${playerHref(id)}">${w}</a>`);
-  overText(html, (t) => { for (const m of flat(t).matchAll(l.full!)) here.add(l.by.get(key(m[0]))!); return t; });
-  const men = [...here].flatMap((id) => (l.name.has(id) ? [[id, l.name.get(id)!] as const] : [])), called = shortNames(men.map((m) => m[1])), short = new Map<string, string>();
+  const other = (after: string, id: string) => { const m = /^\s+(\p{Lu}[\p{L}’'-]+)/u.exec(after); return !!m && !key(l.name.get(id)!).includes(key(m[1])); }; // "Luka Samanic"
+  overText(html, (t) => { for (const m of flat(t).matchAll(l.full!)) { if (l.nick.has(key(m[0])) && other(t.slice(m.index + m[0].length), l.nick.get(key(m[0]))!)) continue; const k = key(m[0]); here.add(l.by.get(k) ?? l.nick.get(k)!); } return t; });
+  const men = [...here].flatMap((id) => (l.name.has(id) ? [[id, l.name.get(id)!] as const] : [])), called = shortNames(men.map((m) => m[1])), short = new Map(l.nick), twice = new Set<string>();
+  for (const [id, n] of men) { const s = key(inText(n).last); if (!s || l.by.has(s)) continue; if (short.has(s) && short.get(s) !== id) twice.add(s); short.set(s, id); } // "Curry", once the page is about him
+  twice.forEach((s) => short.delete(s));
   for (const [id, n] of men) { const s = key(called.get(n)!); if (!l.by.has(s)) short.set(s, id); }
   const re = match([...l.by.keys(), ...short.keys()])!;
   const one = (t: string, at: number, w: string) => {
     const k = key(w), full = l.by.get(k); if (full) return go(full, w);
-    const before = t.slice(0, at); return (/\p{Lu}[\p{L}.'’-]*\s+$/u.test(before) && !startsSentence(before)) || /^\s+(?:Jr|Sr|I{2,3}|IV)\b/.test(t.slice(at + w.length)) ? w : go(short.get(k)!, w); // "Matt Barnes" isn't Scottie
+    const before = t.slice(0, at); return (/\p{Lu}[\p{L}.'’-]*\s+$/u.test(before) && !startsSentence(before)) || /^\s+(?:Jr|Sr|I{2,3}|IV)\b/.test(t.slice(at + w.length)) || (l.nick.has(k) && other(t.slice(at + w.length), l.nick.get(k)!)) ? w : go(short.get(k)!, w); // "Matt Barnes" isn't Scottie
   };
   return overText(html, (t) => { let out = "", at = 0; for (const m of flat(t).matchAll(re)) { const end = m.index + m[0].length; out += t.slice(at, m.index) + one(t, m.index, t.slice(m.index, end)); at = end; } return out + t.slice(at); });
 }

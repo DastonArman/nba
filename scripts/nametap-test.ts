@@ -15,6 +15,9 @@ assert.equal(linkNames(`<a href="/player/6">x</a><p>KD now out</p>`), `<a href="
 assert.equal(linkNames("<p>Luka Garza</p>"), `<p>${A("10", "Luka Garza")}</p>`);
 assert.equal(linkNames("<p>Curaçao: Stephen Currÿ, Luka Doncic, Luka Dončić é</p>"), `<p>Curaçao: ${A("1", "Stephen Currÿ")}, ${A("9", "Luka Doncic")}, ${A("9", "Luka Dončić")} é</p>`, "accents don't matter, and stay as written");
 assert.deepEqual(namesIn("**Cooper Flagg leads.** De’Aaron Fox⟦3⟧ and Flagg, not Barnes. 1. **Shai Gilgeous-Alexander**: <b>"), { "Cooper Flagg": "13", "De’Aaron Fox": "5", Flagg: "13", "Shai Gilgeous-Alexander": "14" }, "the players in an answer");
+assert.deepEqual(namesIn("**Steph is shooting less.** Curry’s minutes are down, and KD noticed. Matt Curry didn’t."), { Steph: "1", Curry: "1", KD: "6" }, "a real answer (Dec 31 2026) said only Steph and Curry, and had no links");
+assert.equal(linkNames("<p>Luka had 30. Steph Curry sat, Luka Samanic didn’t.</p>"), `<p>${A("9", "Luka")} had 30. ${A("1", "Steph Curry")} sat, Luka Samanic didn’t.</p>`, "a first name only he goes by");
+same("<p>Curry had 30</p>", "a last name alone"); assert.equal(linkNames("<p>Harrison Barnes. Barnes had 30.</p>"), `<p>${A("3", "Harrison Barnes")}. Barnes had 30.</p>`, "Barnes is Scottie to most"); same("<p>Seth Steph Smith</p>", "someone else's middle");
 same("<p>Twin Name</p>", "two men, one name"); same("<p>Stephen Curryson and Stephen Curry-Smith</p>", "part of a longer name");
 for (const t of ["a", "button", "svg", "summary", "script", "style", "textarea"]) same(`<${t}><b>Kevin Durant</b></${t}>`, `inside <${t}>`);
 same(`<span role="button" tabindex="0"><s>Kevin Durant</s></span>`, "an injured man's name opens his card"); same(`<i data-x="Kevin Durant"></i><img alt="Kevin Durant > all">`, "inside a tag");
