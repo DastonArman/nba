@@ -89,6 +89,8 @@ import { insightsTick } from "./insights";
 import { changedPage } from "./changedpage";
 import { teamPage } from "./teampage";
 import { bestTick } from "./bestfive";
+import { nightStoriesTick } from "./nightstories";
+import { gameNewsTick } from "./gamenews";
 import { faceTick } from "./facegaps";
 import { starsTick } from "./stars";
 import { askFacts, askTick } from "./askstart";
@@ -413,6 +415,8 @@ async function scheduled(_e: ScheduledController, env: Env, ctx: ExecutionContex
     ctx.waitUntil(teamsTick(env).catch(caught("cron teamsTick")));
     ctx.waitUntil(trialTick(env).catch(caught("cron trialTick")));
     ctx.waitUntil(bestTick(env).catch(caught("cron bestTick")));
+    ctx.waitUntil(gameNewsTick(env).catch(caught("cron gameNewsTick")));
+    ctx.waitUntil(nightStoriesTick(env).catch(caught("cron nightStoriesTick")));
     ctx.waitUntil(faceTick(env).catch(caught("cron faceTick")));
     ctx.waitUntil(rankTick(env).catch(caught("cron rankTick")));
     ctx.waitUntil(peopleTick(env).catch(caught("cron peopleTick")));

@@ -81,7 +81,8 @@ const copy = (s: Seen): Seen => Object.fromEntries(Object.entries(s).filter(([, 
 export const pack = (p: Past): Record<string, string[]> => Object.fromEntries(Object.entries(p).map(([id, h]) => [id, h.map((l) => String.fromCharCode(...l.map((v) => 48 + v)))]));
 export const unpack = (p: Record<string, string[]>): Past => Object.fromEntries(Object.entries(p).map(([id, h]) => [id, h.map((l) => [...l].map((c) => c.charCodeAt(0) - 48))]));
 
-async function facesOf(env: Env): Promise<Faces> {
+/** Our own posters by ESPN id, for everyone who has one. */
+export async function facesOf(env: Env): Promise<Faces> {
   if (!env.STATS_DB) return {};
   const r = await env.STATS_DB.prepare("SELECT espn_id id, player_id pid FROM players WHERE espn_id IS NOT NULL").all<{ id: string; pid: number }>();
   return Object.fromEntries(r.results.filter((p) => hasPoster(p.pid)).map((p) => [String(p.id), p.pid]));

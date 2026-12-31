@@ -36,8 +36,8 @@ export const NAMED = new Set(["cedric coward", "ty jerome", "zach edey", "lauri 
 /** What the page says about a star. A player ESPN calls probable, or says nothing about, is playing; "maybe" also covers a note about a game that is over. */
 export type Playing = "playing" | "maybe" | "doubtful" | "out";
 export const playingOf = (a: Avail | null): Playing => (a === null || a === "probable" ? "playing" : a === "out" || a === "doubtful" ? a : "maybe");
-export interface Star { pid: number; name: string; short: string; /** how big a star, see starPower */ power: number; followed: boolean; playing: Playing; /** on a night after today, when it differs (`laterOf`) */ later?: Playing; /** out for the season (`doneFor`) */ gone?: true }
-export interface Stars { at: string; /** when ESPN's injury report was last read */ report: string | null; teams: Record<string, Star[]> }
+export interface Star { pid: number; name: string; short: string; /** how big a star, see starPower */ power: number; followed: boolean; playing: Playing; /** on a night after today, when it differs (`laterOf`) */ later?: Playing; /** out for the season (`doneFor`) */ gone?: true; /** what was said this morning, when it was something else (`since`) */ was?: Playing }
+export interface Stars { at: string; /** when ESPN's injury report was last read */ report: string | null; teams: Record<string, Star[]>; /** what was said about each when the day began, at 6 AM in New York, by player id */ morning?: Record<string, Playing> }
 
 /** `mpg` and `ppg` are this season's, the prev ones last season's. `share` = the part of his team's games he has played, 0 to 1. */
 export interface StarFacts { name_norm: string; epm: number | null; dpm: number | null; games: number; ppg: number; mpg: number; prevGames: number; prevPpg: number; prevMpg: number; share: number }
@@ -86,11 +86,23 @@ export async function findStars(qs: Q, now = new Date()): Promise<Stars> {
   return { at: now.toISOString(), report: seen[0]?.t ?? null, teams: Object.fromEntries(Object.entries(teams).map(([t, all]) => [t, topStars(all).map(({ rank, ...s }) => s)])) };
 }
 
+/** Today's list beside the one the day began with: `before` is the last one saved today, or nothing on the day's first run. Someone new to the list starts from what is said now, so he is never news by himself. */
+export function since(s: Stars, before: Stars | null): Stars {
+  const morning: Record<string, Playing> = { ...before?.morning }; for (const m of Object.values(s.teams).flat()) morning[m.pid] ??= m.playing;
+  return { ...s, morning, teams: Object.fromEntries(Object.entries(s.teams).map(([t, l]) => [t, l.map((m) => (morning[m.pid] !== m.playing ? { ...m, was: morning[m.pid] } : m))])) };
+}
+/** Injury news since this morning on a game that hasn't started, in a few words: "KD and VanVleet now out" (Daston's pick "2. News on the game", Dec 30 2026). Someone out comes before someone back; a new doubt is the question mark on his name. */
+export function injuryNews(men: Star[]): string {
+  const say = (now: Playing, words: string) => { const l = men.filter((m) => m.was && m.playing === now).sort((a, b) => b.power - a.power).map((m) => m.short); return l.length ? `${l.length > 2 ? `${l[0]} and ${l.length - 1} others` : l.join(" and ")} ${words}` : ""; };
+  return say("out", "now out") || say("playing", "set to play");
+}
+
 const KEY = "stars:now", NIGHT = "stars:night:", OLD_MS = 3 * 3600_000;
 /** Cron, every five minutes: works the list out ahead, so a page reads one row. */
 export async function starsTick(env: Env, now = new Date()): Promise<boolean> {
   if (now.getUTCMinutes() % 5 !== 2 || !env.STATS_DB) return false;
-  const db = env.STATS_DB, s = await findStars(async (sql, b = []) => (await db.prepare(sql).bind(...b).all<any>()).results, now);
+  const db = env.STATS_DB, [found, last] = await Promise.all([findStars(async (sql, b = []) => (await db.prepare(sql).bind(...b).all<any>()).results, now), env.DB.prepare("SELECT value FROM kb_report WHERE key = ?").bind(NIGHT + nightOf(now)).first<{ value: string }>()]);
+  const s = since(found, last ? JSON.parse(last.value) : null);
   if (Object.keys(s.teams).length < 12) throw new Error(`stars for only ${Object.keys(s.teams).length} teams`); // the last good list stays, until it is too old to trust
   const save = env.DB.prepare("INSERT OR REPLACE INTO kb_report (key, value) VALUES (?, ?)"), v = JSON.stringify(s);
   await env.DB.batch([save.bind(KEY, v), save.bind(NIGHT + nightOf(now), v)]); // the second stays as it was when the night ended, for its page later
