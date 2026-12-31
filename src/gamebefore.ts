@@ -32,12 +32,12 @@ export interface Tonight {
   /** saved before tip, home minus away; never printed */ margin: number | null; /** each played last night */ b2b: Record<S, boolean> | null; asks: Ask[] | null; /** players.player_id by ESPN id, for the men in the questions */ pids: Record<string, number>;
   /** by ESPN team id */ stars: Record<string, Star[]> | null; /** for a team without stars: its best by EPM */ best: Best[]; now: TeamsNow | null; tap?: HurtTap; /** the start of the written read, for the weeks before a chance is shown */ said?: string; /** how all 30 teams play (src/styles.ts) */ styles?: Styles | null; /** both teams' men by ESPN team id, for the faces beside a team's reason */ men?: Record<string, TeamMan[]> | null;
 }
-type G = Pick<LiveGame, "home" | "away" | "state" | "period" | "clock" | "players" | "teams">;
+export type G = Pick<LiveGame, "home" | "away" | "state" | "period" | "clock" | "players" | "teams">;
 
 /* ---------- who should win ---------- */
 /** From this chance a team "should win", from the next it is a big favorite; under the first nobody is favored enough to say why. */
 const SOME = 56, CLEAR = 65, BIG = 80, COUNT = ["", "one", "two", "three", "four", "five", "six", "seven", "eight"];
-interface Man { pid: number; /** for his page */ espn?: string; name: string; playing: Playing; what: string; star: boolean; /** how big a star (`Star.power`), 0 when nobody rated him */ power: number }
+export interface Man { pid: number; /** for his page */ espn?: string; name: string; playing: Playing; what: string; star: boolean; /** how big a star (`Star.power`), 0 when nobody rated him */ power: number }
 /** The men in the picture (beside "may play" only the part of the body fits): a team's stars, or its two best players when it has none. */
 export function facesOf(g: Pick<G, S>, s: S, t: Tonight): Man[] {
   const listed = t.now?.teams.find((x) => x.abbr === g[s].abbr)?.men ?? [], what = (pid: number, sure = true) => { const w = listed.find((m) => m.pid === pid)?.what ?? ""; return shortHurt(w, sure ? undefined : 0) || (/trade/.test(w) ? w : ""); }, stars = t.stars?.[g[s].id] ?? [];
@@ -45,9 +45,15 @@ export function facesOf(g: Pick<G, S>, s: S, t: Tonight): Man[] {
   if (stars.length) return stars.map((m) => ({ pid: m.pid, espn: m.espn, name: m.name, playing: m.playing, what: m.playing === "playing" ? "" : what(m.pid, m.playing === "out"), star: !m.fill, power: m.power }));
   return t.best.filter((m) => String(m.team) === g[s].id).slice(0, 2).map((m) => { const a = listed.find((x) => x.pid === m.pid), playing = playingOf(a?.avail ?? null); return { pid: m.pid, espn: m.espn, name: m.name, playing, what: playing === "playing" ? "" : what(m.pid, playing === "out"), star: false, power: 0 }; });
 }
+/** Who should win, and how it is said, here and on the preview page (src/previewpage.ts). Null in the weeks before a chance is shown. */
+export function leadOf(g: Pick<G, S>, margin: number | null): { fav: S | null; lead: string } | null {
+  const c = chanceOf(margin, g); if (!c) return null;
+  const s: S = c.home >= c.away ? "home" : "away", n = `The ${nick(g[s])}`;
+  return { fav: c[s] >= SOME ? s : null, lead: c[s] >= BIG ? `${n} are big favorites` : c[s] >= CLEAR ? `${n} should win` : c[s] >= SOME ? `${n} are slight favorites` : "A coin flip" };
+}
 export function headOf(g: Pick<G, S>, t: Tonight): string {
-  const c = chanceOf(t.margin, g); if (!c) return t.said ?? "";
-  const s: S = c.home >= c.away ? "home" : "away", n = `The ${nick(g[s])}`, lead = c[s] >= BIG ? `${n} are big favorites` : c[s] >= CLEAR ? `${n} should win` : c[s] >= SOME ? `${n} are slight favorites` : "A coin flip";
+  const c = chanceOf(t.margin, g), said = leadOf(g, t.margin); if (!c || !said) return t.said ?? "";
+  const s: S = c.home >= c.away ? "home" : "away", { lead } = said;
   const out = SIDES.map((x) => facesOf(g, x, t).filter((m) => m.star && m.playing === "out")), all = out.flat(), [one] = all;
   if (!all.length) return lead;
   // "even with" when only the favorite is missing someone, so nobody reads the other team's trouble into it
@@ -126,12 +132,14 @@ const ROWS: Record<TeamAsk["k"], { /** of the team it helps */ say: string; /** 
   "tp+": { say: "should get their threes up", bad: "at limiting threes", unit: "3PT attempts" },
 };
 const TONIGHT = "Places are our estimate for the men who can play tonight, against the other 29 teams at full strength.";
+/** The place at one end of a team as it is tonight, among the other 29 at full strength (`x`, itself left out). */
+export const endPlace = (d: TeamsNow, x: TeamNow, now: number, f: "fullOff" | "fullDef"): number => 1 + d.teams.filter((y) => y !== x && (y[f] ?? -99) > now + 1e-9).length;
 /** Every reason there is, biggest first. */
 export function reasonsOf(g: G, t: Tonight): Reason[] {
   const out: Reason[] = [], d = t.now, T = Object.fromEntries(SIDES.map((s) => [s, d?.teams.find((x) => x.abbr === g[s].abbr)])) as Record<S, TeamNow | undefined>, us = (s: S) => nick(g[s]);
   const c = chanceOf(t.margin, g), whole = d?.teams.length === 30 && T.away && T.home;
   if (whole) {
-    const at = (x: TeamNow, now: number | undefined, f: "fullOff" | "fullDef") => 1 + d.teams.filter((y) => y !== x && (y[f] ?? -99) > now! + 1e-9).length;
+    const at = (x: TeamNow, now: number | undefined, f: "fullOff" | "fullDef") => endPlace(d, x, now!, f);
     for (const s of SIDES) {
       const a = T[s]!, b = T[other(s)]!, o = other(s); if ([a.off, a.def, b.off, b.def].some((x) => x == null)) continue;
       for (const [mine, theirs, me, it, say, word, meets] of [[a.off!, b.def!, at(a, a.off, "fullOff"), at(b, b.def, "fullDef"), "should score plenty", "offense", "defense"], [a.def!, b.off!, at(a, a.def, "fullDef"), at(b, b.off, "fullOff"), "should shut them down", "defense", "offense"]] as const)
