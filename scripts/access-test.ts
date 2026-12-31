@@ -59,7 +59,7 @@ async function main() {
   { const D = { id: "daston", name: "Daston" }, e = await fresh(), html = async () => (await accountRoutes(req("/account"), e, new URL(`${S}/account`), D))!.text(); ok((await html()).includes(`href="${DOOR}?back=/account"`), "being tried: a row on Daston's Account page"); ok(!(await (await accountRoutes(req("/account"), e, new URL(`${S}/account`), { id: "deanna", name: "Deanna" }))!.text()).includes(DOOR), "and none on Deanna's yet"); await e.DB.prepare("UPDATE jobs_settings SET value = 'off' WHERE key = 'access'").run(); ok(!(await html()).includes(DOOR), "switched off: no row"); }
 
   // ---- /admin ----
-  { const e = await fresh(); ok(await adminOk(req("/admin"), e, net), "before its own check is set up, /admin asks only for the sign-in here"); e.ACCESS_ADMIN_AUD = ADMIN; const at = (note?: string) => adminOk(req("/admin", note), e, net);
+  { const e = await fresh(); ok(await adminOk(req("/admin"), e, net), "before its own check is set up, /admin asks only for the sign-in here"); e.ACCESS_ADMIN_AUD = ADMIN; ok(await adminOk(req("/admin"), { ...e, TEST_COPY: "1" }, net), "nor on a test copy, which has no Cloudflare in front"); const at = (note?: string) => adminOk(req("/admin", note), e, net);
     ok(await at(await sign(good({ aud: [ADMIN], iat: now() - 3600 }))), "with it, Daston's note for that page opens it"); ok(!(await at()) && !(await at(await sign(good()))) && !(await at(await sign(good({ aud: [ADMIN], email: "two@example.com" })))), "no note, the sign-in's note or Deanna's don't"); e.ACCESS_ADMIN_AUD = ""; ok(!(await at(await sign(good({ aud: [""] })))), "set up wrong, it stays closed"); }
 
   // ---- the Google button, by way of Cloudflare ----
