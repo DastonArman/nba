@@ -13,7 +13,7 @@ import { isHome } from "./house";
 import type { HurtTap } from "./hurtcard";
 import type { GameRow, LiveGame } from "./live";
 import { isOurs, type Today } from "./picks";
-import type { Star } from "./stars";
+import { injuryNews, type Star } from "./stars";
 import { lionHead, lionMark, type Pose } from "./lion";
 import { inksOf, nick } from "./rows";
 import { esc, opens, teamDot } from "./ui";
@@ -84,37 +84,39 @@ export function placeAll(games: GameRow[], today: Today | null, full: Full, who:
 }
 /**
  * Before the first tip, and on a later night of the week: Worth watching, then the rest, both in time order. Lion stands over the first group, and sleeps over the whole list when no ball is orange.
+ * A GAME CLOSE IN ITS LAST MINUTES GETS BIG: it goes on top under "Close late", twice the size, with one line on how it got there, and Watch follows (his pick "2. The close one gets big", Dec 30 2026, after "what makes sense at that exact second that you're opening it up"). When it ends it is a normal row again. A ball turned off takes it out.
  * Once a game has started: Watch (on now, then later tonight), what else is on now, what else is later, what is finished. His pick "2. Watch, then also on now" of three tighter pages, Dec 29 2026, after "ordering and UI was shit".
  * EVERY GAME HAS ONE SHAPE: a line with the clock or tip time, what stands out and the channel, then the two teams with their stars. The words never repeat the score under them, and Lion is there once.
  * It has to work for someone who never tapped a game, so our picks stand in. What is said about a game, its group and the order come from src/gamenow.ts. No graphs here: they are on each game's page.
- * Once every game is over it is about surprises again: Unexpected, then Went as expected, as Last night has it.
+ * Once every game is over the night's stories stand on top (src/nightstories.ts) and the games are one plain list.
  * A visitor's groups come from our picks alone: where Daston and Deanna tapped must not show through which games sit under Watch.
  * A TAP ON A BALL MOVES THE GAME AT ONCE (Daston, Dec 30 2026, "Glides", then "2. Set down"): LIST_JS puts it where this function would. So that both say the same, each row carries its two places, `data-on` under Watch and `data-off` among the rest
  * (group x 1000 + its place there), and the page every heading it may need, by name (`data-head`, `HEADS`). After a tap the page never waits for the server to know where a game goes.
  */
-export function gameGroups(games: GameRow[], today: Today | null, full: Full, who: string | null): string {
+export function gameGroups(games: GameRow[], today: Today | null, full: Full, who: string | null, /** last night's stories stand on top with Lion, so she isn't here too */ looksBack = false): string {
   const { s, sure } = placeAll(games, today, full, who), also = alsoOf(s), watch = s.live.length + s.later.length > 0, link = !today?.ahead || today.opens, over = games.every((g) => g.state === "post"), morning = games.every((g) => g.state === "pre"); // a later night's games have no page yet
-  // where each game goes: 0 Watch and on now, 1 Watch later, 2 also on now, 3 also later, 4 finished. The order inside each is that of groupsOf and alsoOf
+  // where each game goes: 0 close at the end, 1 Watch and on now, 2 Watch later, 3 also on now, 4 also later, 5 finished. The order inside each is that of groupsOf and alsoOf
   const every = [...s.live, ...s.later, ...s.odd, ...s.usual, ...s.rest, ...s.also].sort((a, b) => a.g.start.localeCompare(b.g.start) || a.g.id.localeCompare(b.g.id)), kind = (x: Placed<GameRow>) => (x.now?.odd ? 0 : x.now?.odd === false ? 1 : 2);
-  const spot = (x: Placed<GameRow>): [number, number] => { const i = every.indexOf(x), rank = firstOf(x) * 300 + kind(x) * 100 + i; return x.g.state === "pre" ? [1000 + i, 3000 + i] : x.g.state === "in" ? [i, 2000 + rank] : [4000 + rank, 4000 + rank]; };
+  const spot = (x: Placed<GameRow>): [number, number] => { const i = every.indexOf(x), rank = firstOf(x) * 300 + kind(x) * 100 + i; return x.g.state === "pre" ? [2000 + i, 4000 + i] : x.g.state === "in" ? [(x.now?.hot === 2 ? 0 : 1000) + i, 3000 + rank] : [5000 + rank, 5000 + rank]; };
   const head = (h: string, t: string, pose?: Pose) => (pose ? lionHead(t, pose).replace(">", ` data-head="${h}">`) : `<h2 class="gh" data-head="${h}">${t}</h2>`);
-  const card = (wa: boolean) => (x: Placed<GameRow>) => { const { g, now, dark } = x, [on, off] = spot(x);
+  const card = (wa: boolean, big = false) => (x: Placed<GameRow>) => { const { g, now, dark } = x, [on, off] = spot(x);
     const pre = g.state === "pre", ours = pre ? isOurs(g, today?.picks, games.length) : sure(g), t = ball(g, ours, today, who), tv = tvChips(g), where = g.state === "post" ? "" : dark ? "Can’t watch in New York" : tv.national ? tv.chips.join(", ") : "";
-    const say = pre ? (ours ? today!.picks.get(g.id)!.news : "") : now?.tag, stars = (t: "home" | "away") => starsIn(g, t, today, full), team = (t: "home" | "away") => tipLine(g, t, stars(t), g[t].record, today?.hurt);
-    const top = `<span class="tl">${pre ? `<time datetime="${esc(g.start)}">${esc(tipShort(g.start))}</time>` : `<b>${esc(clockOf(g))}</b>`}${say ? ` <em>${esc(say)}</em>` : ""}${where ? ` ${esc(where)}` : ""}</span>`;
-    return `<div class="ongame${pre ? " pre" : ""}${wa ? " wa" : ""}${t.cls}"${t.attrs}${who && !over ? ` data-on="${on}" data-off="${off}"` : ""}><div class="wc${link ? " hasgo" : ""}">${link ? go(g) : ""}${top}${pre ? `<span class="duo">${team("away")}${team("home")}</span>` : bothTeams(g, stars, today?.hurt)}</div>${t.html}</div>`; };
-  const list = (l: Placed<GameRow>[], wa = false) => l.map(card(wa)).join(""), group = (t: string, l: Placed<GameRow>[], pose?: Pose) => (l.length ? (pose ? lionHead(t, pose) : `<h2 class="gh">${t}</h2>`) + list(l) : "");
-  if (over) return `${group("Unexpected", s.odd, "sniff")}${!s.odd.length && s.usual.length ? `<p class="none">Nothing unexpected.</p>` : ""}${group("Went as expected", s.usual, "nap")}${group(s.odd.length || s.usual.length ? "Other games" : "Finished", s.rest)}`;
+    const stars = (t: "home" | "away") => starsIn(g, t, today, full), say = pre ? (today?.ahead ? "" : injuryNews([...stars("away"), ...stars("home")]) || today?.news?.get(g.id)) || (ours ? today!.picks.get(g.id)!.news : "") : now?.tag, team = (t: "home" | "away") => tipLine(g, t, stars(t), g[t].record, today?.hurt);
+    const top = `<span class="tl">${pre ? `<time datetime="${esc(g.start)}">${esc(tipShort(g.start))}</time>` : `<b>${esc(clockOf(g))}</b>`}${say ? ` <em${now?.hot === 2 ? ' class="cl"' : ""}>${esc(say)}</em>` : ""}${where ? ` ${esc(where)}` : ""}</span>`;
+    return `<div class="ongame${pre ? " pre" : ""}${wa ? " wa" : ""}${big ? " big" : ""}${t.cls}"${t.attrs}${who && !over ? ` data-on="${on}" data-off="${off}"` : ""}><div class="wc${link ? " hasgo" : ""}">${link ? go(g) : ""}${top}${pre ? `<span class="duo">${team("away")}${team("home")}</span>` : bothTeams(g, stars, today?.hurt)}${now?.path ? `<span class="ln">${esc(now.path)}</span>` : ""}</div>${t.html}</div>`; };
+  const list = (l: Placed<GameRow>[], wa = false, big = false) => l.map(card(wa, big)).join("");
+  // the night's stories stand over this (src/nightstories.ts, his pick "3. Three stories on top", Dec 31 2026), so the games are one plain list in the order they started
+  if (over) return `<h2 class="gh">All games</h2>${list(every)}`;
   // with nothing to watch Lion says how the rest is going instead, and without anything to judge by she isn't there
   const on = every.filter((x) => x.g.state === "in"), pose: Pose | undefined = on.some((x) => x.now?.odd) ? "sniff" : on.some((x) => x.now?.odd === false) ? "nap" : undefined;
-  const heads: Record<string, string> = morning ? { w: head("w", "Worth watching", "watch"), n: today?.picks.size ? head("n", "Nothing big today", "nap") : "", a: head("a", alsoWhen(games, s.also.map((x) => x.g), today)) }
-    : { w: head("w", "Watch", "watch"), on2: head("on2", "Also on now"), on1: head("on1", "On now"), on0: head("on0", "On now", pose), l2: head("l2", "Also later"), l1: head("l1", "Later"), f: head("f", "Finished") };
-  const names = HEADS([s.live.length, s.later.length, also.now.length, s.also.length, also.done.length], morning), part = (k: number, l: Placed<GameRow>[], wa = false) => (l.length ? (names[k] ? heads[names[k]] : "") + list(l, wa) : "");
-  return `${part(0, s.live, true)}${part(1, s.later, true)}${part(2, also.now)}${part(3, s.also)}${part(4, also.done)}${who ? `<template data-heads>${Object.values(heads).join("")}</template>` : ""}`;
+  const heads: Record<string, string> = morning ? { w: head("w", "Worth watching", looksBack ? undefined : "watch"), n: today?.picks.size ? head("n", "Nothing big today", looksBack ? undefined : "nap") : "", a: head("a", alsoWhen(games, s.also.map((x) => x.g), today)) }
+    : { c: head("c", "Close late", "watch"), w: head("w", "Watch", "watch"), w2: head("w2", "Watch"), on2: head("on2", "Also on now"), on1: head("on1", "On now"), on0: head("on0", "On now", pose), l2: head("l2", "Also later"), l1: head("l1", "Later"), f: head("f", "Finished") };
+  const close = s.live.filter((x) => x.now?.hot === 2), live = s.live.filter((x) => x.now?.hot !== 2), names = HEADS([close.length, live.length, s.later.length, also.now.length, s.also.length, also.done.length], morning), part = (k: number, l: Placed<GameRow>[], wa = false) => (l.length ? (names[k] ? heads[names[k]] : "") + list(l, wa, !k) : "");
+  return `${part(0, close, true)}${part(1, live, true)}${part(2, s.later, true)}${part(3, also.now)}${part(4, s.also)}${part(5, also.done)}${who ? `<template data-heads>${Object.values(heads).join("")}</template>` : ""}`;
 }
 /** Which heading stands over each group, from how many games are in each. `HEADS_JS` is the same for the page after a tap; scripts/gamenow-test.ts holds the two together. */
-export const HEADS_JS = `(n,m)=>m?["","w","",n[1]?"a":"n",""]:["w",n[0]?"":"w",n[0]?"on2":n[1]?"on1":"on0",n[1]?"l2":"l1","f"]`;
-export function HEADS(n: number[], morning: boolean): string[] { return morning ? ["", "w", "", n[1] ? "a" : "n", ""] : ["w", n[0] ? "" : "w", n[0] ? "on2" : n[1] ? "on1" : "on0", n[1] ? "l2" : "l1", "f"]; }
+export const HEADS_JS = `(n,m)=>{if(m)return["","","w","",n[2]?"a":"n",""];const w=n[0]?"w2":"w";return["c",w,n[1]?"":w,n[0]||n[1]?"on2":n[2]?"on1":"on0",n[2]?"l2":"l1","f"]}`;
+export function HEADS(n: number[], morning: boolean): string[] { const w = n[0] ? "w2" : "w"; return morning ? ["", "", "w", "", n[2] ? "a" : "n", ""] : ["c", w, n[1] ? "" : w, n[0] || n[1] ? "on2" : n[2] ? "on1" : "on0", n[2] ? "l2" : "l1", "f"]; }
 /** "Also tonight", "Also Thursday" on a later night, "Also today" when one of them is in the afternoon. */
 function alsoWhen(all: GameRow[], rest: GameRow[], today: Today | null): string {
   const l = rest.length ? rest : all;
@@ -129,11 +131,10 @@ export function injuryNote(today: Today | null, now: number): string {
 
 /** The ball and the name under it, on home and on an earlier night. */
 export const MARK_CSS = `.tap{display:flex;margin-right:-9px}.tap button,.tap>span{position:relative;width:52px;height:56px;padding:0 0 14px;display:grid;place-items:center}.tap i{display:grid;place-items:center;width:36px;height:36px}.mb{display:block}.tap :not(.hit)>i circle{fill:#fff;stroke:#8b94a3;stroke-width:6}.tap :not(.hit)>i path{stroke:#8b94a3}
-.tap em{position:absolute;left:50%;bottom:1px;transform:translateX(-50%);font-style:normal;font-size:14px;line-height:16px;font-weight:600;letter-spacing:-.03em;color:var(--fg);white-space:nowrap}`;
-/** A team's line with its stars beside it, on home and on an earlier night. */
-export const DUO_CSS = `.pt{display:grid;grid-template-columns:126px minmax(0,1fr);gap:6px;align-items:baseline}.pt .w{font-size:16px;gap:5px}.pt .w small{font-size:14px}.ps{font-size:14px;line-height:1.35;letter-spacing:-.015em}.ps i{font-style:normal;color:var(--body)}.ps s{color:var(--mut)}.ps i,.ps s,.ps span{white-space:nowrap}.ps u{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
-.duo{display:block}.duo .pt{grid-template-columns:134px minmax(0,1fr);gap:12px}.duo .w{gap:6px}
-@media(max-width:350px){.pt,.duo .pt{grid-template-columns:1fr;gap:0}.ps{padding-left:17px}.duo .w{width:134px}}`;
+.tap em{position:absolute;right:9px;bottom:1px;font-style:normal;font-size:14px;line-height:16px;font-weight:600;letter-spacing:-.03em;color:var(--fg);white-space:nowrap}`;
+/** A team's line with its stars beside it, on home and on an earlier night. Stars that don't fit there go under the team on one line, never into a narrow column of three (`.ps` keeps 17px in front: beside the team it is part of the gap, under it the step in to the name). */
+export const DUO_CSS = `.pt{display:flex;flex-wrap:wrap;align-items:baseline}.pt .w{flex:none;width:126px;margin-right:-11px;font-size:16px;gap:5px}.pt .w small{font-size:14px}.ps{padding-left:17px;min-width:0;font-size:14px;line-height:1.35;letter-spacing:-.015em}.ps i{font-style:normal;color:var(--body)}.ps s{color:var(--mut)}.ps i,.ps s,.ps span{white-space:nowrap}.ps u{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.duo{display:block}.duo .w{width:134px;margin-right:-5px;gap:6px}`;
 export const LIST_CSS = `#live:has([data-begun])~.last{display:none}.lnh{font-size:28px;letter-spacing:-.03em;margin:44px 0 2px}
 ${MARK_CSS}${DUO_CSS}.tap button{min-height:0;background:none;color:var(--mut);border-radius:12px}
 .fin .tap button:not(.hit,.was){visibility:hidden}
@@ -143,7 +144,9 @@ ${MARK_CSS}${DUO_CSS}.tap button{min-height:0;background:none;color:var(--mut);b
 #days h2.gh:not(.lh>*,.bf>*){min-height:0;margin:30px 0 8px;padding-bottom:3px;line-height:1.5;border-bottom:1.9px solid var(--fg)}
 .ongame{position:relative;border-top:1px solid var(--line)}.gh+.ongame,.lh+.ongame{border-top-color:transparent}/* never 0: a row must not change height as it moves */.ongame .tap{position:absolute;right:0;top:14px}.wc{padding:10px 0 11px}
 .tl{display:block;margin-bottom:3px;font-size:14px;line-height:1.4;color:var(--mut)}.tl :is(b,time,em){font-style:normal;font-weight:600;color:var(--fg);margin-right:4px}:is(.vt,.vm) .tl{padding-right:52px}:is(.vt,.vm) .wc .pt{padding-right:44px}
-@media(min-width:351px){.ongame .duo .pt{grid-template-columns:126px minmax(0,1fr);gap:10px}}
+@media(min-width:351px){.ongame .duo .w{width:126px;margin-right:-7px}}
+.ln{display:none}.big .ln{display:block;margin-top:6px;font-size:16px;line-height:1.35;color:var(--body);text-wrap:pretty}.big .cl{display:none}
+.ongame.big .duo .pt{padding-right:0}.ongame.big .duo .w{width:100%;margin-right:0;font-size:22px;gap:8px}.big .w strong{font-size:36px;letter-spacing:-.04em;line-height:1.15}.big .ps{padding-left:19px;margin:-3px 0 5px;font-size:16px}.big .tl{margin-bottom:12px;font-size:16px}.ongame.big .tap{top:1px}
 [data-state]:not([data-begun]) .tl time{font-size:16px}.far time:after{content:" ET"}
 .none{margin:18px 0 0;font-size:16px;color:var(--body)}`;
 
@@ -156,7 +159,7 @@ const rest=({x,p})=>x==="0"?p==="1":x==="1",lit=r=>r.dataset.v==="0"?rest(r.data
 // Where every game stands follows its ball: under Watch or among the rest, at the place the server wrote on it, with the headings that go with that. m is the game just tapped, the only one that is moved then
 const key=r=>+(lit(r)?r.dataset.on:r.dataset.off),heads=${HEADS_JS},sort=m=>{const f=L.firstElementChild,all=f?[...f.querySelectorAll(":scope>.vt[data-on]")]:[],T=f?.querySelector(":scope>template[data-heads]");if(!all.length||!T)return;const l=[...all].sort((a,b)=>key(a)-key(b)),next=e=>{do e=e.nextElementSibling;while(e.matches("[data-head]"));return e};
 if(m?.dataset.on){const i=l.indexOf(m),to=l[i+1]||T;if(next(m)!==to)to.before(m)}for(let i=l.length-1;i>=0;i--){const to=l[i+1]||T;if(next(l[i])!==to)to.before(l[i])}
-const n=[0,0,0,0,0],first=[];l.forEach(r=>{const k=Math.floor(key(r)/1000);n[k]++||(first[k]=r);r.classList.toggle("wa",k<2)});const names=heads(n,!f.hasAttribute("data-begun")),used=new Set();n.forEach((c,k)=>{if(!c||!names[k])return;const q=":scope>[data-head="+names[k]+"]",h=f.querySelector(q)||[...T.content.children].find(x=>x.dataset.head===names[k])?.cloneNode(true);if(h){used.add(h);if(first[k].previousElementSibling!==h)first[k].before(h)}});f.querySelectorAll(":scope>[data-head]").forEach(h=>{if(!used.has(h))h.remove()})};
+const n=[0,0,0,0,0,0],first=[];l.forEach(r=>{const k=Math.floor(key(r)/1000);n[k]++||(first[k]=r);r.classList.toggle("wa",k<3);r.classList.toggle("big",!k)});const names=heads(n,!f.hasAttribute("data-begun")),used=new Set();n.forEach((c,k)=>{if(!c||!names[k])return;const q=":scope>[data-head="+names[k]+"]",h=f.querySelector(q)||[...T.content.children].find(x=>x.dataset.head===names[k])?.cloneNode(true);if(h){used.add(h);if(first[k].previousElementSibling!==h)first[k].before(h)}});f.querySelectorAll(":scope>[data-head]").forEach(h=>{if(!used.has(h))h.remove()})};
 const show=m=>{const ahead=!!L.querySelector("[data-ahead]"),nt=L.firstElementChild?.dataset.night;if(!ahead)delete L.dataset.day;if(nt&&!ahead&&nt!==S.dataset.b){S.dataset.b=nt;fetch("/"+location.search,{cache:"no-store"}).then(r=>r.ok?r.text():Promise.reject()).then(t=>{S.innerHTML=new DOMParser().parseFromString(t,"text/html").querySelector(".last").innerHTML;back.fit()}).catch(()=>{S.dataset.b="0"})}
 const all=D.querySelectorAll(".vt");all.forEach(r=>{const p=mine[r.dataset.g];if(p&&p.till>Date.now())r.dataset.v=p.v;const {v,x,me,by,g}=r.dataset,on=lit(r),b=r.querySelector("[data-tap]");
 // one that was orange during this visit stays, so the same spot can be tapped again on a finished game

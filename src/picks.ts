@@ -4,6 +4,7 @@
  * Order of weight: how good both teams are tonight, whether it should be close, which stars are playing, then a little for who they follow.
  * The numbers come from src/teamrating.ts through the margins saved before tip (src/pregame.ts) and from src/stars.ts. The weights are set by hand: an estimate.
  */
+import { readGameNews } from "./gamenews";
 import { nightOf, type GameRow, type Side } from "./live";
 import type { HurtTap } from "./hurtcard";
 import { todaysStars, type Star } from "./stars";
@@ -76,11 +77,11 @@ export async function outlooks(db: D1Database, ids: string[]): Promise<Map<strin
 /** Everything a list of today's games needs: which are picks and why, each team's stars and whether they play, and who tapped what. `stars` is empty when the saved list is too old to trust. */
 /** Our pick as a reader sees it, the orange ball: chosen, good enough on its own (the best of a thin night isn't), and watchable in New York. A night with one game is judged on the game alone. `night` = how many games it has. */
 export function isOurs(g: GameRow, picks: Map<string, Pick> | undefined, night: number): boolean { const p = picks?.get(g.id); return !!p && (p.pick || night === 1) && p.score >= FLOOR && !tvChips(g).cantWatch; }
-export interface Today { /** opens an injured star's card (src/hurtcard.ts); without it his name is only text */ hurt?: HurtTap; picks: Map<string, Pick>; stars: Record<string, Star[]>; /** when ESPN's injury report was last read */ report: string | null; taps: Map<string, Record<string, Tap>>; /** home minus away as saved before tip; a game without one is missing */ margins: Map<string, number>; /** a later night of the week: its games have no page yet */ ahead?: true; /** tomorrow, once tonight is over: its games open their pages */ opens?: boolean }
+export interface Today { /** opens an injured star's card (src/hurtcard.ts); without it his name is only text */ hurt?: HurtTap; picks: Map<string, Pick>; stars: Record<string, Star[]>; /** when ESPN's injury report was last read */ report: string | null; taps: Map<string, Record<string, Tap>>; /** home minus away as saved before tip; a game without one is missing */ margins: Map<string, number>; /** what is new about a game since its teams last played, by game id (src/gamenews.ts) */ news?: Map<string, string>; /** a later night of the week: its games have no page yet */ ahead?: true; /** tomorrow, once tonight is over: its games open their pages */ opens?: boolean }
 /** `owner` = whose marks come with it (`ownerOf` in src/house.ts); it has no default, so one person's can't end up on another's list. */
 export async function todaysPicks(env: Env, games: GameRow[], now: Date, owner: string): Promise<Today> {
-  const ids = games.map((g) => g.id), [s, o, l, taps] = await Promise.all([todaysStars(env, now), outlooks(env.DB, ids), learnedNow(env, ids, nightOf(now)), tapsOn(env, ids, owner)]);
-  return { picks: pickGames(games, s?.teams ?? {}, o, l), stars: s?.teams ?? {}, report: s?.report ?? null, taps, margins: new Map([...o].map(([id, x]) => [id, x.margin])) };
+  const ids = games.map((g) => g.id), [s, o, l, taps, news] = await Promise.all([todaysStars(env, now), outlooks(env.DB, ids), learnedNow(env, ids, nightOf(now)), tapsOn(env, ids, owner), readGameNews(env, now).catch((e) => { console.warn("news on the games:", e); return new Map<string, string>(); })]);
+  return { news, picks: pickGames(games, s?.teams ?? {}, o, l), stars: s?.teams ?? {}, report: s?.report ?? null, taps, margins: new Map([...o].map(([id, x]) => [id, x.margin])) };
 }
 /** The night as a tap finds it, kept so the learning later sees the same numbers. */
 export const seenNow = (games: GameRow[], picks: Map<string, Pick>): Seen[] => games.map((g) => ({ id: g.id, parts: picks.get(g.id)!.parts, late: isLate(g.start), pick: isOurs(g, picks, games.length) }));

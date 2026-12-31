@@ -11,14 +11,19 @@ import { nick } from "./rows";
 import { routAt, surpriseOf } from "./surprise";
 
 type G = Pick<LiveGame, "state" | "home" | "away">; type S = "home" | "away";
-export interface Now { /** what stands out, or "" */ text: string; /** the same beside a clock and above the score, so it repeats neither: "Upset so far", "Close", or "" */ tag: string; /** null: no margin was saved, so nothing can be called expected or not */ odd: boolean | null; /** how much a live game asks for a look: 2 = close at the end, 1 = an upset or a comeback still in reach */ hot: 0 | 1 | 2 }
+export interface Now { /** what stands out, or "" */ text: string; /** the same beside a clock and above the score, so it repeats neither: "Upset so far", "Close", or "" */ tag: string; /** null: no margin was saved, so nothing can be called expected or not */ odd: boolean | null; /** how much a live game asks for a look: 2 = close at the end, 1 = an upset or a comeback still in reach */ hot: 0 | 1 | 2; /** how a game that is close at the end got there, "The Bulls were down 15 in the 2nd.", or nothing when neither team was ever down 10 */ path?: string }
 
-const FAVORITE = 3, /** points: to earn a call, and to keep it */ UPSET = [5, 1], SHORT = [20, 16], LATE = [5, 8], GONE = [18, 12], GONE_LATE = [12, 8], COMEBACK = 18, HOLE = 15;
+const FAVORITE = 3, /** points: to earn a call, and to keep it */ UPSET = [5, 1], SHORT = [20, 16], LATE = [5, 8], GONE = [18, 12], GONE_LATE = [12, 8], COMEBACK = 18, HOLE = 15, PATH = 10;
 const FULL = 2880, QUARTER = 0.25, END = 0.875;
 const an = (n: number) => (n === 8 || n === 11 || n === 18 || (n >= 80 && n < 90) ? "an" : "a");
 
 /** "Upset so far: Nets by 10" without the part the score already says. */
 const brief = (text: string) => text.replace(/: .*/, "");
+/** The deepest hole of the game and when: the one line under a game that is close at the end. */
+function pathOf(g: G, diff: { x: number; y: number }[]): string {
+  const q = diff.reduce((a, b) => (Math.abs(b.y) >= Math.abs(a.y) ? b : a), { x: 0, y: 0 }); if (Math.abs(q.y) < PATH) return "";
+  return `The ${nick(g[q.y > 0 ? "away" : "home"])} were down ${Math.abs(q.y)} in ${q.x > FULL ? "overtime" : `the ${["1st", "2nd", "3rd", "4th"][Math.max(0, Math.ceil(q.x / 720) - 1)]}`}.`;
+}
 /** `margin` = home minus away as saved before tip; `diff` = the lead over time, home minus away; `without` = the winner's biggest names who didn't play. */
 export function nowOf(g: G, diff: { x: number; y: number }[], margin: number | null, without: string[] = []): Now {
   const m = g.home.score - g.away.score, A = Math.abs(m), lead: S = m >= 0 ? "home" : "away", N = nick(g[lead]), T = nick(g[lead === "home" ? "away" : "home"]);
@@ -47,7 +52,8 @@ export function nowOf(g: G, diff: { x: number; y: number }[], margin: number | n
     : most >= HOLE && A <= 7 ? `${T} cut ${an(most)} ${most}-point hole to ${A}` : gone || A >= 15 ? (half ? `${N} running away with it` : `${N} off to a huge start`) : A <= 5 ? `Close: ${N} by ${A}` : `${N} by ${A}`;
   // a hole says where the game was, a lead or a quiet score nothing the score doesn't; close is news only once there is a game to be close
   const tag = back || up || rout || short || late || (t >= END && !m) ? brief(text) : text.includes("-point hole") ? `${T} were down ${most}` : half && A <= 5 ? "Close" : "";
-  return { text, tag, odd: margin === null ? null : up || rout || short || !!back, hot: late || (t >= END && !m) ? 2 : (up || back) && !gone ? 1 : 0 };
+  const hot = late || (t >= END && !m) ? 2 : (up || back) && !gone ? 1 : 0;
+  return { text, tag, odd: margin === null ? null : up || rout || short || !!back, hot, ...(hot === 2 ? { path: pathOf(g, diff) } : {}) };
 }
 
 /** What a row needs to be placed. `want` = `lit` in src/gamelist.ts: what was tapped, or our pick when nobody has. */
@@ -56,7 +62,7 @@ export interface Groups<T> { live: Placed<T>[]; later: Placed<T>[]; odd: Placed<
 /** A game nobody asked for is offered only if it is worth it by itself; one close at the end always is. At most this many at once. */
 const WORTH = 35, OFFERS = 2;
 /**
- * What to watch, what is unexpected, and the rest: every game in exactly one group. In each, games on now come before finished ones, in tip order.
+ * What to watch, what is unexpected, and the rest: every game in exactly one group. In each, games on now come before finished ones, in tip order, except that a game close at the end leads what to watch (Daston's pick "2. The close one gets big", Dec 30 2026; home draws it large).
  * Our pick stays under Watch until it is over, a blowout too. It used to leave at an 18-point lead, and on Dec 29 2026 that took both of our picks that were on (Spurs-Grizzlies, Heat-Mavs) down among the rest
  * minutes before Daston opened the page, scrolled for exactly those two and marked them by hand: "Why weren't the active games that I wanted to watch at the top already".
  */
@@ -64,7 +70,7 @@ export function groupsOf<T extends Pick<LiveGame, "id" | "state" | "start">>(all
   const l = [...all].sort((a, b) => a.g.start.localeCompare(b.g.start) || a.g.id.localeCompare(b.g.id)), on = l.filter((x) => x.g.state === "in"), pre = l.filter((x) => x.g.state === "pre");
   const mine = on.filter((x) => x.yes || (x.want && !x.dark));
   const offers = on.filter((x) => !mine.includes(x) && !x.no && !x.dark && (x.now?.hot === 2 || (x.now?.hot === 1 && x.score >= WORTH))).sort((a, b) => b.now!.hot - a.now!.hot || b.score - a.score).slice(0, OFFERS);
-  const live = on.filter((x) => mine.includes(x) || offers.includes(x)), left = [...on.filter((x) => !live.includes(x)), ...l.filter((x) => x.g.state === "post")], is = (v: boolean | null) => left.filter((x) => (x.now?.odd ?? null) === v);
+  const live = on.filter((x) => mine.includes(x) || offers.includes(x)).sort((a, b) => +(b.now?.hot === 2) - +(a.now?.hot === 2)), left = [...on.filter((x) => !live.includes(x)), ...l.filter((x) => x.g.state === "post")], is = (v: boolean | null) => left.filter((x) => (x.now?.odd ?? null) === v);
   return { live, later: pre.filter((x) => x.want), odd: is(true), usual: is(false), rest: is(null), also: pre.filter((x) => !x.want) };
 }
 /**

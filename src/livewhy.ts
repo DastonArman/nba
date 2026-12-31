@@ -581,7 +581,7 @@ export function topLines(g: { state: string; home: WhySide; away: WhySide }, edg
   if (mv?.took) return { head: `${cap(l.n)} just ${mv.took} the lead and ${has(l, "is", "are")} up ${n}${why && `,${why}`}`, under: them };
   return { head: `${cap(l.n)} ${live ? has(l, "leads", "lead") : "won"} by ${n}${mv ? `${and ? "" : ","} ${mv.mid}${why && ","}` : ""}${why}`, under: them };
 }
-export interface BigFact { text: string; star: { name: string; pts: number } | null }
+export interface BigFact { text: string; star: { name: string; pts: number } | null; /** the winner */ side: HA; /** points they were down, when it was a comeback */ back: number | null; /** "with 7 seconds left", when they took the lead for good in the last minute */ late: string | null }
 /**
  * What people will say about a finished game, when there is such a thing (about 3 games in 10): a comeback, a lead taken in the last minute, or a 40-point night or a big triple-double
  * by a winner. Everything else keeps "won by N thanks to ...". A comeback is 15 down, or 8 down with a win chance of 10% or less at some point.
@@ -595,9 +595,10 @@ export function bigFact(g: { state: string; period: number; home: WhySide; away:
   const p = g.players.filter((x) => x.side === L).sort((a, b) => b.pts - a.pts), big = p.find((x) => x.pts >= 40) ?? p.find((x) => x.pts >= 25 && x.reb >= 10 && x.ast >= 10) ?? null, star = big && { name: big.name, pts: big.pts };
   const did = !big ? "" : big.reb >= 10 && big.ast >= 10 ? `${big.name} had a ${big.pts}-point triple-double` : big.ast >= 12 ? `${big.name} had ${big.pts} points and ${big.ast} assists` : `${big.name} scored ${big.pts}`;
   const when = `${left < 1 ? "in the last second" : `with ${left} second${left === 1 ? "" : "s"} left`}${g.period > 4 ? " in overtime" : ""}`; // the final margin is left out where the line is long: the score is right above it
-  if (back) return { text: big ? `${did} as ${l.n} came back from ${down} down` : `${T} came back from ${down} down ${late ? `and took the lead ${when}` : `to win by ${n}`}`, star };
-  if (late) return { text: big ? `${did} as ${l.n} took the lead ${when}` : `${T} took the lead ${when} and won by ${n}`, star };
-  return big ? { text: `${did} as ${l.n} won by ${n}`, star } : null;
+  const more = { star, side: L, back: back ? down : null, late: late ? when : null };
+  if (back) return { text: big ? `${did} as ${l.n} came back from ${down} down` : `${T} came back from ${down} down ${late ? `and took the lead ${when}` : `to win by ${n}`}`, ...more };
+  if (late) return { text: big ? `${did} as ${l.n} took the lead ${when}` : `${T} took the lead ${when} and won by ${n}`, ...more };
+  return big ? { text: `${did} as ${l.n} won by ${n}`, ...more } : null;
 }
 const EDGE_WORDS = /^(?:Better|More|Fewer|Hot|The) /;
 /* ---------- win line: x by game clock, title = its takeaway, labels on the swings ---------- */
