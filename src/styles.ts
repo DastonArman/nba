@@ -13,7 +13,9 @@ export type Habits = Record<Habit, { v: number; z: number; p: number }>;
 export interface Played { abbr: string; n: TeamNums; /** possessions a game */ pace: number; /** fast break points a game */ fast: number }
 /** The average team and the two ends of the league, for the card behind a row. */
 export interface League { mean: number; most: [abbr: string, v: number]; fewest: [abbr: string, v: number] }
-export interface Styles { teams: Record<string, Habits>; league: Record<Habit, League>; /** last night counted */ through: string }
+export interface Styles { teams: Record<string, Habits>; league: Record<Habit, League>; /** last night counted */ through: string; /** what experts say about it, and the teams they put in another group (src/stylewhy.ts) */ why?: Record<string, Why>; moved?: Record<string, Moved> }
+export interface Why { say: string; who: { name: string; show: string; day: string }[] }
+export interface Moved { kind: Kind["key"]; line: string }
 
 /** A habit this far from the average team is worth a row. About 1 team in 6 is, each way. */
 const APART = 1;
@@ -62,7 +64,7 @@ function pickRows(h: Habits, of: Habit[], most: number, first?: Habit): StyleRow
 export const playRows = (h: Habits): { offense: StyleRow[]; defense: StyleRow[] } => ({ offense: pickRows(h, OFFENSE, 3, kindOf(h).habit ?? undefined), defense: pickRows(h, DEFENSE, 2) });
 
 /**
- * The kinds of team, in the order of the page. `about` = the gray line under the title (# = the average team's number), `said` = a team's own number in words. The last one is for a team that is close to average in all of the others:
+ * The kinds of team, in the order of the page. `about` = the gray line under the title (# = the average team's number), `said` = a team's own number in words. "move" holds only teams experts put there. The last one is for a team that is close to average in all of the others:
  * on Dec 30 2026 the Cavs, Pacers and Clippers, whose "biggest" habit was 7th, 10th and 14th in the league.
  */
 export const KINDS = [
@@ -74,15 +76,21 @@ export const KINDS = [
   { key: "solo", habit: "ast", up: -1, title: "They go one on one", about: "Fewer points off a pass. Average team: #", said: "Only # off a pass" },
   { key: "glass", habit: "oreb", up: 1, title: "They chase their misses", about: "Offensive rebounds. Average team: # of misses", said: "# of misses" },
   { key: "slow", habit: "pace", up: -1, title: "They slow it down", about: "Average team: # possessions a game", said: "# possessions" },
+  { key: "move", habit: null, up: 1, title: "They keep moving", about: "What experts see. We have no number for it", said: "" },
   { key: "mixed", habit: null, up: 1, title: "No single style", about: "Close to average in most ways", said: "" },
 ] as const satisfies readonly { key: string; habit: Habit | null; up: 1 | -1; title: string; about: string; said: string }[];
 export type Kind = (typeof KINDS)[number];
 const MIXED = KINDS[KINDS.length - 1], CLEAR = 0.9;
 /** The kind it is furthest from the average team in. */
 export function kindOf(h: Habits): Kind { const far = (k: Kind) => (k.habit ? h[k.habit].z * k.up : -9), k = KINDS.reduce<Kind>((a, b) => (far(b) > far(a) ? b : a), MIXED); return far(k) >= CLEAR ? k : MIXED; }
+/** Not among the five most in its own habit: here two experts who agree decide the group (his pick "Experts settle weak ones", Dec 31 2026). */
+const STRONG = 5;
+export const weak = (h: Habits): boolean => { const k = kindOf(h); return !k.habit || (k.up > 0 ? h[k.habit].p : 31 - h[k.habit].p) > STRONG; };
+/** The group a team is shown in: the experts' where its own numbers are weak, otherwise the rule's. */
+export const groupOf = (s: Styles, abbr: string): Kind => KINDS.find((k) => k.key === s.moved?.[abbr]?.kind) ?? kindOf(s.teams[abbr]);
 export const aboutKind = (k: Kind, s: Styles): string => (k.habit ? k.about.replace("#", numOf(k.habit, s.league[k.habit].mean)) : k.about);
-/** The teams of each kind, the most of it first. */
-export const byKind = (s: Styles): [Kind, string[]][] => KINDS.flatMap((k) => { const l = Object.keys(s.teams).filter((a) => kindOf(s.teams[a]) === k), h = k.habit; return l.length ? [[k, h ? l.sort((a, b) => (s.teams[b][h].z - s.teams[a][h].z) * k.up) : l.sort()] as [Kind, string[]]] : []; });
+/** The teams of each kind, the most of it first, the ones experts put there last. */
+export const byKind = (s: Styles): [Kind, string[]][] => KINDS.flatMap((k) => { const l = Object.keys(s.teams).filter((a) => groupOf(s, a) === k), h = k.habit, by = (a: string) => (s.moved?.[a] ? 1 : 0); return l.length ? [[k, h ? l.sort((a, b) => by(a) - by(b) || (s.teams[b][h].z - s.teams[a][h].z) * k.up) : l.sort()] as [Kind, string[]]] : []; });
 /** What fits beside the face and the rank at 390 px, so every row is the same height. */
 const ONE_LINE = 34;
 /** A team's gray line in the list: its number, and the next thing on offense that sets it apart and fits, if anything does. */

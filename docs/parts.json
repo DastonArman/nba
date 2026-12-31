@@ -1872,16 +1872,25 @@
    ],
    "files": [
     "src/styles.ts",
-    "src/stylespage.ts"
+    "src/stylespage.ts",
+    "src/stylewhy.ts"
    ],
    "tests": [
     "scripts/styles-test.ts"
    ],
    "bar": 1,
    "proof": "Dec 31: on 493 games the habits repeat from odd to even games (.64 to .95 on offense, .61 to .80 on defense), 3P% does not (.09); how two styles differ says nothing about the winner. Every line for all 30 teams and all 435 pairs checked by rule; drawn at 390 px, the ruler finds nothing.",
-   "estimates": [],
-   "next": "Watch whether the kinds stay put week to week, and tell him when a team changes kind often.",
-   "daston": []
+   "estimates": [
+    { "what": "What experts say was read and put into words by hand (19 teams, takes since Nov 10); nothing checks it weekly yet", "since": "2026-12-31" }
+   ],
+   "next": "From about Jan 3: a model reads new takes once a week and proposes new sentences (src/spend.ts, about $1 to $2 a month). Watch whether the kinds stay put week to week, and tell him when a team changes kind often.",
+   "daston": [
+    {
+     "day": "2026-12-31",
+     "words": "These team styles should be informed by experts as well, right?",
+     "about": "the pages were numbers only; then he picked two sentences on top, experts settling the weak teams, written by hand now and weekly from January"
+    }
+   ]
   },
   {
    "id": "rim",
