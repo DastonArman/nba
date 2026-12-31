@@ -37,7 +37,7 @@ const starList = (l: Star[], team: string, tap: HurtTap | null = (_, x) => x) =>
   const pic = poster({ pid: s.pid, team }, 34, true, true), name = esc(s.short), face = s.playing === "out" ? `<s class="fc">${pic}<u>${name} out</u></s>` : s.playing === "playing" ? `<span class="fc">${pic}<u>${name}</u></span>` : `<i class="fc${s.playing === "doubtful" ? " no" : ""}">${pic}<u>${name} ${s.playing === "doubtful" ? "doubtful" : "in doubt"}</u></i>`;
   const hurt = s.playing === "playing" || !tap ? face : tap(s.pid, face); return !tap ? face : hurt === face ? manPage(s.pid, face) : hurt; }).join(" ");
 /** The dot beside a team: its own color, the same on every night, whoever it plays. Only over a drawn lead do both dots take the line's colors, where a visitor in nearly the same one wears its second (`inksOf`). */
-const dotOf = (g: Pick<GameRow, "home" | "away">, s: "home" | "away", line = false) => { const c = heroColors(g[s].id); return teamDot(line ? inksOf(g)[s] : onWhite(c.back) < 1.5 ? c.jersey /* the Bucks' cream is lost on white */ : c.back); };
+export const dotOf = (g: Pick<GameRow, "home" | "away">, s: "home" | "away", line = false) => { const c = heroColors(g[s].id); return teamDot(line ? inksOf(g)[s] : onWhite(c.back) < 1.5 ? c.jersey /* the Bucks' cream is lost on white */ : c.back); };
 /** The whole row opens the game. The link lies over the words and not around them, because a button can't sit inside a link. */
 const go = (g: GameRow) => `<a class="rowgo" href="/game/${esc(g.id)}" aria-label="${esc(`${nick(g.away)} at ${nick(g.home)}`)}"></a>`;
 
