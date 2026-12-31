@@ -156,15 +156,15 @@ Answer with JSON only:
  "takes":[{"team":"nickname","take":"V3","yes":"yes|no|mixed","text":""}],
  "next":[{"text":"","until":"YYYY-MM-DD or empty","used":[]}]}
 
-- headline: both teams, what each is really doing, under 10 words. "Warriors go for it now, Wizards wait for 2032" is the kind.
-- question: one sentence under 16 words that says what the two teams see differently, ending in the question itself.
+- headline: both teams by nickname, what each is really doing, under 10 words, with verbs a fan would say out loud.
+- question: one sentence under 16 words: "They see one thing differently: ..." and then the thing, as a question about basketball or time ("how soon will he be great?", "how much is left in this group?"). Never "is he worth it?": that is the last part of the page.
 - moves: every player who changes teams, and only them. picks: every draft pick that moves. what: "1st round", "2nd round" or "pick swap".
-- sides: exactly the two teams that matter most, the one that got the best player first. when: the moment it is playing for, one or two words ("now", "2032", "next summer"). poster: what it wants, under 8 words, no team name in it. star: who stands on its poster. Take the best player it got. For a team that got only picks or players it may not keep, take its own young star.
-- gain: 2 or 3 rows, risk: 1 to 3 rows for each side. For the team that got picks, the most important row is the pick: whose it is and why it could be high or low by then. who: the full name of a player from THE MEN list, or "pick 2032" for a pick, or a team nickname. head: the point, under 9 words, using the names. text: why, one or two short sentences, under 26 words. The text adds to the head and never repeats it.
-- num: a key from NUMBERS, only when that number proves the point of that row. Never write the same number in the text. Use each key once. Most rows have none, two or three on the page is right.
+- sides: exactly the two teams that matter most, the one that got the best player first. when: the moment it is playing for, one or two words ("now", "2032", "next summer"). poster: what it hopes to see happen, under 8 words, as an answer to the question, no team name in it: "One more run before he turns 40", never a label like "future value". star: who stands on its poster. Take the best player it got. For a team that got only picks or players it may not keep, take its own young star; then the poster's words name him, and one gain row says who he is and why the timing suits him.
+- gain: 2 or 3 rows, risk: 1 to 3 rows for each side. For the team that got picks, the most important row is the pick: whose it is and why it could be high or low by then. who: the full name of a player from THE MEN list, or "pick 2032" for a pick, or a team nickname. head: the point, under 9 words, using the names. text: why, one or two short sentences, under 26 words. The text adds to the head and never repeats it. A different face for each row of a side. The first gain row is the strongest reason, the first risk row the strongest doubt. A row that would fit any trade ("he adds options", "the present depends on health") isn't good enough: say who, how much, and what then.
+- num: a key from NUMBERS, only when that number proves the head of that row. A rank on offense doesn't belong beside a head about defense. Never write the same number in the text. Use each key once. Most rows have none, two or three on the page is right.
 - verdict.say: does it look worth it? One or two sentences, under 32 words, that say where experts agree and where they split.
 - takes: 2 to 4 experts, each one view of one team's side, the clearest yes and the clearest no. If they are split on a team, show both. If any expert has talked since the deal, use only those. text: his reason in your own words, under 20 words, never a quote and without his name.
-- next: 1 to 3 things that will show who was right, soonest first. until: the day after which the line is no longer news, or empty. Write a day as "Jan 2", never as a weekday, "tonight" or "tomorrow".
+- next: 1 to 3 things that will show who was right, soonest first: a first game, a return from injury, a decision with a date. A game in which nobody in this trade plays or comes back is not one. until: the day after which the line is no longer news, or empty. Write a day as "Jan 2", never as a weekday, "tonight" or "tomorrow".
 
 Rules
 - Use only what you are given. Never add a fact, a name, a number or a cause from memory. used: the keys (N, S, P, A, K, G, V) each piece rests on. Every number and name in a line has to be in what it cites.
@@ -172,12 +172,22 @@ Rules
 - Never say our numbers make a team better or worse because of the trade. Our rating "if healthy" is only an estimate of the team as it is.
 - Name a player who wasn't in the trade so a newer fan knows who he is ("AJ Dybantsa, their young star").
 - Players by full name the first time in a row, teams by nickname. "First-round pick" in words, never "a first" or "unprotected 1st". Explain "unprotected" by what it means or leave it out.
-- One or two numbers in a row's text at most, and say what they count. Percent signs are fine. Never a win-loss record.
+- One or two numbers in a row's text at most, and say what they count. Whole numbers: 75%, not 75.4%. Never a win-loss record.
+- Words a newer fan knows. Not "switch", "coverages", "spacing", "assignments", "return", "asset", "apron" or "player option": say "he can guard centers and guards", "nobody has to guard him out there", "he can leave next summer".
 - Two rows never pull against each other. If a man helped little in one way and is hard to replace in another, say both ways in plain words.
 - A count names everyone it counts: "three older stars" needs all three names. "Experts mostly agree" needs two of them among the takes for that team; with one, name him.
 - Every player in the trade is in at least one row, if only to say why he matters little. A scout or executive without a name gets the outlet that spoke to him. A claim about money says how: a man who retires is no longer on the books.
 - Plain short sentences. No dashes, no hype, no "game changer", no hot, cold or due.`;
 
+/** What one side sounds like, on an invented trade, so the writer copies the tone and nothing else. */
+const EXAMPLE = `
+
+A SIDE THAT READS RIGHT, from a trade that never happened (never use its names or facts):
+{"team":"Reds","when":"next spring","poster":"A closer beside Sam Hill","star":"Tom Lake",
+ "gain":[{"who":"Tom Lake","head":"Tom Lake makes the shots they keep missing","text":"Sam Hill gets two men on him late in games. Lake makes 44% of his threes, so leaving him open costs three points."},
+  {"who":"Sam Hill","head":"Sam Hill gets to rest","text":"The team falls apart when he sits. Lake has run a second unit for four years."}],
+ "risk":[{"who":"Tom Lake","head":"Tom Lake is easy to attack on defense","text":"Joe Park thinks good teams will go at him every time down the floor in the playoffs."},
+  {"who":"pick 2030","head":"It costs their 2030 first-round pick","text":"Hill will be 36 by then. If this team is old and bad, that pick could be very high."}]}`;
 interface DRow { who: string; head: string; text: string; num: string; used: string[] }
 export interface TradeDraft { headline: string; question: string; used: string[]; moves: { who: string; to: string }[]; picks: { year: string; what: string; to: string }[]; sides: { team: string; when: string; poster: string; star: string; used: string[]; gain: DRow[]; risk: DRow[] }[]; verdict: { say: string; used: string[] }; takes: { team: string; take: string; yes: string; text: string }[]; next: { text: string; until: string; used: string[] }[] }
 const list = (x: unknown): any[] => (Array.isArray(x) ? x : []), keys = (x: unknown) => list(x).map(String);
@@ -190,6 +200,7 @@ export function draftOf(j: any): TradeDraft {
 
 /* ---------- the checks ---------- */
 const HYPE = /\b(?:game.?changer|insane|unreal|incredible|blockbuster|massive|hot|red-hot|ice.cold)\b/i, WHEN = /\b(?:(?:mon|tues|wednes|thurs|fri|satur|sun)day|tonight|tomorrow|yesterday|last night|this week)\b/i, DASH = /[–—]| - /;
+const JARGON = /\b(?:switch(?:es|ing|able)?|coverages?|spacing|assignments?|assets?|aprons?|player option|rim protect\w+|pick and rolls?)\b/i;
 const words = (s: string) => s.trim().split(/\s+/).filter(Boolean).length;
 const teamBy = (f: TradeFacts, nick: string) => f.teams.find((t) => plainName(t.nick) === plainName(nick) || plainName(t.name) === plainName(nick));
 const manBy = (f: TradeFacts, name: string) => f.people.get(plainName(name));
@@ -203,7 +214,7 @@ export function checkTrade(d: TradeDraft, f: TradeFacts): Problem[] {
   const every = [...new Set([...d.used, ...d.sides.flatMap((s) => [...s.used, ...s.gain.flatMap((r) => r.used), ...s.risk.flatMap((r) => r.used)])])], all = Object.values(f.refs).map((r) => r.text).join(" ");
   const line = (where: string, text: string, used: string[], most: number) => {
     lineProblems(text, used, f.refs).forEach((w) => add(where, w)); strangers(text, used, f.refs).filter((w) => !f.teams.some((t) => t.nick.split(" ").includes(w))).forEach((w) => add(where, `"${w}" is not in ${used.join(", ") || "anything it cites"}`));
-    if (words(text) > most) add(where, `is too long, ${most} words at most`, false); if (HYPE.test(text)) add(where, `has a word of hype: "${HYPE.exec(text)![0]}"`, false); if (DASH.test(text)) add(where, "has a dash", false); if (WHEN.test(text)) add(where, "names a weekday or a day that will be over tomorrow; write the date");
+    if (words(text) > most) add(where, `is too long, ${most} words at most`, false); if (HYPE.test(text)) add(where, `has a word of hype: "${HYPE.exec(text)![0]}"`, false); if (DASH.test(text)) add(where, "has a dash", false); if (/\d\.\d+%/.test(text)) add(where, "has a decimal; write a whole percent", false); if (JARGON.test(text)) add(where, `has "${JARGON.exec(text)![0]}", which a newer fan doesn't know; say it plainly`, false); if (WHEN.test(text)) add(where, "names a weekday or a day that will be over tomorrow; write the date");
   };
   if (d.sides.length !== 2 || new Set(d.sides.map((s) => teamBy(f, s.team)?.id ?? s.team)).size !== 2 || d.sides.some((s) => !teamBy(f, s.team))) add("sides", `must be two of these teams: ${f.teams.map((t) => t.nick).join(", ")}`);
   // who goes where: everyone the report opens with, each to a team in the deal that isn't the one he came from
@@ -215,6 +226,8 @@ export function checkTrade(d: TradeDraft, f: TradeFacts): Problem[] {
   for (const s of d.sides) {
     const at = teamBy(f, s.team)?.nick ?? s.team; line(`${at} poster`, `${s.poster}. ${s.when}`, [...new Set([...s.used, ...every])], 11);
     const star = manBy(f, s.star); if (!star) add(`${at} star`, `"${s.star}" is not one of THE MEN`); else if (!hasPoster(star.id)) add(`${at} star`, `${star.name} has no picture; take someone else`, false); else { const to = d.moves.find((m) => manBy(f, m.who)?.id === star.id)?.to; if (to ? teamBy(f, to)?.nick !== at : star.team?.nick !== at) add(`${at} star`, `${star.name} isn't on the ${at} after the trade`); }
+    if (star && !f.must.includes(star)) { const named = (x: string) => namesHim(x, star.name); if (!named(s.poster)) add(`${at} poster`, `${star.name} stands on it and wasn't in the trade, so its words must name him`, false); if (!s.gain.some((r) => named(`${r.head} ${r.text}`))) add(`${at} gain`, `one row must say who ${star.name} is and why the timing suits him`, false); }
+    for (const k of ["gain", "risk"] as const) if (new Set(s[k].map((r) => plainName(r.who))).size < s[k].length) add(`${at} ${k}`, "has the same face twice; take a different one for each row", false);
     for (const k of ["gain", "risk"] as const) {
       if (!s[k].length || s[k].length > 3) add(`${at} ${k}`, "needs one to three rows");
       s[k].forEach((r, i) => { const w = `${at} ${k} ${i + 1}`; line(w, `${r.head}. ${r.text}`, r.used, 38); if (!whoOf(f, r.who, new Map())) add(w, `"${r.who}" can't stand beside a row: a player from THE MEN, a team, or "pick 2032"`); if (r.num && (!f.nums[r.num] || used.has(r.num))) add(w, `${r.num} is not a number you were given, or is used twice`); used.add(r.num); });
@@ -245,12 +258,13 @@ export function pageOf(d: TradeDraft, f: TradeFacts, now: Date): TradePage | nul
     moves: [...f.teams].sort((a, b) => place(a) - place(b)).map((t) => ({ team: t.espn, nick: t.nick, men: f.must.filter((p) => to.get(p.id) === t.espn).map(man), picks: d.picks.filter((p) => teamBy(f, p.to)!.id === t.id).map(({ year, what }) => ({ year, what })) })).filter((m) => m.men.length || m.picks.length),
     names: [...f.people.values()].map((p) => p.name), agreed: f.agreed, asOf: now.toISOString(), sources: [...new Map([...articles, ...shows].map((s) => [`${s.title}|${s.show}|${s.date}`, s])).values()] };
 }
-export const tradePrompt = (f: TradeFacts) => ({ system: SYSTEM, user: f.text });
+const FULL = SYSTEM + EXAMPLE;
+export const tradePrompt = (f: TradeFacts) => ({ system: FULL, user: f.text });
 type Asker = (system: string, user: string) => Promise<any>;
 export async function writeTrade(f: TradeFacts, call: Asker, now = new Date()): Promise<{ page: TradePage; draft: TradeDraft; notes: string[] }> {
-  let d = draftOf(await call(SYSTEM, f.text)), bad = checkTrade(d, f);
+  let d = draftOf(await call(FULL, f.text)), bad = checkTrade(d, f);
   if (bad.length) {
-    const d2 = await call(SYSTEM, `${f.text}\n\n\n# YOUR LAST DRAFT\n${JSON.stringify(d)}\n\n# FIX THESE, CHANGE NOTHING ELSE\n${bad.map((p) => `- ${p.where}: ${p.why}`).join("\n")}`).then(draftOf).catch((e) => { console.warn("trade page second try:", e); return null; });
+    const d2 = await call(FULL, `${f.text}\n\n\n# YOUR LAST DRAFT\n${JSON.stringify(d)}\n\n# FIX THESE, CHANGE NOTHING ELSE\n${bad.map((p) => `- ${p.where}: ${p.why}`).join("\n")}`).then(draftOf).catch((e) => { console.warn("trade page second try:", e); return null; });
     const bad2 = d2 && checkTrade(d2, f), facts = (l: Problem[]) => l.filter((p) => p.fact).length; if (d2?.headline && bad2 && (facts(bad2) < facts(bad) || (facts(bad2) === facts(bad) && bad2.length <= bad.length))) { d = d2; bad = bad2; }
   }
   const page = pageOf(d, f, now), notes = bad.map((p) => `${p.where}: ${p.why}`); if (!page) throw new Error(`failed the check: ${notes.join("; ").slice(0, 600)}`);
