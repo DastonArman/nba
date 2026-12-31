@@ -17,14 +17,14 @@ import { BOX } from "./statnames";
 import { esc, opens } from "./ui";
 
 /** What the page knows about each man in a game, by ESPN id: `pid` for his picture, his points a game this season and how many games, and `w`, the points a night he adds. */
-export type GameMen = Record<string, { pid: number; avg: number; gp: number; w: number }>;
+export type GameMen = Record<string, { pid: number; avg: number; gp: number; w: number; /** minutes a game */ mpg?: number }>;
 export async function gameMen(env: Env, g: Pick<LiveGame, "players">, season: string): Promise<GameMen> {
   if (!env.STATS_DB || !g.players.length) return {};
   const of = (a: string, source: string, dataset: string, more = "") => `LEFT JOIN stat_latest ${a} ON ${a}.entity_id = p.player_id AND ${a}.entity_kind = 'player' AND ${a}.source = '${source}' AND ${a}.dataset = '${dataset}' AND ${a}.season = ?2${more}`;
   const r = await env.STATS_DB.prepare(`SELECT p.espn_id id, p.player_id pid, json_extract(t.vals,'$.Points') pts, json_extract(t.vals,'$.Minutes') min, json_extract(t.vals,'$.GamesPlayed') gp, json_extract(e.vals,'$.tot') epm, json_extract(d.vals,'$.dpm') dpm FROM players p
     ${of("t", "pbpstats", "totals", " AND t.phase = 'regular' AND t.split = 'player'")} ${of("e", "dunksandthrees", "epm")} ${of("d", "darko", "dpm")} WHERE p.espn_id IN (SELECT value FROM json_each(?1))`)
     .bind(JSON.stringify(g.players.map((p) => p.id)), season).all<{ id: string; pid: number; pts: number | null; min: number | null; gp: number | null; epm: number | null; dpm: number | null }>();
-  return Object.fromEntries(r.results.map((p) => { const gp = p.gp ?? 0; return [String(p.id), { pid: p.pid, gp, avg: gp ? (p.pts ?? 0) / gp : 0, w: gp ? worth(p.epm, p.dpm, (p.min ?? 0) / gp) : 0 }]; }));
+  return Object.fromEntries(r.results.map((p) => { const gp = p.gp ?? 0; return [String(p.id), { pid: p.pid, gp, avg: gp ? (p.pts ?? 0) / gp : 0, mpg: gp ? (p.min ?? 0) / gp : 0, w: gp ? worth(p.epm, p.dpm, (p.min ?? 0) / gp) : 0 }]; }));
 }
 
 type S = "away" | "home";
