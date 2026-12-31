@@ -29,9 +29,9 @@ const FACED = `const faced=()=>{try{return localStorage.getItem("nbaFace")==="1"
 /** What an account is not needed for: the way past sign-in says it (his pick "Continue without an account", Dec 30 2026, after "The "Look around" text is kinda confusing"). */
 const PAST = "Continue without an account", OK = `<button type="button" class="wd" data-shut>OK</button>`, ANYWAY = `<p>Sign in anyway, and Daston can let you in.</p>`;
 export const CARDS: Record<string, [title: string, card: string]> = {
-  ball: ["Sign in to mark games", `<p>Your marks stay on every phone you use.</p>${googleButton("ball")}`],
-  ask: ["Sign in to get your answer", `<p>Your question is saved. The answer starts as soon as you’re in.</p>${googleButton("ask")}`],
-  page: [`Sign in to ${NAME}`, `<p>Mark games to watch and ask anything about the NBA.</p>${googleButton("page")}`],
+  ball: ["Sign in to pick games", `<p>Save the games you want to watch, on every phone you use.</p>${googleButton("ball", true)}`],
+  ask: ["Sign in to get your answer", `<p>Your question is saved. The answer starts as soon as you’re in.</p>${googleButton("ask", true)}`],
+  page: [`Sign in to ${NAME}`, `<p>Mark games to watch and ask anything about the NBA.</p>${googleButton("page", true)}`],
   invited: ["Daston invited you", `<p>Mark games to watch and ask anything about the NBA.</p>${googleButton("invited", true)}`],
   full: ["This invite is used up", ANYWAY + googleButton("invited", true)],
   ended: ["This invite has ended", ANYWAY + googleButton("invited", true)],
@@ -104,7 +104,7 @@ export function signInPage(o: { pw?: boolean; err?: string; who?: string; out?: 
   if (o.err === TOO_MANY) return page("Sign in", tall("Too many tries", "<p>Wait 15 minutes, then try again.</p>", `<a class="wd" href="/">${PAST}</a>`), { css, link, status: 429 });
   if (!o.pw || !users.length) {
     const f = o.face && faceTop(o.face, !!o.pw);
-    return page("Sign in", tall(`Sign in to ${NAME}`, "<p>You only need an account to mark games and ask questions.</p>", `${f?.html ?? ""}${googleButton("page")}<a class="wd lt" href="/">${PAST}</a>${users.length ? `<a class="lk" href="/login?pw=1#password">Use a password</a>` : ""}<a class="lk" href="/privacy">Privacy</a>`), { css, link, script: `${SHIM}${signJs(false, o.out)}${f ? FACED + f.js : ""}` });
+    return page("Sign in", tall(`Sign in to ${NAME}`, "<p>You only need an account to mark games and ask questions.</p>", `${f?.html ?? ""}${googleButton("page", true)}<a class="wd lt" href="/">${PAST}</a>${users.length ? `<a class="lk" href="/login?pw=1#password">Use a password</a>` : ""}<a class="lk" href="/privacy">Privacy</a>`), { css, link, script: `${SHIM}${signJs(false, o.out)}${f ? FACED + f.js : ""}` });
   }
   return page("Sign in", tall(`Sign in to ${NAME}`, "", `${o.face?.html ?? ""}<form method="post" action="/login"><div class="pick">${users.map((u, i) => `<label><input type="radio" name="user" value="${u.id}"${(users.some((x) => x.id === o.who) ? o.who === u.id : !i) ? " checked" : ""}><span>${u.name}</span></label>`).join("")}</div><input type="password" name="pw" placeholder="Password" aria-label="Password" autocomplete="current-password"${o.face ? "" : " autofocus"} required>${o.err ? `<p class="bad" role="alert">${esc(o.err)}</p>` : ""}<button class="wd">Sign in</button></form><a class="lk" href="/login">Continue with Google</a>`), { css, link, script: o.face?.script });
 }

@@ -249,18 +249,16 @@ const when = (at: string) => new Date(at).toLocaleString("en-US", { weekday: "lo
 const factOf = (r: NewsRow) => (r.fact ? typo(/^\d/.test(r.fact) && r.team ? `The ${r.team} are ${r.fact.replace(", ", " and ")}.` : `${r.fact}.`) : "");
 /** What a story opens. */
 const articleOf = (r: NewsRow) => (r.link ? `<a class="btn" target="_blank" rel="noopener" href="${esc(r.link)}">${r.ep ? "Open the episode" : "Read the article"}</a>` : "");
-/** A story that was updated carries the day in front of each piece ("December 29, Lillard is available"). The card says when at the end, once. */
-const undated = (s: string) => s.replace(/(^|[.!?]["”]?\s+)(?:January|February|March|April|May|June|July|August|September|October|November|December) \d{1,2}, (?=["“]?[A-Z])/g, "$1");
-function cardOf(r: NewsRow, visitor: boolean): string {
-  const link = articleOf(r);
-  return `${r.why ? `<p>${whyOf(r)}</p>` : ""}${r.what && !visitor ? `<p>${typo(undated(r.what))}${/[.!?]["”]?$/.test(r.what) ? "" : "."}</p>` : ""}${r.experts.length ? `<p>Talked about on the shows by ${typo(list(r.experts.slice(0, 4)))}.</p>` : ""}<p class="src">${when(r.at)}${r.link || r.was || r.ep ? `, from ${esc(r.source)}` : ""}</p><div class="na">${link}<a class="btn ghost" href="/ask#ask=${encodeURIComponent(`What's the story here: ${r.head ?? r.title}`)}">Ask about it</a></div>`;
+/** What opens under a story: only what its row doesn't say already (his pick "1. Opens under it", Dec 31 2026). `bare` = the row is a man's in the hurt table, which holds none of the story's words. */
+function cardOf(r: NewsRow, bare = false): string {
+  return `${bare ? `<p><b>${headOf(r)}</b>${r.why ? `<br>${whyOf(r)}` : ""}</p>` : ""}${r.experts.length ? `<p>Talked about on the shows by ${typo(list(r.experts.slice(0, 4)))}.</p>` : ""}<p class="src">${when(r.at)}${r.link || r.was || r.ep ? `, from ${esc(r.source)}` : ""}</p><div class="na">${articleOf(r)}<a class="btn ghost" href="/ask#ask=${encodeURIComponent(`What's the story here: ${r.head ?? r.title}`)}">Ask about it</a></div>`;
 }
 /** One story, a row of the list. */
 const rumorOf = (r: NewsRow) => (r.rumor && !r.head ? `<span class="nm">Rumor</span>` : "");
 function row(r: NewsRow, visitor: boolean, page?: string): string {
   const art = r.pic ? (r.pic.k === "face" ? goFace(r.pic.pid, poster(r.pic, 64)) : drawPic(r.pic, `n${r.id}`)) : "", said = [whyOf(r), factOf(r)].filter(Boolean).join(" ");
   const cls = `nr${art ? (r.pic!.k === "face" ? " two" : " two wide") : ""}`, face = `<span class="nx">${rumorOf(r)}<span class="nh">${headOf(r)}</span>${said && `<span class="nf">${said}</span>`}</span>${art && `<span class="np">${art}</span>`}`, to = r.trade ? `/trade/${r.id}` : page ?? (r.game ? `/game/${r.game}` : "");
-  return `<li class="ns" data-at="${Date.parse(r.at)}" data-s="${r.size}">${to ? `<a class="${cls}" href="${esc(to)}">${face}</a>` : opens(cls, face, headOf(r), cardOf(r, visitor))}</li>`;
+  return `<li class="ns" data-at="${Date.parse(r.at)}" data-s="${r.size}">${to ? `<a class="${cls}" href="${esc(to)}">${face}</a>` : opens(cls, face, headOf(r), cardOf(r), false, "f")}</li>`;
 }
 const everyone = (all = 0) => (all ? `<a class="er" href="/hurt"><span>Everyone who’s hurt<u>${all}</u></span></a>` : "");
 function table(hurt: HurtRow[], rows: NewsRow[], visitor: boolean, now: Date, all = 0): string {
@@ -269,7 +267,7 @@ function table(hurt: HurtRow[], rows: NewsRow[], visitor: boolean, now: Date, al
     const s = rows.find((r) => r.id === h.story), inside = `${poster({ pid: h.pid, team: h.team }, 40, true, true)}<b>${typo(h.name)}${h.what ? `<small>${typo(h.what[0].toUpperCase() + h.what.slice(1))}</small>` : ""}</b><span>${esc(h.back)}</span><i>${h.rec}${h.rec && h.on ? `<small>${h.on} with</small>` : ""}</i>`;
     // the injury first, whoever he is; a story about him adds its line and its article
     if (h.man) return `<li>${tap(h.pid, inside, "hr", s && { news: { why: `<b>${headOf(s)}</b>${whyOf(s) && `<br>${whyOf(s)}`}`, link: articleOf(s) } })}</li>`;
-    return `<li>${s ? opens("hr", inside, headOf(s), cardOf(s, visitor)) : `<a class="hr" href="${playerHref(h.espn)}">${inside}</a>`}</li>`;
+    return `<li>${s ? opens("hr", inside, headOf(s), cardOf(s, true)) : `<a class="hr" href="${playerHref(h.espn)}">${inside}</a>`}</li>`;
   };
   return hurt.length ? `<section id="hu"><div class="hh"><span>Return</span><i>Without him</i></div><ul class="nl">${hurt.map(line).join("")}</ul>${everyone(all)}</section>` : "";
 }
@@ -310,7 +308,7 @@ const CSS = `h1+#hu,h1+#nl,h1+#qs{margin-top:16px}.nl{list-style:none;margin:0;p
 .nm{display:block;font-size:14px;line-height:1.4;font-weight:400;color:var(--mut)}.nh{display:block;font-size:18px;font-weight:700;line-height:1.24;letter-spacing:-.015em;margin:0;text-wrap:pretty}.nf{display:block;font-size:16px;line-height:1.4;color:var(--body);margin-top:4px;text-wrap:pretty}.old .nh{font-weight:500;color:var(--mut)}.old .nf{color:var(--mut)}
 .hh,.hr{display:grid;grid-template-columns:40px minmax(0,130fr) minmax(0,94fr) 66px;gap:8px;align-items:center;font-size:16px}.hh{font-size:14px;color:var(--mut);padding-bottom:6px}.hh span{grid-column:3}.hh i{grid-column:4;font-style:normal;white-space:nowrap;justify-self:end}.hr{padding:0;height:62px}.hr b{letter-spacing:-.015em}@media(max-width:380px){.hh,.hr{grid-template-columns:32px minmax(0,107fr) minmax(0,74fr) 60px;gap:4px}.hr :is(b,span){letter-spacing:-.045em}.hr small{letter-spacing:-.04em}.hr{font-size:14px;letter-spacing:-.025em}.hr .pl{width:32px;height:32px}}.hr b,.hr span{line-height:1.2}.hr small{display:block;white-space:nowrap;font-size:14px;line-height:1.3;font-weight:400;color:var(--mut)}.hr span{color:var(--body);text-wrap:balance}.hr i{font-style:normal;font-weight:700;text-align:right}
 .er{text-decoration:none}.er u{text-decoration:none;color:var(--mut);margin-left:8px}.np{display:block}.np .gl{display:block}.np .pl{display:block;margin:0 auto}.pc{display:block;font-size:14px;line-height:1.3;color:var(--mut);margin-top:6px}.pc b{color:var(--fg);font-weight:700}
-#sheet .src{font-size:14px;color:var(--mut)}.na{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px}[hidden]{display:none!important}`;
+.tfi .src{font-size:14px;color:var(--mut)}.tfi p.src{margin:0}.na{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px}[hidden]{display:none!important}`;
 /**
  * Catching up: "generally I'm gonna open this page every day or so for news, maybe 1-2 days" (Daston, Dec 28 2026; his card "Yes, both parts"). What arrived since the last
  * visit on this device comes first in the list and what he has seen goes under it in gray. No line says how much is new: the top of the page is for the news.

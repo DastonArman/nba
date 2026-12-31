@@ -1,7 +1,7 @@
 /**
  * The pages of a season in chapters (src/chapters.ts, which works everything out): a team's whole season at /team/<abbreviation>/season, the newest chapter on the team's page, and all thirty teams at /stats/chapters.
  * The job: what has this team's season been so far, in a minute, for someone who hasn't followed it. Daston's picks, Dec 31 2026: posters, the newest on top; both faces with names while a star is out, whoever led them in color and the star in gray;
- * a tap opens a chapter's games UNDER its poster (over the slide-up card); one line on what comes next, on top; "1. Small" for the newest chapter on the team's page, up high; "1. All rows" for the thirty teams, then grouped by what is going on.
+ * a tap opens a chapter's games UNDER its poster (over a card that slid up); one line on what comes next, on top; "1. Small" for the newest chapter on the team's page, up high; "1. All rows" for the thirty teams, then grouped by what is going on.
  */
 import { TOP_CSS, topStories, type TopStory } from "./topstories";
 import { readLeague, readSeason, type Chapter, type Face, type LeagueRow, type TeamSeason } from "./chapters";

@@ -70,7 +70,7 @@ ok(ago("2026-12-27T16:29:50Z", now) === "1 min ago" && ago("2026-12-26T23:13:12Z
 const renderNews = (d: any, now: Date, v: boolean, brief?: any) => (Object.keys(PARTS) as Part[]).map((p) => renderPart(p, d, now, v, brief)).join("");
 const quotes = [{ text: "What else am I gonna wear? I’m KD, I’mma wear KDs.", who: "Kevin Durant", about: "on still playing in Nikes after Nike ended his deal", url: "https://frontofficesports.com/article/kd/", source: F }, { text: "Me and him, that’s really like a brother of mine. Blood wouldn’t even make us closer.", who: "Trey Murphy III", about: "on Herb Jones, after 27 points in a win over the Pelicans", url: "https://www.talkbasket.net/1", source: "TalkBasket" }];
 const d = { rows, quotes, checked: +now / 1000 - 3600 }, mine = renderNews(d, now, false), open = renderNews(d, now, true);
-ok(mine.includes("didn’t travel") && !open.includes("didn’t travel") && open.includes(", from Hoops Rumors"), "a visitor gets the headline and the link, not the article's words");
+ok(!mine.includes("didn’t travel") && !open.includes("didn’t travel") && open.includes(", from Hoops Rumors") && /data-sheet="f"/.test(mine), "a story opens under its row, with where it is from and not the article's words again");
 ok(mine.includes('href="/game/401910193"') && !/youtube|views/i.test(mine), "games open here, and there is no list of popular videos: he hated it");
 ok(renderNews({ ...d, rows: [{ ...rows[0], id: 56, trade: true }] }, now, true).includes('href="/trade/56"') && !mine.includes("/trade/"), "a big trade opens the page on what it means, once there is one");
 ok(renderNews({ ...d, rows: [{ ...rows[0], title: "A <b>title</b>" }] }, now, true).includes("&lt;b&gt;"), "a headline can't hold code");

@@ -6,7 +6,7 @@ import { manyNights, recordOf, teamNights } from "../src/gamelog";
 import { FONT_PATH, fontFile } from "../src/font";
 import { buildHurt, groupOf, hurtHtml, isHurt, renderHurt, spells, type HurtList } from "../src/hurtlist";
 import { backOn } from "../src/newshurt";
-import { hurtTap } from "../src/hurtcard";
+import { hurtCard, hurtTap } from "../src/hurtcard";
 import { hurtOn } from "../src/hurtlist";
 import { renderBoard } from "../src/live";
 import { renderPart } from "../src/news";
@@ -19,7 +19,7 @@ const row = (name: string, page = h) => { const at = page.indexOf(`<b>${name}</b
 ok(d.men.every((m) => h.split(`<b>${m.name.replace(/'/g, "’")}</b><small>`).length === 2), "everyone is on it exactly once");
 const names = JSON.parse(/data-names="([^"]*)"/.exec(h)![1].replace(/&quot;/g, '"')) as string[], G = names.map((_, g) => [...h.matchAll(/data-g="(\d)" data-o="(\d+)"/g)].filter((x) => +x[1] === g).length);
 ok(names[0] === "May play Tuesday" && names[2] === "Out Tuesday, no return date yet" && G.join() === "19,8,12,22,8,35,4", "the groups and how many", [names, G]);
-ok(["Wembanyama", "Dončić|Doncic", "Leonard", "Curry", "Edwards"].every((x, i) => new RegExp(x).test([...h.matchAll(/<\/svg><span><b>([^<]*)/g)][i][1])), "it opens with the best players first", [...h.matchAll(/<\/svg><span><b>([^<]*)/g)].slice(0, 5).map((x) => x[1]));
+ok(["Wembanyama", "Dončić|Doncic", "Leonard", "Curry", "Edwards"].every((x, i) => new RegExp(x).test([...h.replace(/<template.*?<\/template>/gs, "").matchAll(/<\/svg><span><b>([^<]*)/g)][i][1])), "it opens with the best players first", [...h.replace(/<template.*?<\/template>/gs, "").matchAll(/<\/svg><span><b>([^<]*)/g)].slice(0, 5).map((x) => x[1]));
 ok(/4-10<i>12-7 with him<\/i>/.test(row("Stephen Curry")) && row("Stephen Curry").includes("Right elbow soreness, Dec 16 to 26") && row("Stephen Curry").includes("bone bruise and is considered day-to-day"), "his card: the record, his other injury, the report's words");
 ok(!v.includes("is considered day-to-day") && row("Stephen Curry", v).includes("Latest report"), "a visitor gets when the report was, never ESPN's sentence");
 ok(row("Jimmy Butler III").includes("Not yet this season") && !row("Jimmy Butler III").includes("with him<"), "a man who hasn't played has no record with him");
@@ -51,8 +51,8 @@ ok(d.men.every((m) => isHurt(m.c!)), "nobody real is dropped", d.men.filter((m) 
     ok(!/<a [^>]*href="\/game[^>]*>(?!<\/a>)/.test(b) && b.includes('href="/game/401"'), `${state}: the row still opens the game, and no button sits inside its link`);
     ok(!renderBoard([g(state)], "20261229", +now, today(), new Map(), "daston").includes("<h3>Victor"), `${state}: without the list the names are only text`);
   }
-  const mine = tap(163, "x"), theirs = hurtTap(d.men, now, true)(163, "x"), own = tap("Stephen Curry", "x", "ij", { here: true });
-  ok(/His page/.test(mine) && /Ask about it/.test(mine) && !own.includes("His page") && own.includes("bone bruise"), "his page is one tap away, except on it; a name finds him too"); ok(mine.includes("is considered day-to-day") && !theirs.includes("is considered day-to-day"), "a visitor never gets ESPN's sentence"); ok(tap(999999, "x") === "x" && tap(undefined, "x") === "x", "somebody not on the list stays text");
+  const mine = tap(163, "x"), theirs = hurtTap(d.men, now, true)(163, "x"), row = tap(163, "x", "hr"), open = hurtTap(d.men, now, true)(163, "x", "hr"), own = hurtCard(d.men.find((m) => m.name === "Stephen Curry")!, now, false, { here: true });
+  ok(/class="hch" href="\/player\//.test(mine) && !/His page|Ask about it|Last played/.test(mine) && /data-sheet="b"/.test(mine) && /Last played/.test(row) && /data-sheet="f"/.test(row) && /Last played/.test(own) && !own.includes("href=\"/player") && own.includes("bone bruise"), "beside his name only what is wrong and until when, with his face and name leading to his page; a row and his own page tell the rest; a name finds him too"); ok(row.includes("is considered day-to-day") && !open.includes("is considered day-to-day") && !theirs.includes("is considered day-to-day"), "a visitor never gets ESPN's sentence"); ok(tap(999999, "x") === "x" && tap(undefined, "x") === "x", "somebody not on the list stays text");
   const read = { v: 3, verdict: "", season: [], watch: [], players: [], takes: [], regulars: [], at: now.toISOString(), out: [{ side: "home", name: "Stephen Curry", avail: "out", what: "knee", regular: true, reported: null, since: "new" }] } as any; ok(renderRead(read, { home: team("9", "GS"), away: team("24", "SA") } as any, false, undefined, false, tap).includes("<h3>Stephen Curry</h3>"), "during a game his name in the list opens it");
   const story = { id: 5, title: "Curry has a bone bruise", what: "", court: "on", rumor: false, size: 40, rank: 0, team: "Warriors", kind: "injury", game: null, link: "https://x.test/a", source: "Hoops Rumors", experts: [], at: now.toISOString(), head: "Curry has only a bone bruise", why: "He is day to day." }, man = d.men.find((m) => m.pid === 163)!;
   const n = renderPart("hurt", { rows: [{ ...story, id: 4, title: "Another" }, story], checked: +now / 1000, hurt: [{ pid: 163, espn: "3975", name: "Stephen Curry", team: "9", back: "Day to day", rec: "4-10", story: 5, man }] } as any, now, true); ok(/<h3>Stephen Curry<\/h3>[\s\S]*only a bone bruise[\s\S]*Last played[\s\S]*Read the article/.test(n), "on News his card has the injury and the story about him");

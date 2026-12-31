@@ -5,6 +5,7 @@ import { CARD_PATH, iconPath, launchLinks, MANIFEST_PATH, NAME, TAB_PATH } from 
 import { FONT_EXT_PATH, FONT_PATH } from "./font";
 import { LION_CSS, lionAsleep } from "./lion";
 import { PHONE_JS } from "./phone";
+import { howOf, TAP_CSS, TAP_JS, type How } from "./tapopen";
 import { LION_ALONE, LION_JS } from "./lionlive";
 
 export const esc = (s: unknown) =>
@@ -61,11 +62,10 @@ details.srcs{margin-top:16px;font-size:16px}details.srcs summary,.bd summary,det
 .tn{all:unset;box-sizing:border-box;display:flex;align-items:center;gap:7px;min-height:44px;max-width:100%;font-size:14px;line-height:1.3;color:var(--mut);text-align:left;cursor:pointer;-webkit-tap-highlight-color:transparent}.tn i{flex:none;display:inline-grid;place-items:center;width:17px;height:17px;border:1.3px solid;border-radius:50%;font-size:14px;line-height:1;font-weight:600;font-style:normal}.tn:active{opacity:.55}.tn:focus-visible{outline:2px solid var(--fg);outline-offset:-2px;border-radius:6px}.me{margin:26px 0 0}.me a{display:inline-block;padding:11px 0;color:var(--mut);font-size:16px}.er,.me a.er{all:unset;box-sizing:border-box;display:flex;justify-content:space-between;align-items:center;width:100%;min-height:52px;border-top:1px solid var(--line);font-size:16px;color:var(--fg);cursor:pointer;-webkit-tap-highlight-color:transparent}.er:after{content:"";flex:none;width:8px;height:8px;border:solid var(--mut);border-width:2px 2px 0 0;transform:rotate(45deg);margin-right:5px}.er:active{opacity:.55}.er:focus-visible{outline:2px solid var(--fg);outline-offset:-2px}.me .er{border-bottom:1px solid var(--line)}
 .back{display:inline-grid;place-items:center;width:44px;height:44px;margin:-8px 0 4px -12px;color:var(--fg)}button.back{background:none;padding:0;min-height:0}
 [data-row],[data-cols] td{cursor:pointer}/* without it an iPhone sends no tap from plain text */
-#sheet{width:100%;max-width:520px;margin:auto auto 0;border:0;padding:10px 20px calc(34px + env(safe-area-inset-bottom));border-radius:20px 20px 0 0;color:var(--fg);max-height:80vh;overscroll-behavior:contain;transform:translateY(100%);transition:transform .32s cubic-bezier(.2,.9,.25,1)}#sheet[open]{transform:none}@starting-style{#sheet[open]{transform:translateY(100%)}}
-#sheet::backdrop{background:rgba(12,18,32,0);transition:background .3s}#sheet[open]::backdrop{background:rgba(12,18,32,calc(.42*var(--dim,1)))}#sheet.drag,#sheet.drag::backdrop{transition:none}@starting-style{#sheet[open]::backdrop{background:rgba(12,18,32,0)}}#sheet.bye{transform:translateY(100%);transition:transform .22s ease-in}#sheet.bye::backdrop{background:rgba(12,18,32,0);transition-duration:.22s}
-#sheet .grab{all:unset;display:block;width:100%;height:32px;margin:-10px 0 4px;cursor:grab;touch-action:none}#sheet .grab:before{content:"";display:block;width:38px;height:5px;border-radius:9px;background:#c9cfd8;margin:0 auto;position:relative;top:12px}#sheet:focus{outline:0}
-#sheet h3{font-size:22px;font-weight:700;margin:0 0 14px}#sheet p{font-size:18px;color:var(--body);margin:0 0 12px;max-width:38ch}.sv{display:flex;gap:36px;margin-bottom:14px}.sv b{display:block;font-size:44px;line-height:1;letter-spacing:-.04em}.sv b small{font-size:22px;letter-spacing:-.02em}.sv span{display:flex;align-items:center;gap:6px;margin-top:6px}
-@media(min-width:700px){#sheet{margin:auto;border-radius:20px}}
+#sheet{width:calc(100% - 48px);max-width:400px;box-sizing:border-box;margin:auto;border:0;padding:24px 20px 20px;border-radius:24px;color:var(--fg);max-height:85dvh;overscroll-behavior:contain;box-shadow:0 18px 60px rgba(12,18,32,.35);transition:transform .18s ease-out,opacity .18s ease-out}@starting-style{#sheet[open]{opacity:0;transform:scale(.94)}}
+#sheet::backdrop{background:rgba(12,18,32,.42);transition:opacity .18s}@starting-style{#sheet[open]::backdrop{opacity:0}}#sheet.bye{opacity:0;transform:scale(.97);transition-duration:.14s}#sheet.bye::backdrop{opacity:0;transition-duration:.14s}#sheet .grab{display:none}#sheet:focus{outline:0}
+#sheet h3{font-size:22px;font-weight:700;line-height:1.2;margin:0 0 8px;text-wrap:balance}#sheet p{font-size:16px;line-height:1.4;color:var(--body);margin:0 0 12px;max-width:none}.sv{display:flex;gap:36px;margin-bottom:14px}.sv b{display:block;font-size:44px;line-height:1;letter-spacing:-.04em}.sv b small{font-size:22px;letter-spacing:-.02em}.sv span{display:flex;align-items:center;gap:6px;margin-top:6px}
+${TAP_CSS}
 @media(prefers-reduced-motion:reduce){*,*::before,::view-transition-group(*),::view-transition-old(*),::view-transition-new(*){animation:none!important;transition:none!important}}
 .cin{flex:none;height:40px;line-height:40px;padding:0 18px;border-radius:20px;background:var(--fg);color:#fff;font-size:16px;font-weight:600;text-decoration:none;white-space:nowrap}.cin:active{opacity:.6}.cinr{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:44px;margin-bottom:6px}.cinr h1,#f .cinr label{margin:0}#f .cinr{flex:none;margin-top:-4px;margin-bottom:4px}
 .rb{flex:none;display:grid;place-items:center;width:44px;height:44px;min-height:0;padding:0;border-radius:50%;background:var(--pale);color:var(--fg);position:relative;text-decoration:none}.rb:active{opacity:.6}.me1{background:none}:has(>.me1){margin-right:-11px}
@@ -103,26 +103,19 @@ export const CORNER = `<a class="cin" href="/login">Sign in</a>`;
 export const ME = `<a class="rb me1" href="/account" aria-label="Account">${icon('<circle cx="12" cy="8" r="4"/><path d="M4.5 20.5c.8-4 3.7-6 7.5-6s6.7 2 7.5 6"/>', 22, 2)}</a>`;
 /** A main page's heading with the corner beside it. */
 export const topLine = (heading: string) => `<div class="cinr">${heading}${ME}</div>`;
-/** The slide-up card, one per page, outside anything that refreshes itself. Any button with data-sheet opens the <template> right after it. A tap elsewhere in a `data-row` opens the card of the name in that row, and a tap on a number in a `data-cols` table the one of its heading, so the numbers open too and not only the names (his ask, Dec 30 2026: "Deanna was def trying to tap all numbers and elements"). */
-const SHEET = `{const s=document.getElementById("sheet"),body=s.lastElementChild,hand=document.documentElement.classList;let y=null,bye=0;
+/** What a tap opens (src/tapopen.ts), and the small box in the middle, one per page, outside anything that refreshes itself. Any button with data-sheet opens the <template> right after it. A tap elsewhere in a `data-row` opens the card of the name in that row, and a tap on a number in a `data-cols` table the one of its heading, so the numbers open too and not only the names (his ask, Dec 30 2026: "Deanna was def trying to tap all numbers and elements"). */
+const SHEET = `{${TAP_JS}const s=document.getElementById("sheet"),body=s.lastElementChild,hand=document.documentElement.classList;let bye=0;
 document.addEventListener("pointerdown",()=>hand.add("thumb"),true);document.addEventListener("keyup",()=>hand.remove("thumb"),true);
-// it slides away first and closes after: an iPhone takes a closed dialog off the screen at once, whatever the styles say
-const shut=()=>{if(bye||!s.open)return;if(matchMedia("(prefers-reduced-motion:reduce)").matches)return s.close();s.classList.add("bye");bye=setTimeout(()=>s.close(),220)};
+// it fades first and closes after: an iPhone takes a closed dialog off the screen at once, whatever the styles say
+const shut=()=>{if(bye||!s.open)return;if(matchMedia("(prefers-reduced-motion:reduce)").matches)return s.close();s.classList.add("bye");bye=setTimeout(()=>s.close(),140)};
 s.addEventListener("close",()=>{clearTimeout(bye);bye=0;s.classList.remove("bye")});s.addEventListener("cancel",e=>{e.preventDefault();shut()});
-// the page behind stays where it is: a card too short to scroll would hand the drag on to it
+// the page behind stays where it is: a box too short to scroll would hand the drag on to it
 s.addEventListener("touchmove",e=>{if(e.touches.length<2&&(s.scrollHeight<=s.clientHeight||e.touches[0].clientY<s.getBoundingClientRect().top))e.preventDefault()},{passive:false});
 const from=t=>{if(t.closest("[data-man]"))return null;const b=t.closest("[data-sheet]");if(b||t.closest("a,button,input"))return b;const c=t.closest("[data-cols] td"),r=t.closest("[data-row]");const box=c?[...c.closest("table").rows].find(x=>x.querySelector("[data-sheet]"))?.cells[c.cellIndex]:r,L=[...box?.querySelectorAll("[data-sheet]")??[]];return L.find(x=>x.offsetWidth)??L[0]};
-document.addEventListener("click",e=>{const b=from(e.target);if(b){const t=b.nextElementSibling;if(t?.localName!=="template")return;body.replaceChildren(t.content.cloneNode(true));s.setAttribute("aria-label",body.querySelector("h3")?.textContent||"");if(!s.open)s.showModal();s.scrollTop=0}else if(e.target===s)shut()});
+document.addEventListener("click",e=>{if(tap.in(e.target)){if(e.target.closest("a"))setTimeout(tap.shut,300);return}const b=from(e.target);if(b){const t=b.nextElementSibling;if(t?.localName!=="template")return;const how=b.dataset.sheet||"s";if(how!=="s")return tap.open(b,t,how,b.contains(e.target)?null:e.target.closest("td,.pl,strong,b,small,span"),e.clientX);tap.shut();body.replaceChildren(t.content.cloneNode(true));s.setAttribute("aria-label",body.querySelector("h3")?.textContent||"");if(!s.open)s.showModal();s.scrollTop=0}else{tap.shut();if(e.target===s)shut()}});
 document.addEventListener("keydown",e=>{if((e.key==="Enter"||e.key===" ")&&e.target.matches?.("span[data-sheet]")){e.preventDefault();e.target.click()}});
-// the card follows the thumb and the page behind clears with it. Let go past 90 px or with a flick, and it closes
-const pull=d=>{s.classList.add("drag");s.style.transform="translateY("+d+"px)";s.style.setProperty("--dim",String(Math.max(0,1-d/s.offsetHeight)))},loose=(d,v)=>{s.classList.remove("drag");s.style.transform="";s.style.removeProperty("--dim");if(d>90||d>20&&v>.45)shut()};
-// not only by its handle: from anywhere on it while it is at its top (his recording, Dec 29 2026). Up, sideways, or further down a long card is a scroll as before
-let t=null;s.addEventListener("touchstart",e=>{t=e.touches.length===1&&s.scrollTop<=0&&!e.target.closest(".grab,input,textarea")?{x:e.touches[0].clientX,y:e.touches[0].clientY,on:false,d:0,at:e.timeStamp,v:0}:null},{passive:true});
-s.addEventListener("touchmove",e=>{if(!t)return;const p=e.touches[0],d=p.clientY-t.y;if(!t.on){if(Math.abs(d)<4&&Math.abs(p.clientX-t.x)<4)return;if(d<=Math.abs(p.clientX-t.x)||s.scrollTop>0||!e.cancelable){t=null;return}t.on=true;t.y=p.clientY;t.at=e.timeStamp;pull(0);e.preventDefault();return}e.preventDefault();const w=e.timeStamp-t.at;if(w>0)t.v=.6*(d-t.d)/w+.4*t.v;t.d=d;t.at=e.timeStamp;pull(Math.max(0,d))},{passive:false});
-const end=e=>{if(!t)return;const q=t;t=null;if(q.on)loose(q.d,e.timeStamp-q.at>80?0:q.v)};s.addEventListener("touchend",end);s.addEventListener("touchcancel",()=>{if(t&&t.on)loose(0,0);t=null});
-const g=s.firstElementChild;g.addEventListener("click",()=>{if(!s.style.transform)shut()});g.addEventListener("pointerdown",e=>{y=e.clientY;g.setPointerCapture(e.pointerId)});g.addEventListener("pointermove",e=>{if(y!==null&&e.clientY-y>3)pull(e.clientY-y)});
-const up=e=>{if(y===null)return;const d=e.clientY-y;y=null;loose(d,0)};g.addEventListener("pointerup",up);g.addEventListener("pointercancel",up)}`;
-/** A button and the card it opens. `card` is HTML. */
+s.firstElementChild.addEventListener("click",shut)}`;
+
 /**
  * The seven text sizes, in px. Every size on a page is one of these (his pick "1A", Dec 29 2026, after a review counted 21). Text that is fitted to its space (a name on a poster, the number beside a row of the brief, a typed question) takes the largest of these that fits. Drawings (SVG) have their own. scripts/app-test.ts fails on any other size.
  * Choosing between two or four views is always the gray pill, `.sg` here: a group of buttons, each holding a span. A row of dark chips (`.cs` in src/overtime.ts) is only for picking one of many.
@@ -130,9 +123,9 @@ const up=e=>{if(y===null)return;const d=e.clientY-y;y=null;loose(d,0)};g.addEven
  */
 export const TEXT_SIZES = [14, 16, 18, 22, 28, 36, 44];
 /** `inline`: words inside a line, as a span. A real button there is a box of its own, and Safari sets the line differently around it. */
-/** One short gray line with an "i": the long explanation waits in the slide-up card (his card "All three", Dec 29 2026, after gray paragraphs under every section). The whole line is the button, so a thumb can hit it. */
+/** One short gray line with an "i": the long explanation waits in a bubble (his card "All three", Dec 29 2026, after gray paragraphs under every section). The whole line is the button, so a thumb can hit it. */
 export const tapNote = (short: string, title: string, rest: string): string => opens("tn", `<span>${esc(short)}</span><i aria-hidden="true">i</i>`, esc(title), `<p>${esc(rest)}</p>`);
-export const opens = (cls: string, label: string, title: string, card: string, inline = false) => `<${inline ? 'span role="button" tabindex="0"' : 'button type="button"'} class="${cls}" data-sheet aria-haspopup="dialog">${label}</${inline ? "span" : "button"}><template><h3>${title}</h3>${card}</template>`;
+export const opens = (cls: string, label: string, title: string, card: string, inline = false, /** src/tapopen.ts; left out, its class says */ how: How = howOf(cls)) => `<${inline ? 'span role="button" tabindex="0"' : 'button type="button"'} class="${cls}" data-sheet="${how}" ${how === "f" ? `aria-expanded="false"` : `aria-haspopup="dialog"`}>${label}</${inline ? "span" : "button"}><template><h3>${title}</h3>${card}</template>`;
 
 /** Id of the deployed version, set per request. Pages carry it so an open page can tell when a newer one is live. */
 export const build = { id: "dev", test: false };

@@ -20,7 +20,7 @@ import { luckVerdict, type HA } from "./livewhy";
 import { placeMark } from "./charts";
 import type { GameMen } from "./gamemen";
 import { numberOf } from "./gamereasons";
-import { goFace, pageButtons } from "./nametap";
+import { goFace } from "./nametap";
 import type { Norms } from "./norms";
 import { duo, hasPoster, poster } from "./playerart";
 
@@ -54,7 +54,7 @@ export function storyRows(s: GameStory, g: LiveGame, men: GameMen, norms: Norms 
     const who = (x.men ?? []).flatMap((id) => g.players.find((p) => p.id === id) ?? []), team = g[who[0]?.side ?? side].id, drawn = who.map((p) => pid(p.id)).filter((q) => hasPoster(q));
     const far = !!g.why?.rows.some((r) => r.far && r.num === x.num && who.some((p) => r.key.endsWith(`:${p.id}`)));
     const row = `${drawn.length > 1 ? duo(drawn[0], drawn[1], team, goFace) : goFace(drawn[0], poster({ pid: drawn[0], team }, 48, true, true))}<span><b>${typo(x.head)}</b>${x.line ? `<small>${typo(x.line)}</small>` : ""}</span>${x.num && ownsNumber(x, g.players) ? `<strong>${numberOf({ num: x.num, norm: x.norm, of: x.of, far }, g, norms)}<small>${esc(x.unit ?? "")}</small></strong>` : ""}`;
-    return `${top}${opens("hr rr", row, typo(x.head), `<p>${typo(x.text)}</p>${pageButtons(who)}`)}`;
+    return `${top}${opens("hr rr", row, typo(x.head), `<p>${typo(x.text)}</p>`)}`;
   }).join("");
 }
 /** "What will carry over": the same rows, with the team's place this season, and under them the day those places are from. Shooting luck is in its box above. */

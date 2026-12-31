@@ -71,7 +71,7 @@ const pre = parseSummary(summary("pre"), base);
 const ph = renderGame(pre, `<details class="more pre" open><summary>Pregame read</summary>x</details>`);
 ok(pre.players.length === 0 && !("injuries" in pre), "before tip: no players, and ESPN's bare Out label is not passed on (it can mean last night's game)");
 ok(ph.includes("Pregame read") && !ph.includes("Injury report"), "before tip the page is the pregame read, with no second injury list under it");
-{ const r = renderGame(g, "PRE"); ok(r.indexOf('class="gc"') > 0 && r.indexOf('class="gc"') < r.indexOf('class="why"') && r.indexOf("PRE") > r.indexOf('class="why"') && r.indexOf("PRE") < r.indexOf('data-p="teams"') && r.indexOf(">Box score<") > r.indexOf('data-p="players"'), "order: the lead, why, the pregame read in a card; the box score under Players"); }
+{ const r = renderGame(g, "PRE"); ok(r.indexOf('class="gc"') > 0 && r.indexOf('class="gc"') < r.indexOf('class="why"') && !r.includes("PRE") && r.indexOf("/preview") > r.indexOf('class="why"') && r.indexOf("/preview") < r.indexOf('data-p="teams"') && r.indexOf(">Box score<") > r.indexOf('data-p="players"'), "order: the lead, why, the way to the pregame read; the box score under Players"); }
 { const sd = (id: string, abbr: string) => ({ id, abbr, name: abbr, short: abbr, score: 50, record: "", color: "#000" });
   const pl = [{ id: "p", name: "A. B", side: "home" as const, min: 20, pts: 15, reb: 0, ast: 0, to: 0, pf: 0, fgm: 5, fga: 8, tpm: 5, tpa: 6, pm: 0 },
     { id: "q", name: "C. D", side: "away" as const, min: 20, pts: 4, reb: 0, ast: 0, to: 0, pf: 0, fgm: 2, fga: 10, tpm: 0, tpa: 3, pm: 0 }];

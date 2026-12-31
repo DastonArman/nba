@@ -18,7 +18,7 @@ import { askPage, historyPage, questionPage } from "./chatui";
 import type { Env } from "./ingest";
 import { getSetting } from "./jobs";
 import { gameAskRoute } from "./gameask";
-import { boardFragment, weekBoards, gameFragment, gamePage, gamesPage, nightPage } from "./live";
+import { boardFragment, weekBoards, gameFragment, gamePage, previewPage, gamesPage, nightPage } from "./live";
 import { newsPage, partOf } from "./news";
 import { tradePage } from "./tradeview";
 import { hurtPage } from "./hurtlist";
@@ -222,6 +222,7 @@ export async function visitorRoutes(req: Request, env: VEnv, ctx: ExecutionConte
   }
   const gn = path.match(/^\/games\/(\d{4}-\d{2}-\d{2})$/); if (gn) return asVisitor(await nightPage(env, gn[1], false, who));
   const gm = path.match(/^\/game\/(\d{6,12})$/); if (gm) return asVisitor(await gamePage(env, gm[1], live));
+  const pm = path.match(/^\/game\/(\d{6,12})\/preview$/); if (pm) return asVisitor(await previewPage(env, pm[1], live));
   const bm = path.match(/^\/brief(\/off)?(?:\/(\d{4}-\d{2}-\d{2}))?$/); if (bm) return asVisitor(await briefPage(env, bm[2], new Date(), !!bm[1]));
   if (path === "/stats") return asVisitor(await statsPage(env));
   const sv = path.match(/^\/stats\/(teams|players|awards)$/); if (sv) return asVisitor(await viewPage(env, sv[1]));

@@ -5,7 +5,7 @@
  *   node scripts/tap-check.mjs --self   proves it still catches a list that jumps, a button that grows and a bar that covers the button (scripts/fixtures/tap-shift.html)
  * Each control is tapped twice on the same point, once mid-screen and once as low on the screen as it can be tapped, where a bar that appears would cover it.
  * An on/off button: nothing on the page may move, and the second tap must undo the first. The ball of a game on home carries its game to another group (his pick, Dec 30 2026), so there only the second tap counts: right after, in the same spot, it must put everything back where it was. A "show more" or a switch between views changes what is below it, so there only the control
- * and what is above it must stay. A button that does one thing and goes away ("Go deeper") has nothing to undo. Skipped: the "12s ago" clock, links, disabled buttons, buttons that send a form, and ones that open the slide-up card, which covers the page on purpose.
+ * and what is above it must stay. A button that does one thing and goes away ("Go deeper") has nothing to undo. Skipped: the "12s ago" clock, links, disabled buttons, buttons that send a form, and ones that open something on purpose (src/tapopen.ts; "a bubble by a number" and "a row opens in place" in app-check.mjs try those).
  */
 import { pathToFileURL, fileURLToPath } from "node:url";
 import { engine, launch, open as visit } from "./browser.mjs";
