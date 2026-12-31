@@ -12,6 +12,7 @@ import { becauseOf, questionOf, stillAsked, type Ask, type MenAsk, type TeamAsk 
 import { placeMark } from "./charts";
 import { shortHurt } from "./hurt";
 import { eitherWay, placesHurt, SMALL } from "./injurycost";
+import { playerHref } from "./links";
 import { who } from "./livewhy";
 import { cutout, hasPoster, heroColors, looks, poster, standing } from "./playerart";
 import { nick } from "./rows";
@@ -33,13 +34,13 @@ type G = Pick<LiveGame, "home" | "away" | "state" | "period" | "clock" | "player
 /* ---------- who should win ---------- */
 /** From this chance a team "should win", from the next it is a big favorite; under the first nobody is favored enough to say why. */
 const SOME = 56, CLEAR = 65, BIG = 80, COUNT = ["", "one", "two", "three", "four", "five", "six", "seven", "eight"];
-interface Man { pid: number; name: string; playing: Playing; what: string; star: boolean; /** how big a star (`Star.power`), 0 when nobody rated him */ power: number }
+interface Man { pid: number; /** for his page */ espn?: string; name: string; playing: Playing; what: string; star: boolean; /** how big a star (`Star.power`), 0 when nobody rated him */ power: number }
 /** The men in the picture (beside "may play" only the part of the body fits): a team's stars, or its two best players when it has none. */
 export function facesOf(g: Pick<G, S>, s: S, t: Tonight): Man[] {
   const listed = t.now?.teams.find((x) => x.abbr === g[s].abbr)?.men ?? [], what = (pid: number, sure = true) => { const w = listed.find((m) => m.pid === pid)?.what ?? ""; return shortHurt(w, sure ? undefined : 0) || (/trade/.test(w) ? w : ""); }, stars = t.stars?.[g[s].id] ?? [];
   if (!t.stars) return []; // the list is missing or hours old: nobody is shown as playing
-  if (stars.length) return stars.map((m) => ({ pid: m.pid, name: m.name, playing: m.playing, what: m.playing === "playing" ? "" : what(m.pid, m.playing === "out"), star: true, power: m.power }));
-  return t.best.filter((m) => String(m.team) === g[s].id).slice(0, 2).map((m) => { const a = listed.find((x) => x.pid === m.pid), playing = playingOf(a?.avail ?? null); return { pid: m.pid, name: m.name, playing, what: playing === "playing" ? "" : what(m.pid, playing === "out"), star: false, power: 0 }; });
+  if (stars.length) return stars.map((m) => ({ pid: m.pid, espn: m.espn, name: m.name, playing: m.playing, what: m.playing === "playing" ? "" : what(m.pid, m.playing === "out"), star: true, power: m.power }));
+  return t.best.filter((m) => String(m.team) === g[s].id).slice(0, 2).map((m) => { const a = listed.find((x) => x.pid === m.pid), playing = playingOf(a?.avail ?? null); return { pid: m.pid, espn: m.espn, name: m.name, playing, what: playing === "playing" ? "" : what(m.pid, playing === "out"), star: false, power: 0 }; });
 }
 export function headOf(g: Pick<G, S>, t: Tonight): string {
   const c = chanceOf(t.margin, g); if (!c) return t.said ?? "";
@@ -70,12 +71,12 @@ const WIDE = 354, TALL = 132, HEAD = 0.6, NARROW = 13, SMALLEST = 62;
  * Where each man stands on a color `wide` px wide, from its left edge (his pick "1. Own color, stacked", Dec 30 2026, after "it's not clear on bulls Celtics poster who is on which team even"): nobody ever stands on the other team's color.
  * One row while its faces stay large enough to recognize (`SMALLEST` px on average), otherwise rows of one or two: the Bulls' 19% holds two stars, one above the other. No head is ever behind another or past the edge.
  */
-export function place(l: Man[], wide: number): { man: Man | null; size: number; /** his middle */ x: number; row: number; rows: number }[] {
-  const men = lineup(l), n = men.length, room = wide - 6; if (!n) return [{ man: null, size: Math.min(112, wide * 1.5), x: wide / 2, row: 0, rows: 1 }];
+export function place(l: Man[], wide: number): { man: Man | null; size: number; /** his middle */ x: number; /** the part of the color that is his to tap */ w: number; row: number; rows: number }[] {
+  const men = lineup(l), n = men.length, room = wide - 6; if (!n) return [{ man: null, size: Math.min(112, wide * 1.5), x: wide / 2, w: wide, row: 0, rows: 1 }];
   const sum = men.reduce((t, m) => t + m.size, 0), grow = Math.min(116 / Math.max(...men.map((m) => m.size)), 1.2, room / (HEAD * sum)), cell = (cols: number) => Math.min(room / cols / HEAD, (TALL / Math.ceil(n / cols)) * 1.12);
   const cols = [1, 2].filter((c) => c < n).sort((a, b) => cell(b) - cell(a))[0];
-  if (cols && (grow * sum) / n < SMALLEST && cell(cols) > (grow * sum) / n) return men.map((m, j) => { const row = Math.floor(j / cols), here = Math.min(cols, n - row * cols); return { man: m.man, size: cell(cols), x: wide / 2 + ((j % cols) - (here - 1) / 2) * (room / cols), row, rows: Math.ceil(n / cols) }; });
-  let at = (wide - HEAD * grow * sum) / 2; return men.map((m) => { const w = HEAD * grow * m.size, x = at + w / 2; at += w; return { man: m.man, size: m.size * grow, x, row: 0, rows: 1 }; });
+  if (cols && (grow * sum) / n < SMALLEST && cell(cols) > (grow * sum) / n) return men.map((m, j) => { const row = Math.floor(j / cols), here = Math.min(cols, n - row * cols); return { man: m.man, size: cell(cols), x: wide / 2 + ((j % cols) - (here - 1) / 2) * (room / cols), w: room / cols, row, rows: Math.ceil(n / cols) }; });
+  let at = (wide - HEAD * grow * sum) / 2; return men.map((m) => { const w = HEAD * grow * m.size, x = at + w / 2; at += w; return { man: m.man, size: m.size * grow, x, w, row: 0, rows: 1 }; });
 }
 function picture(g: Pick<G, S>, t: Tonight): string {
   const men = { away: facesOf(g, "away", t), home: facesOf(g, "home", t) }, c = chanceOf(t.margin, g); if (!men.away.length && !men.home.length && !c) return "";
@@ -85,15 +86,20 @@ function picture(g: Pick<G, S>, t: Tonight): string {
   // each color is as wide as the chance (his ask, Dec 30 2026), down to the narrowest that still holds a face
   const k = { away: heroColors(g.away.id), home: heroColors(g.home.id) }, share = Math.min(100 - NARROW, Math.max(NARROW, c ? c.away : 50));
   // the visitor stands left and looks right, home looks back at him: a drawing that looks the other way is turned around
-  const one = (x: ReturnType<typeof place>[number], s: S, wide: number) => { const m = x.man, gone = m?.playing === "out", px = Math.round(x.size), turn = looks(m?.pid) === (s === "away" ? "left" : "right"); return `<i${gone ? ' class="gone"' : ""} style="left:${((100 * x.x) / wide).toFixed(1)}%;--f:${turn ? -1 : 1}">${hasPoster(m?.pid) ? standing(m!.pid, k[s].jersey, px, gone) : cutout({ pid: null }, k[s].jersey, px)}</i>`; };
+  const one = (x: ReturnType<typeof place>[number], s: S, wide: number) => { const m = x.man, gone = m?.playing === "out", px = Math.round(x.size), turn = looks(m?.pid) === (s === "away" ? "left" : "right"); // a tap anywhere on him opens his page (his ask, Dec 30 2026: "When you tap in a player name or their photo outline, can that open up their player page?"). The names below are the same links, so a screen reader skips these
+    return `${m?.espn ? `<a class="bman" href="${playerHref(m.espn)}" tabindex="-1" aria-hidden="true" style="left:${((100 * x.x) / wide).toFixed(1)}%;width:${((100 * x.w) / wide).toFixed(1)}%;height:calc(${px}px*var(--u))"></a>` : ""}<i${gone ? ' class="gone"' : ""} style="left:${((100 * x.x) / wide).toFixed(1)}%;--f:${turn ? -1 : 1}">${hasPoster(m?.pid) ? standing(m!.pid, k[s].jersey, px, gone) : cutout({ pid: null }, k[s].jersey, px)}</i>`; };
   const half = (s: S) => {
     const p = s === "away" ? share : 100 - share, wide = (WIDE * p) / 100, l = place(men[s], wide), rows = l[0].rows;
     return `<span class="bback" style="width:${p}%;background:${k[s].back}">${Array.from({ length: rows }, (_, r) => `<span class="brow">${l.filter((x) => x.row === r).map((x) => one(x, s, wide)).join("")}</span>`).join("")}</span>`;
   };
-  const name = (m: Man) => { const w = m.playing === "playing" ? "" : m.playing === "out" ? m.what || "out" : [DOUBT[m.playing], m.what].filter(Boolean).join(", "), n = `<span${m.playing === "out" ? ' class="x"' : ""}>${esc(called.get(m.name)!)}</span>${w ? ` <small>${esc(w)}</small>` : ""}`; return `<span class="bn1">${w ? tap(m.pid, n) : n}</span>`; };
-  // spans, because it stands in a button; the numbers stand over the colors, because a small chance leaves no room in its own
-  const pic = `${c ? `<span class="bpct">${SIDES.map((s) => `<span><b>${c[s]}%</b> to win</span>`).join("")}</span>` : ""}<span class="bpic">${half("away")}${half("home")}</span>`;
-  return `${c ? opens("bpo", pic, "Chance to win", chanceCard) : `<div class="bpo">${pic}</div>`}<div class="bnm">${SIDES.map((s) => `<p>${row(men[s]).map(name).join("")}</p>`).join("")}</div>${also(g, t, men, tap)}`;
+  // his name opens his page; the gray words beside it what is wrong with him. Without a link the whole of it does
+  const name = (m: Man) => {
+    const w = m.playing === "playing" ? "" : m.playing === "out" ? m.what || "out" : [DOUBT[m.playing], m.what].filter(Boolean).join(", "), n = `<span${m.playing === "out" ? ' class="x"' : ""}>${esc(called.get(m.name)!)}</span>`, why = w ? `<small>${esc(w)}</small>` : "";
+    return `<span class="bn1">${m.espn ? `<a href="${playerHref(m.espn)}">${n}</a>${why ? ` ${tap(m.pid, why)}` : ""}` : why ? tap(m.pid, `${n} ${why}`) : n}</span>`;
+  };
+  // the numbers stand over the colors, because a small chance leaves no room in its own. A tap on them, or on the color beside the men (`data-row`), says where they come from
+  const pic = `${c ? opens("bpct", SIDES.map((s) => `<span><b>${c[s]}%</b> to win</span>`).join(""), "Chance to win", chanceCard) : ""}<span class="bpic">${half("away")}${half("home")}</span>`;
+  return `<div class="bpo"${c ? " data-row" : ""}>${pic}</div><div class="bnm">${SIDES.map((s) => `<p>${row(men[s]).map(name).join("")}</p>`).join("")}</div>${also(g, t, men, tap)}`;
 }
 /** Everyone else whose loss costs his team something. The full list is on the Players tab. */
 function also(g: Pick<G, S>, t: Tonight, men: Record<S, Man[]>, tap: HurtTap): string {
@@ -172,6 +178,6 @@ export async function pidsFor(env: Env, asks: Ask[] | null | undefined): Promise
 }
 
 export const BEFORE_CSS = `.bnm~.rr>span>*{text-wrap:balance}.bhd{font-size:22px;font-weight:700;line-height:1.24;letter-spacing:-.025em;margin:20px 0 0;text-wrap:balance}
-.bpo{all:unset;box-sizing:border-box;display:block;width:100%;margin:16px 0 0}button.bpo{cursor:pointer;touch-action:manipulation}button.bpo:active{opacity:.8}button.bpo:focus-visible{outline:2px solid var(--fg);border-radius:16px}.bpct{display:flex;justify-content:space-between;align-items:baseline;margin:0 0 8px;font-size:14px;font-weight:600;line-height:1}.bpct b{margin-right:2px;font-size:36px;letter-spacing:-.04em}.bpic{--u:1;display:flex;height:calc(132px*var(--u));border-radius:16px;overflow:hidden}@media(max-width:374px){.bpic{--u:.9}}@media(max-width:359px){.bpic{--u:.8}}.bback{display:flex;flex-direction:column;box-sizing:border-box}.bback+.bback{border-left:3px solid var(--bg)}.brow{position:relative;flex:1;overflow:hidden}.brow+.brow{border-top:2px solid var(--bg)}.brow i{position:absolute;bottom:0;line-height:0;transform-origin:50% 100%;transform:translate(-50%,4%) scale(var(--u)) scaleX(var(--f))}.brow .gone{filter:grayscale(1)}
-.bnm{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:10px 0 0}.bnm p{margin:0;font-size:16px;font-weight:600;line-height:1.4}.bnm p+p{text-align:right}.bn1{display:block}.bnm .x{text-decoration:line-through;color:var(--mut);font-weight:400}.bnm small{font-size:14px;font-weight:400;color:var(--mut)}.bal{margin:8px 0 0;font-size:14px;color:var(--mut);line-height:1.4}.bal+.bal{margin-top:2px}
+.bpo{margin:16px 0 0}.bpct{all:unset;box-sizing:border-box;width:100%;cursor:pointer;touch-action:manipulation;display:flex;justify-content:space-between;align-items:baseline;padding:0 0 8px;font-size:14px;font-weight:600;line-height:1}.bpct:active{opacity:.55}.bpct:focus-visible{outline:2px solid var(--fg)}.bman{position:absolute;bottom:0;z-index:2;transform:translateX(-50%);-webkit-tap-highlight-color:transparent}.bman:active+i{opacity:.7}.bpct b{margin-right:2px;font-size:36px;letter-spacing:-.04em}.bpic{--u:1;display:flex;height:calc(132px*var(--u));border-radius:16px;overflow:hidden}@media(max-width:374px){.bpic{--u:.9}}@media(max-width:359px){.bpic{--u:.8}}.bback{display:flex;flex-direction:column;box-sizing:border-box}.bback+.bback{border-left:3px solid var(--bg)}.brow{position:relative;flex:1;overflow:hidden}.brow+.brow{border-top:2px solid var(--bg)}.brow i{position:absolute;bottom:0;line-height:0;transform-origin:50% 100%;transform:translate(-50%,4%) scale(var(--u)) scaleX(var(--f))}.brow .gone{filter:grayscale(1)}
+.bnm{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:10px 0 0}.bnm p{margin:0;font-size:16px;font-weight:600;line-height:1.4}.bnm p+p{text-align:right}.bn1{display:block;position:relative;padding:3px 0}.bn1 a{color:inherit;text-decoration:none;-webkit-tap-highlight-color:transparent}.bn1 a:before{content:"";position:absolute;inset:0}.bn1 a:active{opacity:.55}.bn1 .ij:before{inset:-3px -8px}.bnm .x{text-decoration:line-through;color:var(--mut);font-weight:400}.bnm small{font-size:14px;font-weight:400;color:var(--mut)}.bal{margin:8px 0 0;font-size:14px;color:var(--mut);line-height:1.4}.bal+.bal{margin-top:2px}
 .gt .rr strong>.pl{display:table;box-sizing:border-box;min-width:46px;margin:0 0 3px auto;border-radius:7px;padding:5px 7px;font-size:16px;font-weight:700;line-height:1;text-align:center}`;
