@@ -576,12 +576,12 @@ export function topLines(g: { state: string; home: WhySide; away: WhySide }, edg
   const said = (s: HA) => edges[s].filter((x) => !fact?.star || x !== `${fact.star.name}'s ${fact.star.pts} points`), last = (x: string) => +/ (going cold|settling) /.test(x), list = (s: HA) => said(s).slice(0, 2).sort((a, b) => last(a) - last(b)).map(low).join(" and "), line = (s: HA, label: string) => (said(s).length ? [{ label, text: cap(list(s)) }] : []);
   if (!m) return { head: `Tied game${live && moved?.side === null ? ` ${moved.mid}` : ""}`, under: (["away", "home"] as const).flatMap((s) => line(s, `What's working for ${who(g[s]).n}`)) };
   const l = who(g[L]), t = who(g[other(L)]).n, them = line(other(L), n <= 8 ? `${live ? "Keeping" : "Kept"} ${t} close` : `What${live ? "'s working" : " worked"} for ${t}`);
-  if (fact && !live) return { head: fact.text, under: [...line(L, "Thanks to"), ...them] };
+  if (fact && !live) return { head: fact.text, under: [...line(L, fact.side === L ? "Thanks to" : "What won it"), ...them] };
   const mv = live && moved?.side === L ? moved : null, and = mv?.mid.startsWith("and "), why = edges[L].length ? ` thanks to ${list(L)}` : ""; // the play list can be a basket behind: a story about the other team waits
   if (mv?.took) return { head: `${cap(l.n)} just ${mv.took} the lead and ${has(l, "is", "are")} up ${n}${why && `,${why}`}`, under: them };
   return { head: `${cap(l.n)} ${live ? has(l, "leads", "lead") : "won"} by ${n}${mv ? `${and ? "" : ","} ${mv.mid}${why && ","}` : ""}${why}`, under: them };
 }
-export interface BigFact { text: string; star: { name: string; pts: number } | null; /** the winner */ side: HA; /** points they were down, when it was a comeback */ back: number | null; /** "with 7 seconds left", when they took the lead for good in the last minute */ late: string | null }
+export interface BigFact { text: string; star: { name: string; pts: number } | null; /** whose fact it is: the winner, or in a story of the loser the loser */ side: HA; /** points they were down, when it was a comeback */ back: number | null; /** "with 7 seconds left", when they took the lead for good in the last minute */ late: string | null }
 /**
  * What people will say about a finished game, when there is such a thing (about 3 games in 10): a comeback, a lead taken in the last minute, or a 40-point night or a big triple-double
  * by a winner. Everything else keeps "won by N thanks to ...". A comeback is 15 down, or 8 down with a win chance of 10% or less at some point.
