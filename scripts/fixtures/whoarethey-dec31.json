@@ -1,0 +1,1436 @@
+{
+"SA": {
+"season": "2026-27",
+"leads": [
+{
+"name": "Victor Wembanyama",
+"power": 8.8,
+"fill": false,
+"pts": 32,
+"hurt": false,
+"races": [
+{
+"key": "MVP",
+"now": 0.717,
+"first": true
+},
+{
+"key": "DPOY",
+"now": 0.827,
+"first": true
+}
+],
+"allstar": [
+2026,
+2025
+],
+"allnba": [
+2026
+],
+"moved": false,
+"before": false
+},
+{
+"name": "De'Aaron Fox",
+"power": 3.6,
+"fill": false,
+"pts": 13,
+"hurt": true,
+"races": [],
+"allstar": [],
+"allnba": [],
+"moved": false,
+"before": false
+},
+{
+"name": "Stephon Castle",
+"power": 2.9,
+"fill": false,
+"pts": 18,
+"hurt": false,
+"races": [],
+"allstar": [],
+"allnba": [],
+"moved": false,
+"before": false
+},
+{
+"name": "Dylan Harper",
+"power": 2.9,
+"fill": false,
+"pts": 19,
+"hurt": false,
+"races": [],
+"allstar": [],
+"allnba": [],
+"moved": false,
+"before": false
+}
+],
+"left": null,
+"title": 0.275,
+"favorite": true,
+"byRecord": 1
+},
+"BOS": {
+"season": "2026-27",
+"leads": [
+{
+"name": "Jayson Tatum",
+"power": 6.9,
+"fill": false,
+"pts": 28,
+"hurt": false,
+"races": [],
+"allstar": [
+2025,
+2024,
+2023
+],
+"allnba": [
+2025
+],
+"moved": false,
+"before": false
+},
+{
+"name": "Derrick White",
+"power": 3.7,
+"fill": false,
+"pts": 14,
+"hurt": false,
+"races": [],
+"allstar": [],
+"allnba": [],
+"moved": false,
+"before": false
+},
+{
+"name": "Paul George",
+"power": 3.7,
+"fill": false,
+"pts": 19,
+"hurt": false,
+"races": [],
+"allstar": [
+2024,
+2023
+],
+"allnba": [],
+"moved": true,
+"before": false
+}
+],
+"left": {
+"name": "Jaylen Brown",
+"seasons": 10
+},
+"title": 0.122,
+"favorite": false,
+"byRecord": 2
+},
+"HOU": {
+"season": "2026-27",
+"leads": [
+{
+"name": "Kevin Durant",
+"power": 5.5,
+"fill": false,
+"pts": 21,
+"hurt": false,
+"races": [],
+"allstar": [
+2026,
+2025,
+2024,
+2023
+],
+"allnba": [
+2026
+],
+"moved": false,
+"before": false
+},
+{
+"name": "Alperen Sengun",
+"power": 4.3,
+"fill": false,
+"pts": 23,
+"hurt": false,
+"races": [],
+"allstar": [
+2026,
+2025
+],
+"allnba": [],
+"moved": false,
+"before": false
+},
+{
+"name": "Fred VanVleet",
+"power": 3.0,
+"fill": false,
+"pts": 12,
+"hurt": false,
+"races": [],
+"allstar": [],
+"allnba": [],
+"moved": false,
+"before": false
+}
+],
+"left": null,
+"title": 0.078,
+"favorite": false,
+"byRecord": 4
+},
+"MIN": {
+"season": "2026-27",
+"leads": [
+{
+"name": "Anthony Edwards",
+"power": 6.1,
+"fill": false,
+"pts": 33,
+"hurt": true,
+"races": [],
+"allstar": [
+2026,
+2025,
+2024,
+2023
+],
+"allnba": [
+2025
+],
+"moved": false,
+"before": false
+},
+{
+"name": "LaMelo Ball",
+"power": 3.8,
+"fill": false,
+"pts": 19,
+"hurt": false,
+"races": [],
+"allstar": [],
+"allnba": [],
+"moved": true,
+"before": false
+}
+],
+"left": null,
+"title": 0.059,
+"favorite": false,
+"byRecord": 5
+},
+"MEM": {
+"season": "2026-27",
+"leads": [
+{
+"name": "Cedric Coward",
+"power": 2.7,
+"fill": false,
+"pts": 18,
+"hurt": false,
+"races": [],
+"allstar": [],
+"allnba": [],
+"moved": false,
+"before": false
+},
+{
+"name": "Ty Jerome",
+"power": 3.1,
+"fill": false,
+"pts": 22,
+"hurt": true,
+"races": [],
+"allstar": [],
+"allnba": [],
+"moved": false,
+"before": false
+},
+{
+"name": "Zach Edey",
+"power": 1.9,
+"fill": false,
+"pts": 9,
+"hurt": false,
+"races": [],
+"allstar": [],
+"allnba": [],
+"moved": false,
+"before": false
+}
+],
+"left": null,
+"title": 0.006,
+"favorite": false,
+"byRecord": 8
+},
+"DET": {
+"season": "2026-27",
+"leads": [
+{
+"name": "Cade Cunningham",
+"power": 5.7,
+"fill": false,
+"pts": 24,
+"hurt": true,
+"races": [],
+"allstar": [
+2026,
+2025
+],
+"allnba": [
+2026,
+2025
+],
+"moved": false,
+"before": false
+},
+{
+"name": "Ausar Thompson",
+"power": 3.4,
+"fill": false,
+"pts": 11,
+"hurt": false,
+"races": [],
+"allstar": [],
+"allnba": [],
+"moved": false,
+"before": false
+},
+{
+"name": "Jalen Duren",
+"power": 3.3,
+"fill": false,
+"pts": 12,
+"hurt": false,
+"races": [],
+"allstar": [
+2026
+],
+"allnba": [
+2026
+],
+"moved": false,
+"before": false
+}
+],
+"left": null,
+"title": 0.037,
+"favorite": false,
+"byRecord": 9
+},
+"LAL": {
+"season": "2026-27",
+"leads": [
+{
+"name": "Luka Doncic",
+"power": 8.7,
+"fill": false,
+"pts": 36,
+"hurt": false,
+"races": [
+{
+"key": "MVP",
+"now": 0.194,
+"first": false
+}
+],
+"allstar": [
+2026,
+2024,
+2023
+],
+"allnba": [
+2026
+],
+"moved": false,
+"before": false
+},
+{
+"name": "Austin Reaves",
+"power": 4.6,
+"fill": false,
+"pts": 25,
+"hurt": false,
+"races": [],
+"allstar": [],
+"allnba": [],
+"moved": false,
+"before": false
+},
+{
+"name": "Walker Kessler",
+"power": 3.0,
+"fill": false,
+"pts": 12,
+"hurt": false,
+"races": [],
+"allstar": [],
+"allnba": [],
+"moved": true,
+"before": false
+}
+],
+"left": {
+"name": "LeBron James",
+"seasons": 8
+},
+"title": 0.044,
+"favorite": false,
+"byRecord": 2
+},
+"OKC": {
+"season": "2026-27",
+"leads": [
+{
+"name": "Shai Gilgeous-Alexander",
+"power": 8.4,
+"fill": false,
+"pts": 31,
+"hurt": false,
+"races": [],
+"allstar": [
+2026,
+2025,
+2024,
+2023
+],
+"allnba": [
+2026,
+2025
+],
+"moved": false,
+"before": false
+},
+{
+"name": "Chet Holmgren",
+"power": 4.3,
+"fill": false,
+"pts": 12,
+"hurt": true,
+"races": [],
+"allstar": [
+2026
+],
+"allnba": [
+2026
+],
+"moved": false,
+"before": false
+},
+{
+"name": "Jalen Williams",
+"power": 2.9,
+"fill": false,
+"pts": 14,
+"hurt": true,
+"races": [],
+"allstar": [
+2025
+],
+"allnba": [
+2025
+],
+"moved": false,
+"before": false
+}
+],
+"left": null,
+"title": 0.0456,
+"favorite": false,
+"byRecord": 13
+},
+"POR": {
+"season": "2026-27",
+"leads": [
+{
+"name": "Deni Avdija",
+"power": 3.9,
+"fill": false,
+"pts": 23,
+"hurt": false,
+"races": [],
+"allstar": [
+2026
+],
+"allnba": [],
+"moved": false,
+"before": false
+},
+{
+"name": "Damian Lillard",
+"power": 3.9,
+"fill": false,
+"pts": 21,
+"hurt": false,
+"races": [],
+"allstar": [
+2025,
+2024,
+2023
+],
+"allnba": [],
+"moved": false,
+"before": false
+}
+],
+"left": null,
+"title": 0.02,
+"favorite": false,
+"byRecord": 14
+},
+"DAL": {
+"season": "2026-27",
+"leads": [
+{
+"name": "Cooper Flagg",
+"power": 5.2,
+"fill": false,
+"pts": 28,
+"hurt": false,
+"races": [
+{
+"key": "MVP",
+"now": 0.03,
+"first": false
+}
+],
+"allstar": [],
+"allnba": [],
+"moved": false,
+"before": false
+},
+{
+"name": "Kyrie Irving",
+"power": 3.7,
+"fill": false,
+"pts": 19,
+"hurt": true,
+"races": [],
+"allstar": [
+2025,
+2023
+],
+"allnba": [],
+"moved": false,
+"before": false
+}
+],
+"left": null,
+"title": 0.005,
+"favorite": false,
+"byRecord": 7
+},
+"DEN": {
+"season": "2026-27",
+"leads": [
+{
+"name": "Nikola Jokic",
+"power": 8.2,
+"fill": false,
+"pts": 24,
+"hurt": false,
+"races": [],
+"allstar": [
+2026,
+2025,
+2024,
+2023
+],
+"allnba": [
+2026,
+2025
+],
+"moved": false,
+"before": false
+},
+{
+"name": "Jamal Murray",
+"power": 5.9,
+"fill": false,
+"pts": 26,
+"hurt": false,
+"races": [],
+"allstar": [
+2026
+],
+"allnba": [
+2026
+],
+"moved": false,
+"before": false
+}
+],
+"left": null,
+"title": 0.0316,
+"favorite": false,
+"byRecord": 12
+},
+"NY": {
+"season": "2026-27",
+"leads": [
+{
+"name": "Karl-Anthony Towns",
+"power": 6.0,
+"fill": false,
+"pts": 21,
+"hurt": false,
+"races": [],
+"allstar": [
+2026,
+2025,
+2024
+],
+"allnba": [
+2025
+],
+"moved": false,
+"before": false
+},
+{
+"name": "Jalen Brunson",
+"power": 5.2,
+"fill": false,
+"pts": 26,
+"hurt": false,
+"races": [],
+"allstar": [
+2026,
+2025,
+2024
+],
+"allnba": [
+2026,
+2025
+],
+"moved": false,
+"before": false
+},
+{
+"name": "OG Anunoby",
+"power": 3.3,
+"fill": false,
+"pts": 16,
+"hurt": false,
+"races": [],
+"allstar": [],
+"allnba": [],
+"moved": false,
+"before": false
+}
+],
+"left": null,
+"title": 0.058,
+"favorite": false,
+"byRecord": 16
+},
+"ATL": {
+"season": "2026-27",
+"leads": [
+{
+"name": "Dyson Daniels",
+"power": 3.1,
+"fill": false,
+"pts": 10,
+"hurt": false,
+"races": [
+{
+"key": "DPOY",
+"now": 0.028,
+"first": false
+}
+],
+"allstar": [],
+"allnba": [],
+"moved": false,
+"before": false
+},
+{
+"name": "Jalen Johnson",
+"power": 2.0,
+"fill": false,
+"pts": 20,
+"hurt": true,
+"races": [],
+"allstar": [
+2026
+],
+"allnba": [
+2026
+],
+"moved": false,
+"before": false
+}
+],
+"left": null,
+"title": 0.0086,
+"favorite": false,
+"byRecord": 11
+},
+"PHI": {
+"season": "2026-27",
+"leads": [
+{
+"name": "Tyrese Maxey",
+"power": 4.2,
+"fill": false,
+"pts": 25,
+"hurt": false,
+"races": [],
+"allstar": [
+2026,
+2024
+],
+"allnba": [
+2026
+],
+"moved": false,
+"before": false
+},
+{
+"name": "Joel Embiid",
+"power": 3.7,
+"fill": false,
+"pts": 20,
+"hurt": false,
+"races": [],
+"allstar": [
+2024,
+2023
+],
+"allnba": [],
+"moved": false,
+"before": false
+},
+{
+"name": "LeBron James",
+"power": 3.3,
+"fill": false,
+"pts": 18,
+"hurt": false,
+"races": [],
+"allstar": [
+2026,
+2025,
+2024,
+2023
+],
+"allnba": [
+2025
+],
+"moved": true,
+"before": false
+},
+{
+"name": "Jaylen Brown",
+"power": 3.0,
+"fill": false,
+"pts": 20,
+"hurt": false,
+"races": [],
+"allstar": [
+2026,
+2025,
+2024,
+2023
+],
+"allnba": [
+2026
+],
+"moved": true,
+"before": false
+}
+],
+"left": null,
+"title": 0.075,
+"favorite": false,
+"byRecord": 5
+},
+"ORL": {
+"season": "2026-27",
+"leads": [
+{
+"name": "Franz Wagner",
+"power": 4.9,
+"fill": false,
+"pts": 25,
+"hurt": true,
+"races": [],
+"allstar": [],
+"allnba": [],
+"moved": false,
+"before": false
+},
+{
+"name": "Desmond Bane",
+"power": 3.0,
+"fill": false,
+"pts": 19,
+"hurt": false,
+"races": [],
+"allstar": [],
+"allnba": [],
+"moved": false,
+"before": false
+},
+{
+"name": "Paolo Banchero",
+"power": 2.5,
+"fill": false,
+"pts": 25,
+"hurt": true,
+"races": [],
+"allstar": [
+2024
+],
+"allnba": [],
+"moved": false,
+"before": false
+}
+],
+"left": null,
+"title": 0.0092,
+"favorite": false,
+"byRecord": 15
+},
+"IND": {
+"season": "2026-27",
+"leads": [
+{
+"name": "Tyrese Haliburton",
+"power": 4.9,
+"fill": false,
+"pts": 20,
+"hurt": true,
+"races": [],
+"allstar": [
+2024,
+2023
+],
+"allnba": [
+2025
+],
+"moved": false,
+"before": false
+},
+{
+"name": "Pascal Siakam",
+"power": 3.2,
+"fill": false,
+"pts": 22,
+"hurt": false,
+"races": [],
+"allstar": [
+2026,
+2025,
+2023
+],
+"allnba": [],
+"moved": false,
+"before": false
+}
+],
+"left": null,
+"title": 0.0114,
+"favorite": false,
+"byRecord": 19
+},
+"CLE": {
+"season": "2026-27",
+"leads": [
+{
+"name": "Donovan Mitchell",
+"power": 5.7,
+"fill": false,
+"pts": 25,
+"hurt": false,
+"races": [],
+"allstar": [
+2026,
+2025,
+2024,
+2023
+],
+"allnba": [
+2026,
+2025
+],
+"moved": false,
+"before": false
+},
+{
+"name": "James Harden",
+"power": 3.5,
+"fill": false,
+"pts": 20,
+"hurt": false,
+"races": [],
+"allstar": [
+2025
+],
+"allnba": [
+2025
+],
+"moved": false,
+"before": false
+},
+{
+"name": "Jarrett Allen",
+"power": 3.1,
+"fill": false,
+"pts": 13,
+"hurt": false,
+"races": [],
+"allstar": [],
+"allnba": [],
+"moved": false,
+"before": false
+},
+{
+"name": "Evan Mobley",
+"power": 3.3,
+"fill": false,
+"pts": 17,
+"hurt": false,
+"races": [],
+"allstar": [
+2025
+],
+"allnba": [
+2025
+],
+"moved": false,
+"before": false
+}
+],
+"left": null,
+"title": 0.0143,
+"favorite": false,
+"byRecord": 19
+},
+"MIA": {
+"season": "2026-27",
+"leads": [
+{
+"name": "Giannis Antetokounmpo",
+"power": 6.5,
+"fill": false,
+"pts": 27,
+"hurt": false,
+"races": [],
+"allstar": [
+2026,
+2025,
+2024,
+2023
+],
+"allnba": [
+2025
+],
+"moved": true,
+"before": false
+},
+{
+"name": "Bam Adebayo",
+"power": 4.6,
+"fill": false,
+"pts": 19,
+"hurt": false,
+"races": [],
+"allstar": [
+2024,
+2023
+],
+"allnba": [],
+"moved": false,
+"before": false
+}
+],
+"left": null,
+"title": 0.029,
+"favorite": false,
+"byRecord": 9
+},
+"TOR": {
+"season": "2026-27",
+"leads": [
+{
+"name": "Scottie Barnes",
+"power": 5.1,
+"fill": false,
+"pts": 28,
+"hurt": true,
+"races": [],
+"allstar": [
+2026,
+2024
+],
+"allnba": [],
+"moved": false,
+"before": false
+},
+{
+"name": "Kawhi Leonard",
+"power": 6.7,
+"fill": false,
+"pts": 20,
+"hurt": true,
+"races": [],
+"allstar": [
+2026,
+2024
+],
+"allnba": [
+2026
+],
+"moved": true,
+"before": true
+},
+{
+"name": "Immanuel Quickley",
+"power": 2.8,
+"fill": false,
+"pts": 18,
+"hurt": false,
+"races": [],
+"allstar": [],
+"allnba": [],
+"moved": false,
+"before": false
+}
+],
+"left": null,
+"title": 0.0227,
+"favorite": false,
+"byRecord": 22
+},
+"PHX": {
+"season": "2026-27",
+"leads": [
+{
+"name": "Devin Booker",
+"power": 4.4,
+"fill": false,
+"pts": 27,
+"hurt": false,
+"races": [],
+"allstar": [
+2026,
+2024
+],
+"allnba": [],
+"moved": false,
+"before": false
+},
+{
+"name": "Miles Bridges",
+"power": 1.3,
+"fill": true,
+"pts": 15,
+"hurt": false,
+"races": [],
+"allstar": [],
+"allnba": [],
+"moved": true,
+"before": false
+}
+],
+"left": null,
+"title": 0.0014,
+"favorite": false,
+"byRecord": 16
+},
+"GS": {
+"season": "2026-27",
+"leads": [
+{
+"name": "Stephen Curry",
+"power": 6.4,
+"fill": false,
+"pts": 28,
+"hurt": false,
+"races": [],
+"allstar": [
+2026,
+2025,
+2024,
+2023
+],
+"allnba": [
+2025
+],
+"moved": false,
+"before": false
+},
+{
+"name": "Anthony Davis",
+"power": 3.8,
+"fill": false,
+"pts": 24,
+"hurt": false,
+"races": [],
+"allstar": [
+2025,
+2024
+],
+"allnba": [],
+"moved": true,
+"before": false
+},
+{
+"name": "Jimmy Butler III",
+"power": 3.1,
+"fill": false,
+"pts": 0,
+"hurt": true,
+"races": [],
+"allstar": [],
+"allnba": [],
+"moved": false,
+"before": false
+}
+],
+"left": null,
+"title": 0.0418,
+"favorite": false,
+"byRecord": 18
+},
+"CHA": {
+"season": "2026-27",
+"leads": [
+{
+"name": "Brandon Miller",
+"power": 2.3,
+"fill": true,
+"pts": 20,
+"hurt": false,
+"races": [],
+"allstar": [],
+"allnba": [],
+"moved": false,
+"before": false
+},
+{
+"name": "Coby White",
+"power": 1.9,
+"fill": true,
+"pts": 18,
+"hurt": true,
+"races": [],
+"allstar": [],
+"allnba": [],
+"moved": false,
+"before": false
+}
+],
+"left": {
+"name": "LaMelo Ball",
+"seasons": 6
+},
+"title": 0.0012,
+"favorite": false,
+"byRecord": 21
+},
+"CHI": {
+"season": "2026-27",
+"leads": [
+{
+"name": "Norman Powell",
+"power": 1.8,
+"fill": false,
+"pts": 21,
+"hurt": false,
+"races": [],
+"allstar": [
+2026
+],
+"allnba": [],
+"moved": true,
+"before": false
+},
+{
+"name": "Caleb Wilson",
+"power": 0.9,
+"fill": false,
+"pts": 17,
+"hurt": false,
+"races": [],
+"allstar": [],
+"allnba": [],
+"moved": false,
+"before": false
+}
+],
+"left": null,
+"title": 0.0003,
+"favorite": false,
+"byRecord": 23
+},
+"BKN": {
+"season": "2026-27",
+"leads": [
+{
+"name": "Julius Randle",
+"power": 2.4,
+"fill": true,
+"pts": 23,
+"hurt": false,
+"races": [],
+"allstar": [
+2024,
+2023
+],
+"allnba": [],
+"moved": true,
+"before": false
+},
+{
+"name": "Trey Murphy III",
+"power": 1.9,
+"fill": true,
+"pts": 17,
+"hurt": false,
+"races": [],
+"allstar": [],
+"allnba": [],
+"moved": false,
+"before": false
+}
+],
+"left": null,
+"title": 0.0003,
+"favorite": false,
+"byRecord": 24
+},
+"UTAH": {
+"season": "2026-27",
+"leads": [
+{
+"name": "Lauri Markkanen",
+"power": 2.7,
+"fill": false,
+"pts": 19,
+"hurt": false,
+"races": [],
+"allstar": [
+2023
+],
+"allnba": [],
+"moved": false,
+"before": false
+},
+{
+"name": "Jaren Jackson Jr.",
+"power": 1.2,
+"fill": false,
+"pts": 13,
+"hurt": false,
+"races": [],
+"allstar": [
+2025,
+2023
+],
+"allnba": [],
+"moved": false,
+"before": false
+}
+],
+"left": null,
+"title": 0.0003,
+"favorite": false,
+"byRecord": 26
+},
+"WSH": {
+"season": "2026-27",
+"leads": [
+{
+"name": "Trae Young",
+"power": 3.0,
+"fill": false,
+"pts": 17,
+"hurt": false,
+"races": [],
+"allstar": [
+2025,
+2024
+],
+"allnba": [],
+"moved": false,
+"before": false
+},
+{
+"name": "Kyshawn George",
+"power": 1.3,
+"fill": true,
+"pts": 18,
+"hurt": false,
+"races": [],
+"allstar": [],
+"allnba": [],
+"moved": false,
+"before": false
+}
+],
+"left": null,
+"title": 0.0003,
+"favorite": false,
+"byRecord": 25
+},
+"NO": {
+"season": "2026-27",
+"leads": [
+{
+"name": "Zion Williamson",
+"power": 2.7,
+"fill": false,
+"pts": 22,
+"hurt": false,
+"races": [],
+"allstar": [
+2023
+],
+"allnba": [],
+"moved": false,
+"before": false
+},
+{
+"name": "Michael Porter Jr.",
+"power": 2.2,
+"fill": true,
+"pts": 19,
+"hurt": false,
+"races": [],
+"allstar": [],
+"allnba": [],
+"moved": false,
+"before": false
+}
+],
+"left": null,
+"title": 0.0003,
+"favorite": false,
+"byRecord": 27
+},
+"LAC": {
+"season": "2026-27",
+"leads": [
+{
+"name": "Darius Garland",
+"power": 2.3,
+"fill": true,
+"pts": 19,
+"hurt": false,
+"races": [],
+"allstar": [
+2025
+],
+"allnba": [],
+"moved": false,
+"before": false
+},
+{
+"name": "Aaron Gordon",
+"power": 1.8,
+"fill": true,
+"pts": 11,
+"hurt": false,
+"races": [],
+"allstar": [],
+"allnba": [],
+"moved": false,
+"before": false
+}
+],
+"left": {
+"name": "Kawhi Leonard",
+"seasons": 7
+},
+"title": 0.0003,
+"favorite": false,
+"byRecord": 28
+},
+"MIL": {
+"season": "2026-27",
+"leads": [
+{
+"name": "Tyler Herro",
+"power": 1.9,
+"fill": true,
+"pts": 21,
+"hurt": false,
+"races": [],
+"allstar": [
+2025
+],
+"allnba": [],
+"moved": true,
+"before": false
+},
+{
+"name": "Brayden Burries",
+"power": 0.8,
+"fill": true,
+"pts": 13,
+"hurt": false,
+"races": [],
+"allstar": [],
+"allnba": [],
+"moved": false,
+"before": false
+}
+],
+"left": {
+"name": "Giannis Antetokounmpo",
+"seasons": 13
+},
+"title": 0.0003,
+"favorite": false,
+"byRecord": 29
+},
+"SAC": {
+"season": "2026-27",
+"leads": [
+{
+"name": "Darius Acuff Jr.",
+"power": 0.6,
+"fill": true,
+"pts": 25,
+"hurt": false,
+"races": [
+{
+"key": "ROY",
+"now": 0.497,
+"first": true
+}
+],
+"allstar": [],
+"allnba": [],
+"moved": false,
+"before": false
+},
+{
+"name": "Domantas Sabonis",
+"power": 1.4,
+"fill": true,
+"pts": 14,
+"hurt": false,
+"races": [],
+"allstar": [
+2023
+],
+"allnba": [],
+"moved": false,
+"before": false
+}
+],
+"left": null,
+"title": 0.0003,
+"favorite": false,
+"byRecord": 30
+}
+}
