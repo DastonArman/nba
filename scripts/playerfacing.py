@@ -15,7 +15,7 @@ from mediapipe.tasks.python import vision as V
 
 DATA = "src/playerfacing.data.ts"
 TS = open("src/playerart.ts").read(); ART_V = int(re.search(r"ART_V = (\d+)", TS)[1])
-REDRAWN = {int(a): int(b) for a, b in re.findall(r"(\d+): (\d+)", re.search(r"REDRAWN[^=]*= \{(.*?)\}", TS)[1])}; ver = lambda p: REDRAWN.get(p, ART_V)
+REDRAWN = {int(a): int(b) for a, b in re.findall(r'(-?\d+)"?: (\d+)', re.search(r"REDRAWN[^=]*= \{(.*?)\}", TS)[1])}; ver = lambda p: REDRAWN.get(p, ART_V)
 ids = [int(x) for x in re.findall(r'^  "?(-?\d+)"?: \[', open("src/playerart.data.ts").read(), re.M)]
 text = open(DATA).read(); top = text[:text.index("{\n") + 2]; have = {int(a): int(b) for a, b in re.findall(r'"?(-?\d+)"?: (-?\d+)', text[len(top):])}
 have = {p: v for p, v in have.items() if p in ids}
