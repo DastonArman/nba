@@ -1,6 +1,6 @@
 export const ESPN = "https://site.api.espn.com/apis/site/v2/sports/basketball/nba";
 export interface EspnTeam { espn_id: string; abbr: string; name: string }
-export interface EspnPlayer { espn_id: string; name: string; birth_date: string | null; position: string | null }
+export interface EspnPlayer { espn_id: string; name: string; birth_date: string | null; position: string | null; /** as ESPN writes it, 7' 4" */ height: string | null; /** where he was born: the state only in the US, two letters */ city: string | null; state: string | null; country: string | null }
 
 export function parseTeams(j: any): EspnTeam[] {
   const raw = j?.sports?.[0]?.leagues?.[0]?.teams;
@@ -16,5 +16,6 @@ export function parseRoster(j: any): EspnPlayer[] {
   return flat.filter(p => p?.id).map(p => ({
     espn_id: String(p.id), name: String(p.fullName ?? p.displayName),
     birth_date: p.dateOfBirth ? String(p.dateOfBirth).slice(0, 10) : null,
-    position: p.position?.abbreviation ?? null}));
+    position: p.position?.abbreviation ?? null, height: p.displayHeight || null,
+    city: p.birthPlace?.city || null, state: p.birthPlace?.state || null, country: p.birthPlace?.country || null}));
 }
