@@ -240,7 +240,7 @@
   },
   {
    "id": "night-stories",
-   "name": "Home after the last game and the next morning: the night's three stories, with faces at night and as three color tiles in the morning",
+   "name": "Home after the last game and the next morning: the night's three stories as color tiles",
    "kind": "page",
    "state": "not checked",
    "bar": 1,
@@ -269,7 +269,13 @@
      "day": "2026-12-31",
      "words": "But the color tiles must be tappable",
      "about": "the whole tile opens the game and presses in"
-    }
+    },
+    {
+     "day": "2026-12-31",
+     "words": "Should we harmonize last night and tonight's stories to be the same?",
+     "about": "then picked the same tiles for both, over a line under each and wide blocks"
+    },
+    { "day": "2026-12-31", "words": "I just don't want the poster disconnected from how the postgame page reads or emphasizes", "about": "a tapped tile and that game's page now open with one story, checked on nine kinds of games, six of them real" }
    ],
    "proof": "The rules ran on 32 real nights from Nov 28 to Dec 29: three stories on 12, two on 8, one on 6, none on 6. Drawn by the real code at 390 and 320 px in Chromium.",
    "estimates": [
