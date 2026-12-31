@@ -84,6 +84,7 @@ import { storiesTick } from "./pairstories";
 import { withPage } from "./withpage";
 import { rimTick } from "./rim";
 import { rimPage } from "./rimpage";
+import { stylesPage } from "./stylespage";
 import { ideaPage, ideaTick } from "./weekidea";
 import { changedTick } from "./changed";
 import { insightsTick } from "./insights";
@@ -370,6 +371,7 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
     if (url.pathname === "/stats/with") return withPage(env);
     if (url.pathname === "/stats/rim") return rimPage(env);
     const wk = url.pathname.match(/^\/idea(?:\/(\d{4}-\d{2}-\d{2}))?$/); if (wk) return ideaPage(env, wk[1]);
+    if (url.pathname === "/stats/styles") return stylesPage(env);
     if (url.pathname === "/stats/changed") return changedPage(env);
     if (url.pathname === "/with") return Response.redirect(new URL("/stats/with", url).href, 302); // the address he was given before the page had its tile
     if (url.pathname === "/news") return newsPage(env, false);

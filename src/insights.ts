@@ -117,7 +117,7 @@ export function choose(all: Insight[], most = 4): Insight[] {
   return got;
 }
 
-export interface Club { now: TeamMarks; was: TeamMarks | null; rank: { place: number; byRecord: number; moved: number | null; off?: number | null; def?: number | null } | null; fast: { off: number; def: number } | null; half: { off: number; def: number } | null }
+export interface Club { /** the page has "How they play" (src/styles.ts), so habits aren't said here too */ plays?: boolean; now: TeamMarks; was: TeamMarks | null; rank: { place: number; byRecord: number; moved: number | null; off?: number | null; def?: number | null } | null; fast: { off: number; def: number } | null; half: { off: number; def: number } | null }
 const nth = (n: number) => n + (n % 100 > 10 && n % 100 < 14 ? "th" : ["th", "st", "nd", "rd"][n % 10] ?? "th");
 /** Places in a league of 30. Top or bottom third at least before anything is said; a year's change needs 10 places, because half of all teams move 5. */
 export function teamInsights(c: Club): Insight[] {
@@ -145,8 +145,8 @@ export function teamInsights(c: Club): Insight[] {
     ["dreb", "dreb", "They finish defensive stops", "They give up second chances", "{n}% of opponents’ misses rebounded, {p}", "reb"], ["otov", "steal", "They force turnovers", "They don’t force turnovers", "{n}% of opponents’ plays end in a turnover, {p}", "ball2"],
     ["ots", "contest", "Opponents shoot badly against them", "Opponents shoot well against them", "{n}% true shooting allowed, {p}", "shootd"], ["oftr", "foul", "They defend without fouling", "They foul too much", "{n} opponent free throws per 100 shots, {p}", "foul"],
     ["ftr", "line", "They get to the line", "They rarely get to the line", "{n} free throws per 100 shots, {p}", "line"], ["ast", "pass", "The ball moves", "Lots of one on one", "{n}% of their baskets’ points come off a pass, {p}", "pass"]];
-  for (const [k, key, good, bad, u, fam] of ends) { const p = at(k), t = (x: string) => x.replace("{n}", String(r0(n(k)))).replace("{p}", `${nth(p)} in the league`); if (p <= 4) say(key, fam, true, 92 - 3 * p, good, t(u)); else if (p >= 27) say(`${key}-no`, fam, false, 92 - 3 * (31 - p), bad, t(u)); }
-  if (c.fast) { if (c.fast.off <= 3) say("fast", "fast", true, 84 - c.fast.off, "Dangerous on the fast break", `${nth(c.fast.off)} in fast break points`); if (c.fast.def >= 28) say("slowback", "fast", false, 78, "They don’t get back on defense", `${nth(c.fast.def)} at stopping fast breaks`); }
+  for (const [k, key, good, bad, u, fam] of ends) { if (c.plays && k !== "ots") continue; const p = at(k), t = (x: string) => x.replace("{n}", String(r0(n(k)))).replace("{p}", `${nth(p)} in the league`); if (p <= 4) say(key, fam, true, 92 - 3 * p, good, t(u)); else if (p >= 27) say(`${key}-no`, fam, false, 92 - 3 * (31 - p), bad, t(u)); }
+  if (c.fast) { if (c.fast.off <= 3 && !c.plays) say("fast", "fast", true, 84 - c.fast.off, "Dangerous on the fast break", `${nth(c.fast.off)} in fast break points`); if (c.fast.def >= 28) say("slowback", "fast", false, 78, "They don’t get back on defense", `${nth(c.fast.def)} at stopping fast breaks`); }
   if (c.half && o <= 15 && c.half.off >= 22) say("halfbad", "half", false, 90, "The offense stalls in the half court", `${nth(c.half.off)} there, ${nth(o)} overall`);
   // best first within good and bad: what he should know is one real strength and one real problem beside what kind of team it is
   const s = out.sort((a, b) => b.w - a.w), got = s.filter((x) => x.family === "level").slice(0, 1);
