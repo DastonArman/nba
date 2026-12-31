@@ -56,7 +56,7 @@ ok(/^What decides it: Whether Sengun plays; Podz and Brandon Williams step up wi
 { const { g, t } = real("HOU", "GS"), r = reasonsOf(g, t), doubt = r.find((x) => x.k === "doubt")!; ok(doubt.under === "Rockets are 57% to win with him, 47% without" && doubt.man!.of === "away", "a star in doubt, both ways, in his own colors", doubt); ok(!r.some((x) => x.side === "away" && x.k === "offense"), "the season's best offense is no reason with Durant and VanVleet out"); }
 ok(says("NY", "UTAH").length === 2 && says("NY", "UTAH")[1].startsWith("The Jazz’s best chance") && says("SA", "MEM")[1].startsWith("The Grizzlies’ best chance"), "the other team's best chance", says("NY", "UTAH"));
 { const { g, t } = real("NO", "DET"), out = JSON.parse(JSON.stringify(F.now)); out.teams.find((x: any) => x.abbr === "NO").men = []; ok(!pick(g, { ...t, now: out }).flatMap((x) => x.rows).some((r) => /without MPJ/.test(r.say)), "a question the news has overtaken is no reason"); }
-{ const { g, t } = real("BOS", "CHI"), h = beforeTip(g, t, "WRITTEN"); ok(/Do the Celtics win the offensive glass\?/.test(h) && !/WRITTEN/.test(text(h)) && />Full preview</.test(h), "the question is in its reason's card, and the written preview behind one row"); ok(!/12\.3|margin/i.test(h.replace(/<svg.*?<\/svg>|style="[^"]*"/gs, "")), "never the expected margin"); }
+{ const { g, t } = real("BOS", "CHI"), h = beforeTip(g, t, "WRITTEN"); ok(!/Do the Celtics win the offensive glass\?/.test(h) && /at rebounding their own misses/.test(h) && !/WRITTEN/.test(text(h)) && />Full preview</.test(h), "a question that is a reason is said once, its card says why, and the written preview is behind one row"); ok(!/12\.3|margin/i.test(h.replace(/<svg.*?<\/svg>|style="[^"]*"/gs, "")), "never the expected margin"); }
 
 // ---- the faces beside a team's reason (his words, Dec 30 2026, on the empty jersey: "that generic image sucks to see imo") ----
 for (const x of F.games) {
@@ -78,5 +78,6 @@ for (const a of F.teams) for (const b of F.teams) if (a !== b) for (const margin
   if (Math.max(c.home, c.away) >= 56 && p[0]?.head.startsWith("Why") && p[0].rows.some((r) => r.side !== (margin > 0 ? "home" : "away"))) ok(false, `a favorite's reasons are its own: ${at}`, p);
   for (const r of all) if (r.k === "offense" || r.k === "defense") { const it = +/#(\d+)/.exec(r.under)![1]; if (r.num! >= it) ok(false, `better beats worse: ${at}`, r); }
 }
+ok(F.games.every((x: any) => { const { g, t } = real(x.away, x.home); return reasonsOf(g, t).every((r) => r.more.length > 0 && !r.more.some((m) => m.includes("?"))); }), "a card never asks its own title again (Rockets at Warriors, Dec 30: \"Podz and Brandon Williams step up without Steph\", then \"Do Podz and Brandon Williams step up without Steph?\")");
 ok(beforeTip(game("BOS", "CHI"), { margin: null, b2b: null, asks: null, pids: {}, stars: null, best: [], now: null }) === "", "nothing known: nothing made up");
 console.log(bad ? `${bad} of ${n} FAILED` : `${n}/${n} passed`); process.exit(bad ? 1 : 0);
