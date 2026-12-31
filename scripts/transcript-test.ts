@@ -12,7 +12,7 @@ const T = (id: number, speaker: string | null, start_s: number | null, text: str
 const turns = [T(10, "Zach Lowe", 35.9, "Welcome back <b>everyone</b>."), T(11, null, 146, "Um..."), T(12, "Zach Lowe", 155, long), T(13, "Michael Pina", 3661, "I hope you had a good holiday.", 1), T(14, null, 3700, "A caller nobody named asks about the Knicks.")];
 const html = renderItem(ep, turns, [{ title: "Western Conference standings", start_seg: 10 }, { title: "Knicks extend Karl-Anthony Towns and what the East looks like now", start_seg: 13 }, { title: "Gone", start_seg: 99 }]);
 ok(html.includes('class="tabs"') && !/ingested|UTC/.test(html) && html.includes("Dec 28, 2026"), "the menu and a plain date");
-ok(html.includes("<h1>Spurs' Big Night, Knicks Extension And More</h1>".replace("'", "&#39;")), "a headline with codes in it reads as words", html.slice(html.indexOf("<h1>"), html.indexOf("<h1>") + 90));
+ok(html.includes("<h1>Spurs’ Big Night, Knicks Extension And More</h1>".replace("'", "&#39;")), "a headline with codes in it reads as words", html.slice(html.indexOf("<h1>"), html.indexOf("<h1>") + 90));
 ok(!html.includes("feeds.example.com"), "a feed's private address is never shown");
 ok((html.match(/<a href="#t\d"/g) ?? []).length === 2 && html.includes('id="t1"') && html.includes("<i>1:01:01</i>") && !html.includes("Gone"), "topics to jump to, with their time, only ones that are there");
 ok(html.includes('id="s12"') && !html.includes('id="s11"'), "every turn can be linked to; an um from nobody is left out");

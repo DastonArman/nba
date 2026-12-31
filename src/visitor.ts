@@ -232,7 +232,7 @@ export async function visitorRoutes(req: Request, env: VEnv, ctx: ExecutionConte
   if (path === "/hurt") return asVisitor(await hurtPage(env, true));
   if (path === "/history") {
     const before = Number(url.searchParams.get("before")) || 4e9, q = (url.searchParams.get("q") ?? "").trim().slice(0, 100), rows = v || p ? await recentQuestions(env, me.id, q, before, 30) : [];
-    return asVisitor(historyPage(rows, q, rows.length === 30 ? rows[rows.length - 1].at : null, p ? "What you've asked." : "What you've asked on this device."));
+    return asVisitor(historyPage(rows, q, rows.length === 30 ? rows[rows.length - 1].at : null, p ? "What you’ve asked." : "What you’ve asked on this device."));
   }
   const qm = path.match(/^\/q\/(\d{1,12})$/);
   if (qm) {

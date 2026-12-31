@@ -67,7 +67,7 @@ export const METRICS = {
   net: { name: "Net points per 100", sub: "Point margin per 100 possessions", low: false, pct: false }, threepct: { name: "Three-point percentage", sub: "Three-point percentage", low: false, pct: true },
   threerate: { name: "Share of shots from three", sub: "Share of shots taken from three", low: false, pct: true }, rimrate: { name: "Share of shots at the rim", sub: "Share of shots taken at the rim", low: false, pct: true },
   orb: { name: "Offensive rebound rate", sub: "Share of its own misses rebounded", low: false, pct: true }, drb: { name: "Defensive rebound rate", sub: "Share of opponents' misses rebounded", low: false, pct: true },
-  tov: { name: "Turnover rate", sub: "Share of plays ending in a turnover", low: true, pct: true }, otov: { name: "Turnover rate forced", sub: "Share of opponents' plays ending in a turnover", low: false, pct: true },
+  tov: { name: "Turnover rate", sub: "Share of plays ending in a turnover", low: true, pct: true }, otov: { name: "Turnover rate forced", sub: "Share of opponents’ plays ending in a turnover", low: false, pct: true },
   opp3: { name: "Opponents three-point percentage", sub: "Opponents' three-point percentage", low: true, pct: true }, opp3rate: { name: "Opponents share of shots from three", sub: "Opponents' share of shots from three", low: true, pct: true },
   opprim: { name: "Opponents share of shots at the rim", sub: "Opponents' share of shots at the rim", low: true, pct: true }, opprimpct: { name: "Opponents makes at the rim", sub: "Opponents' percentage at the rim", low: true, pct: true },
 } as const;

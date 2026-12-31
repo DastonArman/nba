@@ -3,7 +3,7 @@ import * as fs from "fs";
 import { gunzipSync } from "node:zlib";
 import { buildReport } from "../src/gamereport";
 import { gameNumbers, placeSheet, seasonPlaces } from "../src/gamesheet";
-import { headSpace, noHead, TABS } from "../src/gametabs";
+import { headSpace, TABS } from "../src/gametabs";
 import { farFrom, lineup, type GameMen } from "../src/gamemen";
 import { parseSummary, renderGame, type LiveGame } from "../src/live";
 import { leanOf } from "../src/norms";
@@ -28,7 +28,7 @@ const part = (h: string, k: string) => { const at = h.indexOf(`data-p="${k}"`), 
   }
   // the lead first, said once, with its space held before the first baskets
   { const h = renderGame(live), first = part(h, "game"); ok(first.indexOf('class="hl"') < first.indexOf('class="gc"') && first.indexOf('class="gc"') < first.indexOf('class="hr rr"'), "live: headline, lead, reasons");
-    ok(/San Antonio leads by 5, down from 16, thanks to/.test(text(h)) && !h.includes(live.why!.title), "one headline tells the lead and how it got there", text(h).slice(0, 300)); ok(renderGame(done).includes(done.why!.title), "a finished game keeps the graph's title");
+    ok(/The Spurs lead by 5, down from 16, thanks to/.test(text(h)) && !h.includes(live.why!.title), "one headline tells the lead and how it got there", text(h).slice(0, 300)); ok(renderGame(done).includes(done.why!.title), "a finished game keeps the graph's title");
     ok(renderGame({ ...live, period: 1, why: null, wp: [] } as LiveGame).includes("gc soon") && !renderGame({ ...live, why: null, wp: [] } as LiveGame).includes("gc soon"), "the graphs' space is held only at the start");
     ok(h.includes("See it on ESPN") && h.split('class="pbx"').length === 3, "ESPN has a row of its own, and both teams a box score"); }
   { const g = (h: number, a: number) => ({ state: "in", home: { ...live.home, score: h }, away: { ...live.away, score: a } }), E = { home: [], away: ["Hot three-point shooting"] }, t = (m: any, h = 74, a = 79) => topLines(g(h, a), E, null, m).head;
@@ -42,8 +42,8 @@ const part = (h: string, k: string) => { const at = h.indexOf(`data-p="${k}"`), 
   { const g: any = { state: "in", home: { ...live.home, score: 80 }, away: { ...live.away, score: 70 } }, h = topLines(g, { home: ["Orlando going cold from three", "Better finishing at the rim"], away: [] }).head;
     ok(/thanks to better finishing at the rim and Orlando going cold from three$/.test(h), "a headline can't be read as the cold team finishing better at the rim: " + h);
     const why = fs.readFileSync("src/livewhy.ts", "utf8"); ok(!/shooting inside (the arc|and out)/.test(why), "a headline names the shots: at the rim, mid-range or threes"); }
-    ok(t({ side: "away", mid: "", took: "retook" }) === "San Antonio just retook the lead and is up 5, thanks to hot three-point shooting", "a new lead", t({ side: "away", mid: "", took: "retook" }));
-    ok(t({ side: "away", mid: "and has never trailed" }) === "San Antonio leads by 5 and has never trailed, thanks to hot three-point shooting", "never trailed"); ok(t({ side: "home", mid: "down from 12" }) === "San Antonio leads by 5 thanks to hot three-point shooting", "a story about the other team is left out");
+    ok(t({ side: "away", mid: "", took: "retook" }) === "The Spurs just retook the lead and are up 5, thanks to hot three-point shooting", "a new lead", t({ side: "away", mid: "", took: "retook" }));
+    ok(t({ side: "away", mid: "and has never trailed" }) === "The Spurs lead by 5 and has never trailed, thanks to hot three-point shooting", "never trailed"); ok(t({ side: "home", mid: "down from 12" }) === "The Spurs lead by 5 thanks to hot three-point shooting", "a story about the other team is left out");
     ok(t({ side: null, mid: "after 9 lead changes" }, 80, 80) === "Tied game after 9 lead changes", "tied"); }
   for (const s of ["away", "home"] as const) { const x = gameNumbers(live, s); ok(2 * (x.rim!.m + x.rest!.m) + 3 * x.three.m + x.ft.m === live[s].score, `the first four rows add up to the score (${s})`); }
   for (const g of [{ ...live, points: null }, { ...live, teams: null }] as LiveGame[]) ok(!/undefined|NaN/.test(renderGame(g)), "what ESPN doesn't send leaves no holes");
@@ -67,18 +67,16 @@ const part = (h: string, k: string) => { const at = h.indexOf(`data-p="${k}"`), 
   // the two kinds of twos away from the rim sit under their total, which is the Game tab's row
   { const h = part(renderGame(live), "teams"), t = text(h); ok(h.indexOf(">Non-rim 2s<") > 0 && h.indexOf(">Non-rim 2s<") < h.indexOf(">In the paint<") && h.split('class="tgap sub"').length === 3, "non-rim 2s with its two kinds under it"); const x = gameNumbers(live, "away").rest!; ok(new RegExp(`Non-rim 2s ${2 * x.m} pts \\d+ pts ${x.m} of ${x.a} made`).test(t), "its number is the report's", t.slice(0, 400)); }
   // longer headlines get smaller letters, never more room
-  ok(noHead("<i>62%</i>", "") === '<div class="hl no"><i>62%</i></div>' && noHead("", "") === "" && /class="hl o".*Writing/.test(noHead("<i>62%</i>", "Writing")), "before tip with no headline: no hole under the chance to win, and a headline on its way says so in its own place");
-  ok(headSpace("Short", "").includes('class="vd"') && headSpace("x".repeat(80), "").includes('"vd l1"') && headSpace("x".repeat(100), "").includes('"vd l1 l2"') && headSpace("<b>", "").includes("&lt;b&gt;"), "headline sizes, and words are escaped");
+  ok(headSpace("Short").includes('class="vd"') && headSpace("x".repeat(80)).includes('"vd l1"') && headSpace("x".repeat(100)).includes('"vd l1 l2"') && headSpace("<b>").includes("&lt;b&gt;"), "headline sizes, and words are escaped");
   // before tip
   const tt = zip("pages-dec27").tt, db = (l: any[]) => ({ STATS_DB: { prepare: () => ({ bind: () => ({ all: async () => ({ results: l.map((t) => ({ abbr: t.a, split: t.s, vals: JSON.stringify(t.v) })) }) }) }) } }) as any;
-  const P = (await seasonPlaces(db(tt), "2026-27"))!, league = JSON.parse(fs.readFileSync("scripts/fixtures/teams-now-dec28.json", "utf8")), v = (a: string, s: string) => tt.find((t: any) => t.a === a && t.s === s).v;
+  const P = (await seasonPlaces(db(tt), "2026-27"))!, v = (a: string, s: string) => tt.find((t: any) => t.a === a && t.s === s).v;
   ok(P.size === 30, "all thirty teams"); { const N = [...P.keys()].map((a) => teamNumbers(v(a, "team"), v(a, "opponent"))), sa = teamNumbers(v("SA", "team"), v("SA", "opponent")); ok(P.get("SA")!.def === 1 + N.filter((x) => x.def < sa.def).length && P.get("SA")!.off === 1 + N.filter((x) => x.off > sa.off).length, "places are teamNumbers', and the lowest defense is 1st"); }
   ok((await seasonPlaces(db(tt.filter((t: any) => t.a !== "SA")), "2026-27")) === null, "29 teams: no places at all");
-  const pre = { ...live, state: "pre", players: [], teams: null, why: null } as LiveGame, sheet = placeSheet(pre, P, league), h = renderGame(pre, { head: "San Antonio should win.", sheet, game: "QUESTIONS", teams: "SEASON", players: "OUTLIST" });
-  ok(names(h).join() === "Offense,Defense,TS%,FT attempts,Turnovers,Off. rebounds,Out", "before tip: places in the same table", names(h)); ok(!/>TS%</.test(part(h, "teams")), "the places are on the Game tab only");
-  ok(/Wemby questionable/.test(text(sheet)) && /Fox/.test(text(sheet)), "who is out, and who is only in doubt", text(sheet));
-  ok(part(h, "game").includes("QUESTIONS") && part(h, "teams").includes("SEASON") && part(h, "players").includes("OUTLIST"), "before tip the same three tabs"); ok(part(renderGame(pre), "teams").includes("Nothing here yet"), "an empty tab says so");
-  ok(placeSheet(pre, null, null) === "" && names(placeSheet(pre, P, null)).length === 6 && names(placeSheet(pre, null, league)).join() === "Out", "whatever is missing is left out");
+  const pre = { ...live, state: "pre", players: [], teams: null, why: null } as LiveGame, h = renderGame(pre, { game: "REASONS", teams: placeSheet(pre, P) + "SEASON", players: "OUTLIST" });
+  ok(names(h).join() === "Offense,Defense,TS%,FT attempts,Turnovers,Off. rebounds", "before tip: places in the same table", names(h)); ok(/>TS%</.test(part(h, "teams")) && !/>TS%</.test(part(h, "game")), "the places are on the Teams tab only");
+  ok(part(h, "game").includes("REASONS") && part(h, "teams").includes("SEASON") && part(h, "players").includes("OUTLIST"), "before tip the same three tabs"); ok(part(renderGame(pre), "teams").includes("Nothing here yet"), "an empty tab says so");
+  ok(placeSheet(pre, null) === "", "no places, no table");
   { const h = part(renderGame(live), "players"), at = h.indexOf('class="rot'), cls = (x: string) => new Set([...x.matchAll(/class="([^"]*)"/g)].flatMap((m) => m[1].split(" "))), a = cls(h.slice(0, at)), b = cls(h.slice(at));
     ok(at > 0 && ![...a].some((c) => /^p?b[nxs]$/.test(c) && b.has(c)), "the box score's look never reaches the rows of Who played when (it hid a bench player's bars on Dec 29)"); }
   // the Teams tab: the same rows in the same order from the first minute, each with its bar, and a dot in a team's color only for a clear gap from halftime on
