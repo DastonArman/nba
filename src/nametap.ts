@@ -79,9 +79,10 @@ export function linkNames(html: string, me = ""): string {
 }
 
 /** The players named in an answer, for the page that draws it on the phone (`tapNames` in src/chatui.ts): each name as written, and whose page it opens. */
-export function namesIn(text: string): Record<string, string> {
-  const out: Record<string, string> = {}, plain = esc(text.replace(/⟦[\d,]*⟧?/g, "").replace(/\*+/g, ""));
-  for (const m of linkNames(plain).matchAll(/<a class="toman" href="\/player\/(\d+)">([^<]*)<\/a>/g)) out[m[2].replace(/&#39;/g, "'")] = m[1];
+/** `q` (the question) and `pid` (the man who stands on top) also say who it is about: an answer to "What has changed for Steph?" says only "Curry". */
+export function namesIn(text: string, q = "", pid: number | null = null): Record<string, string> {
+  const out: Record<string, string> = {}, plain = `<p>${esc(q)}</p>${manPage(pid, "")}<p>${esc(text.replace(/⟦[\d,]*⟧?/g, "").replace(/\*+/g, ""))}</p>`;
+  for (const m of linkNames(plain).matchAll(/<a class="toman" href="\/player\/(\d+)">([^<]+)<\/a>/g)) out[m[2].replace(/&#39;/g, "'")] = m[1];
   return out;
 }
 

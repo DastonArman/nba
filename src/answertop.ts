@@ -66,14 +66,14 @@ export function topper(q: string, loading: Promise<Cast | null>, send: (o: { t: 
     for (const [n, pid, team] of rowsOf(text, c.men)) if (!men.some((m) => m[0] === n)) { men.push([n, pid, team]); send({ t: "face", n, d: faceOf(pid, team) }); }
   };
   loading.then((x) => { c = x; if (!c) return; const f = faceFor(q, "", c.men, c.teams), him = c.men.find((m) => m.pid === f.pid), asked = fold(q); sure = !!him && (has(asked, him.short) || has(asked, him.name)); say(sure ? f : { pid: null, team: f.team }); look(); }).catch(() => undefined); // a team's color at once, its man when the answer says who
-  return { see: (t: string) => { text = t; look(); }, /** the answer is finished */ end: async (t: string): Promise<Dress> => { await loading.catch(() => null); text = t; look(true); const go = namesIn(t); if (Object.keys(go).length) send({ t: "names", d: go }); return { ...on, men: rowsOf(t, c?.men ?? []) }; } };
+  return { see: (t: string) => { text = t; look(); }, /** the answer is finished */ end: async (t: string): Promise<Dress> => { await loading.catch(() => null); text = t; look(true); const go = namesIn(t, q, on.pid); if (Object.keys(go).length) send({ t: "names", d: go }); return { ...on, men: rowsOf(t, c?.men ?? []) }; } };
 }
 
 /** Answers with their tops. One saved before there were any is worked out now, from today's rosters. Never fails: an answer without a top is still an answer. */
 export async function dressRuns<T extends { question: string; status: string; answer: string | null; cover?: string | null }>(env: Env, runs: T[], now = new Date()): Promise<(T & { top?: Dressed })[]> {
   await loadMen(env); // the names in an answer open their pages
   const old = runs.some((r) => r.status === "ok" && !r.cover) && env.STATS_DB ? await cast(env, now).catch((e) => { console.warn("no one to stand beside an answer:", String(e).slice(0, 200)); return null; }) : null;
-  return runs.map((r) => { if (r.status !== "ok") return r; const d = r.cover ? (JSON.parse(r.cover) as Dress) : old ? dressOf(r.question, r.answer ?? "", old) : null; return d ? { ...r, top: { ...drawDress(d), go: namesIn(r.answer ?? "") } } : r; });
+  return runs.map((r) => { if (r.status !== "ok") return r; const d = r.cover ? (JSON.parse(r.cover) as Dress) : old ? dressOf(r.question, r.answer ?? "", old) : null; return d ? { ...r, top: { ...drawDress(d), go: namesIn(r.answer ?? "", r.question, d.pid) } } : r; });
 }
 /** In a SELECT from chat_runs. */
 export const COVER_SQL = "CASE WHEN json_valid(trace) THEN (SELECT json_extract(value,'$.cover') FROM json_each(trace) WHERE json_extract(value,'$.step') = 'cover') END cover";
