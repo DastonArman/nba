@@ -23,10 +23,10 @@ import { readPairs, stepsUp } from "./pairs";
 import { readNow } from "./teamsnow";
 import { type Costs, BUILD_S, buildRead, freshenTick, whosOut, queuedReads, unwritten, queueRead, readParts, renderRead, storedRead, READ_CSS } from "./livepre";
 import { readReport } from "./gamereport";
-import { readStory, type GameStory } from "./gamestory";
+import { pageStory, type GameStory } from "./gamestory";
 import { BEST_CSS, bestTonight, earlier } from "./bestfive";
 import { STORIES_CSS, storiesMorning, storiesTonight, storyOf } from "./nightstories";
-import { lastNight, nightResults, nightTitle, reasonRows, storyLast, storyNames, storyPlayers, storySources, STORY_CSS } from "./gamestoryview";
+import { lastNight, nightResults, nightTitle, carryOver, storyRows, reasonRows, storyLast, storyNames, storyPlayers, storySources, STORY_CSS } from "./gamestoryview";
 import { readMargin } from "./winchance";
 import { tvChips } from "./watch";
 import { COMEBACK, COMEBACK_CSS } from "./comeback";
@@ -38,10 +38,12 @@ import { todaysStars } from "./stars";
 import { readPeople } from "./statspage";
 import { teamsTab, TEAMS_CSS } from "./gameteams";
 import { SPLIT_CSS, withSplit } from "./leadsplit";
+import { finalOf, finalPoster, markHtml, markSpots, momentRows } from "./finalgame";
+import { madeOf, type GameMoment, type Made } from "./moments";
 import { gameMen, MEN_CSS, MEN_JS, playersTab, type GameMen } from "./gamemen";
 import { reasonList } from "./gamereasons";
+import { FINAL_CSS, headSpace, SHEET_CSS, tabBar, tabPart, TABS_JS } from "./gametabs";
 import { foulsSaid, halftime } from "./halftime";
-import { headSpace, SHEET_CSS, tabBar, tabPart, TABS_JS } from "./gametabs";
 import { readNorms, type Norms } from "./norms";
 import { BREAKS_CSS, howOf, matchup, readBreaks, type GameHow, type SeasonBreaks } from "./breaks";
 import { HURT_CARD_CSS, hurtTap, type HurtTap } from "./hurtcard";
@@ -148,6 +150,8 @@ export interface LiveGame {
   second: Record<"home" | "away", number> | null;
   /** Points from the half court, fast breaks and putbacks (src/breaks.ts). Null before tip, and when the plays don't add up to the score. */
   how: GameHow | null;
+  /** Every basket of a finished game, for the moments that tell it (src/moments.ts). Missing on a report saved before version 27. */
+  made?: Made[];
   /** The shooting luck-adjusted score (luckScore in src/livewhy.ts), now and at each break. Null until there is enough to say. */
   luck: (LuckScore & { breaks: { period: number; real: LuckScore; luck: LuckScore }[] }) | null;
   id: string; state: "pre" | "in" | "post"; detail: string; period: number; clock: string; start: string;
@@ -303,7 +307,7 @@ export function parseSummary(j: any, base: Map<string, Baseline>, fetchedAt = Da
     luck, teams, points: evs.length ? sources(counted) : null, second: evs.length ? boxFrom(counted).second : null, why, id: String(j?.header?.id ?? ""), state, detail: String(st.type?.shortDetail ?? st.type?.detail ?? ""), period, clock, start: String(comp.date ?? ""),
     home, away, tv: tvOf(comp), lines: { home: (hc.linescores ?? []).map((l: any) => String(l.displayValue ?? l.value ?? "")), away: (ac.linescores ?? []).map((l: any) => String(l.displayValue ?? l.value ?? "")) },
     players, wp, moments: state === "pre" ? [] : pickMoments(g, scoringPlays(j), players, base), baseAsOf: null, fetchedAt,
-    how: howOf(j, home, away, teams), rot: state === "pre" ? null : rotationOf(evs, players, startersOf(j)),
+    how: howOf(j, home, away, teams), ...(state === "post" ? { made: madeOf(j) } : {}), rot: state === "pre" ? null : rotationOf(evs, players, startersOf(j)),
   };
 }
 
@@ -376,7 +380,7 @@ export function trimQuote(t: string, max = 260): string {
   return (end > 80 ? cut.slice(0, end + 1) : cut.replace(/\s+\S*$/, "")) + " …";
 }
 /* ---------- rendering ---------- */
-export const LIVE_CSS = `${ROWS_CSS}${ROT_CSS}${BREAKS_CSS}${SHEET_CSS}${EDGE_CSS}${TEAMS_CSS}${MEN_CSS}${SPLIT_CSS}${BEFORE_CSS}
+export const LIVE_CSS = `${ROWS_CSS}${ROT_CSS}${BREAKS_CSS}${SHEET_CSS}${FINAL_CSS}${EDGE_CSS}${TEAMS_CSS}${MEN_CSS}${SPLIT_CSS}${BEFORE_CSS}
 ${LION_CSS}
 ${MOTION_CSS}
 .top{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:44px;margin-bottom:6px}.top h1{margin:0}.top span{color:var(--mut);font-size:16px;white-space:nowrap}
@@ -416,7 +420,7 @@ const ago = (ms: number) => `<span class="ago" data-at="${ms}">just now</span>`;
  * "margin" = score margin, basket by basket: the quarter-by-quarter story. "wp" = ESPN's win chance. Labels sit on the biggest runs.
  * `second` = the graph under another one on the same clock: the runs and the quarters are already named above it.
  */
-function chartBox(g: LiveGame, view: "margin" | "wp", bands: { from: number; to: number }[], H: number, second = false): string {
+function chartBox(g: LiveGame, view: "margin" | "wp", bands: { from: number; to: number }[], H: number, second = false, /** numbered on the line of a finished game; they take the place of the runs, the scale and the ball */ marks: GameMoment[] = []): string {
   const w = g.why, md = w && w.diff.length > 2 ? w.diff : null; if (view === "margin" ? !md : g.wp.length < 2) return "";
   const M = view === "margin", W = 300, IN = 0.955, ink = inksOf(g), ln = M ? md!.map((q) => ({ x: q.x, y: -q.y })) : w && w.line.length > 1 ? w.line.map((q) => ({ x: q.x, y: 1 - q.p })) : null; // from here up is the visitors
   const end = (ln ? wholeGame(ln[ln.length - 1].x) : 1) / IN; // the line stops short of the edge, so its end can be seen
@@ -432,6 +436,8 @@ function chartBox(g: LiveGame, view: "margin" | "wp", bands: { from: number; to:
   // each label takes the spot nearest its run that covers the least line and no earlier label (a label is about 31% wide, 13px tall)
   const put: [number, number, number][] = [], seen = Array.from({ length: 100 }, () => [Infinity, -Infinity]);
   for (let i = 1; i < xy.length; i++) for (let k = Math.floor(xy[i - 1][0] / 3); k <= Math.min(99, Math.floor(xy[i][0] / 3)); k++) { seen[k][0] = Math.min(seen[k][0], xy[i - 1][1], xy[i][1]); seen[k][1] = Math.max(seen[k][1], xy[i - 1][1], xy[i][1]); }
+  const spots = markSpots(marks.map((m) => ({ x: (100 * m.t) / end, y: yOf(m.away - m.home), up: m.side === "away" })), H); // the dot is at the score its row says, never at a basket scored a second later
+  for (const s of spots) for (let k = Math.max(0, Math.floor(s.x) - 4); k <= Math.min(99, Math.floor(s.x) + 4); k++) { seen[k][0] = Math.min(seen[k][0], s.top - 12); seen[k][1] = Math.max(seen[k][1], s.top + 12); } // no name under a number
   // each team's label sits inside its own half: the outer left corner, or the nearest spot there that is clear of the line
   const side = (t: LiveGame["home"], a: number, b: number, edge: number) => {
     const wide = Math.ceil(5 + 2.3 * nick(t).length); let best = { x: 0, top: 0, n: Infinity };
@@ -443,9 +449,9 @@ function chartBox(g: LiveGame, view: "margin" | "wp", bands: { from: number; to:
     return `<span class="an sd" style="left:${best.x}%;top:${best.top.toFixed(1)}px;color:${t === g.home ? ink.home : ink.away}">${esc(nick(t))}</span>`;
   };
   const sides = side(g.away, 1, mid - 1, 1) + side(g.home, mid + 1, H - 1, H - 17);
-  const nums = tens.filter((v) => yOf(v) > 10 && !(M && Math.abs(yOf(v) - xy[xy.length - 1][1]) < 17 && xy[xy.length - 1][0] > 0.9 * W) && !put.some(([a, b, h]) => a - h < 8 && yOf(v) - 11 < b + 13 && yOf(v) > b)); // a gridline number never sits under a team name
+  const nums = tens.filter((v) => !marks.length && yOf(v) > 10 && !(M && Math.abs(yOf(v) - xy[xy.length - 1][1]) < 17 && xy[xy.length - 1][0] > 0.9 * W) && !put.some(([a, b, h]) => a - h < 8 && yOf(v) - 11 < b + 13 && yOf(v) > b)); // a gridline number never sits under a team name
   const played = g.state === "in" ? Math.max(35, (100 * xy[xy.length - 1][0]) / W) : 100; // a run is never named over the part of a game still to be played, once there is room for the words
-  const runs: number[] = [], labels = ln && !second ? w!.labels.map((l) => { // the bigger run first, and never two on top of each other: stacked, nobody could tell which part of the line each one meant (Heat at Mavs, Dec 29 2026)
+  const runs: number[] = [], labels = ln && !second && !marks.length ? w!.labels.map((l) => { // the bigger run first, and never two on top of each other: stacked, nobody could tell which part of the line each one meant (Heat at Mavs, Dec 29 2026)
     const c = Math.min(82, Math.max(18, (100 * l.x) / end)), at = seen[Math.min(99, Math.floor((100 * l.x) / end))], y0 = Number.isFinite(at[0]) ? (at[0] + at[1]) / 2 : mid; let best = { x: c, top: 0, n: Infinity };
     for (const x of [c, c - 8, c + 8, c - 16, c + 16, c - 24, c + 24]) for (let top = 0; top <= H - 16; top += 3) {
       if (x < 17 || x > 83) continue;
@@ -458,9 +464,9 @@ function chartBox(g: LiveGame, view: "margin" | "wp", bands: { from: number; to:
   const { lead, p } = wpNow(g), title = M ? w!.title : wpTitle(g);
   const k = `${M ? "m" : "w"}${esc(g.id)}`, hl = (y: number, o: number) => `<line x1="0" y1="${y.toFixed(1)}" x2="${W}" y2="${y.toFixed(1)}" stroke="var(--fg)" stroke-opacity="${o}" stroke-width="1" vector-effect="non-scaling-stroke"/>`, tail = xy[xy.length - 1];
   const half = (w: "u" | "d", col: string) => `<g clip-path="url(#${k}${w})"><polygon points="${area}" fill="${col}" opacity=".12"/><polyline fill="none" stroke="${col}" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke" points="${pts}"/></g>`;
-  return `<div class="cv">${M && g.state === "in" && w!.edges ? "" : M ? `<p class="ct">${esc(title)}</p>` : opens("ct", esc(title), "Win chance", "<p>How likely a team is to win at that moment. ESPN’s estimate. 50% is a coin flip.</p>", true)}<div class="wpb"><svg class="wp" style="height:${H}px" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="${M ? `Score margin over time, now ${g.home.score === g.away.score ? "tied" : `${esc((g.home.score > g.away.score ? g.home : g.away).abbr)} by ${Math.abs(g.home.score - g.away.score)}`}` : `Win chance: ${esc(lead.abbr)} ${p}%`}">
+  return `<div class="cv">${M && ((g.state === "in" && w!.edges) || g.state === "post") ? "" : M ? `<p class="ct">${esc(title)}</p>` : opens("ct", esc(title), "Win chance", "<p>How likely a team is to win at that moment. ESPN’s estimate. 50% is a coin flip.</p>", true)}<div class="wpb"><svg class="wp" style="height:${H}px" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="${M ? `Score margin over time, now ${g.home.score === g.away.score ? "tied" : `${esc((g.home.score > g.away.score ? g.home : g.away).abbr)} by ${Math.abs(g.home.score - g.away.score)}`}` : `Win chance: ${esc(lead.abbr)} ${p}%`}">
 <defs><clipPath id="${k}u"><rect width="${W}" height="${mid.toFixed(1)}"/></clipPath><clipPath id="${k}d"><rect y="${mid.toFixed(1)}" width="${W}" height="${(H - mid).toFixed(1)}"/></clipPath></defs>${ln ? bands.map((b) => `<rect x="${((b.from / end) * W).toFixed(1)}" width="${(((b.to - b.from) / end) * W).toFixed(1)}" y="0" height="${H}" fill="var(--fg)" opacity=".09"/>`).join("") : ""}
-${breaks.map((b) => `<line x1="${(b.x * W).toFixed(1)}" x2="${(b.x * W).toFixed(1)}" y1="0" y2="${H}" stroke="#fff" stroke-width="1.5" vector-effect="non-scaling-stroke"/>`).join("")}${tens.map((v) => hl(yOf(v), 0.08)).join("")}${hl(mid, 0.25)}${half("u", ink.away)}${half("d", ink.home)}</svg>${nums.map((v) => `<span class="tn" style="top:${yOf(v).toFixed(1)}px">${Math.abs(v)}</span>`).join("")}${sides}${labels}${M || g.state === "in" ? lionBall(((100 * tail[0]) / W).toFixed(2), tail[1].toFixed(1)) : ""}<div class="cur"><span></span></div></div>
+${breaks.map((b) => `<line x1="${(b.x * W).toFixed(1)}" x2="${(b.x * W).toFixed(1)}" y1="0" y2="${H}" stroke="#fff" stroke-width="1.5" vector-effect="non-scaling-stroke"/>`).join("")}${tens.map((v) => hl(yOf(v), 0.08)).join("")}${hl(mid, 0.25)}${half("u", ink.away)}${half("d", ink.home)}</svg>${nums.map((v) => `<span class="tn" style="top:${yOf(v).toFixed(1)}px">${Math.abs(v)}</span>`).join("")}${sides}${labels}${marks.length ? markHtml(spots, marks.map((m) => ink[m.side])) : M || g.state === "in" ? lionBall(((100 * tail[0]) / W).toFixed(2), tail[1].toFixed(1)) : ""}<div class="cur"><span></span></div></div>
 ${qs.length && !second ? `<div class="qt4">${qs.map((t, i) => `<span style="left:${((100 * (t + (i < 4 ? 360 : 150))) / end).toFixed(1)}%">${i < 4 ? ["1st", "2nd", "3rd", "4th"][i] : i === 4 ? "OT" : `${i - 3}OT`}</span>`).join("")}</div>` : ""}</div>`;
 }
 /** Win chances in game order. ESPN appends late corrections to its own list, so that list's last entry can be a quarter old. */
@@ -475,12 +481,12 @@ function wpTitle(g: LiveGame): string {
 }
 /** A game's page shows both graphs on one clock: the lead, then a shorter win chance under it (his pick over a switch, Dec 28 2026). One thumb reads both. */
 /** `bands` shades stretches of the game, the same in both views. */
-export function gameChart(g: LiveGame, bands: { from: number; to: number }[] = []): string {
-  const hasWp = g.wp.length > 1, hasM = !!g.why && g.why.diff.length > 2;
-  const m = chartBox(g, "margin", bands, hasWp ? 170 : 210), w = chartBox(g, "wp", bands, hasM ? 104 : 210, hasM);
+export function gameChart(g: LiveGame, bands: { from: number; to: number }[] = [], marks: GameMoment[] = []): string {
+  const hasM = !!g.why && g.why.diff.length > 2, hasWp = g.wp.length > 1 && !(hasM && g.state === "post"); // once a game is over nobody asks who will win: its win chance is gone (his pick, Dec 30 2026)
+  const m = chartBox(g, "margin", bands, hasWp || marks.length ? 170 : 210, false, marks), w = !hasWp ? "" : chartBox(g, "wp", bands, hasM ? 104 : 210, hasM);
   if (!m) { const soon = g.state === "in" && g.period <= 1; if (!w || soon) return soon ? `<div class="gc soon"><p>The lead is drawn here after the first few baskets.</p></div>` : ""; } // the table under it must not jump when the graphs arrive
   // what a thumb on the line reads out: the margin after every basket and the win chance, by game second
-  const t = (s: "home" | "away") => nick(g[s]), drag = g.why && g.why.diff.length > 2 ? ` data-drag="${esc(JSON.stringify({ home: t("home"), away: t("away"), end: wholeGame(g.why.diff[g.why.diff.length - 1].x) / 0.955, m: g.why.diff.map((q) => [Math.round(q.x), q.y]), w: g.why.line.map((q) => [Math.round(q.x), Math.round(q.p * 100)]) }))}"` : "";
+  const t = (s: "home" | "away") => nick(g[s]), drag = g.why && g.why.diff.length > 2 ? ` data-drag="${esc(JSON.stringify({ home: t("home"), away: t("away"), end: wholeGame(g.why.diff[g.why.diff.length - 1].x) / 0.955, m: g.why.diff.map((q) => [Math.round(q.x), q.y]), w: (hasWp ? g.why.line : []).map((q) => [Math.round(q.x), Math.round(q.p * 100)]) }))}"` : "";
   return `<div class="gc"${drag}>${m}${w}</div>`;
 }
 
@@ -506,7 +512,7 @@ function headline(g: LiveGame, story: GameStory | null, expected?: number): { he
   const own = g.state === "post" ? storyOf(g, expected) : null; if (own && story) return { head: own.page, under: `<p class="dk">${esc(story.verdict)}</p>` };
   if (story) { const m = /^(.+?[.!?])\s+(?=[A-Z])(.+)$/s.exec(story.verdict); return { head: m ? m[1] : story.verdict, under: m ? `<p class="dk">${esc(m[2])}</p>` : "" }; }
   const w = g.why; if (!w) return { head: "", under: "" }; if (!w.edges) return { head: w.verdict, under: "" }; // a report saved before edges, until it is reworked
-  const man = own && g.players.find((p) => p.id === own.man), t = topLines(g, w.edges, own ? { side: own.side, back: null, late: null, star: man && own.page.includes(man.name) ? { name: man.name, pts: man.pts } : null, text: own.page } : bigFact(g), w.moved), note = g.wp.length > 1 ? w.note.replace(/\s*ESPN's model[^.]*\./, "") : w.note; // the win chance graph already says who the model favors
+  const man = own && g.players.find((p) => p.id === own.man), t = topLines(g, w.edges, own ? { side: own.side, back: null, late: null, star: man && own.page.includes(man.name) ? { name: man.name, pts: man.pts } : null, text: own.page } : bigFact(g), w.moved), said0 = g.state === "post" ? w.note.replace(/Threes were the whole difference\.\s*/, "") : w.note, note = g.wp.length > 1 ? said0.replace(/\s*ESPN's model[^.]*\./, "") : said0; // the win chance graph already says who the model favors; once it is over the reasons and the luck box say what the threes did
   const said = new Set(w.rows.map((r) => w.heads[r.side])); if (w.rows.some((r) => ahead(g, r.side))) { said.add("Thanks to"); said.add("What won it"); } // the rows under that heading already make the case
   return { head: t.head, under: `${t.under.filter((x) => !said.has(x.label)).map((x) => `<p class="dk"><b>${esc(x.label)}:</b> ${esc(x.text)}</p>`).join("")}${note ? `<p class="nt">${esc(note)}</p>` : ""}` };
 }
@@ -525,18 +531,19 @@ export function renderGame(g: LiveGame, /** before tip, its three parts; after, 
   let part: Record<"game" | "teams" | "players", string>;
   if (g.state === "pre") part = typeof pre === "string" ? { game: pre, teams: "", players: "" } : pre;
   else {
-    const w = g.why, { head, under } = headline(g, g.state === "post" ? story : null, expected), st = g.state === "post" ? story : null, foul = foulsSaid(g, men);
+    const w = g.why, st = g.state === "post" ? story : null, end = finalOf(g, expected), said = headline(g, st, expected), head = said.head, under = end && st ? `<p class="dk">${esc(st.verdict)}</p>` : said.under, foul = foulsSaid(g, men);
     // the written explanation takes the place of the automatic reasons, which it was written from
-    const why = st ? `<div class="sec">How it was won</div>${under}${reasonRows(st)}` : w ? `${reasonList(foul.size ? { ...w, rows: w.rows.filter((r) => r.tag !== "Fouls" || !foul.has(r.key.split(":")[1]!)) } : w, g, men, norms) || `<div class="sec">${g.state === "in" ? "What matters right now" : "What mattered"}</div><p class="none">Nothing is standing out yet.</p>`}${under}`
+    const rows = !!st?.reasons.some((x) => x.side), before = plan + (typeof pre === "string" ? pre : ""), over = g.state === "post"; // a story written before Dec 31 2026 has no rows
+    const why = st && rows ? storyRows(st, g, men, norms) : st ? `<div class="sec">${end && w ? esc(w.heads[g.home.score > g.away.score ? "home" : "away"]) : "How it was won"}</div>${under}${reasonRows(st)}` : w ? `${reasonList(foul.size ? { ...w, rows: w.rows.filter((r) => r.tag !== "Fouls" || !foul.has(r.key.split(":")[1]!)) } : w, g, men, norms) || `<div class="sec">${g.state === "in" ? "What matters right now" : "What mattered"}</div><p class="none">Nothing is standing out yet.</p>`}${under}`
       : `<div class="sec">${g.state === "in" ? "What matters right now" : "What mattered"}</div><div class="why"><table>${g.moments.length ? g.moments.map(whyRow).join("") : `<tr><td class="none" colspan="2">Nothing unusual yet.</td></tr>`}</table></div>`;
     part = {
-      game: `${headSpace(head, whole)}${gameChart(g, st?.shade?.bands)}${st?.shade ? `<p class="shc">${esc(st.shade.caption)}</p>` : ""}${halftime(g, men)}${withSplit(g, why)}${plan}${st ? storyLast(st, g) : ""}${typeof pre === "string" && pre ? opens("hr fold", "What we said before tip", "What we said before tip", pre) : ""}${st ? storySources(st) : ""}`,
+      game: `${end ? finalPoster(end, g, men) : headSpace(head, whole)}${gameChart(g, st?.shade?.bands ?? [], end?.moments)}${st?.shade ? `<p class="shc">${esc(st.shade.caption)}</p>` : ""}${end ? momentRows(end, g, men) : ""}${halftime(g, men)}${withSplit(g, why)}${over ? "" : plan}${st ? (rows ? carryOver(st) : storyLast(st, g)) : ""}${over ? (before ? opens("hr fold", "What we said before tip", "What we said before tip", before) : "") : typeof pre === "string" && pre ? opens("hr fold", "What we said before tip", "What we said before tip", pre) : ""}${st ? storySources(st) : ""}`,
       teams: teamsTab(g, norms, season),
       players: playersTab(g, men, rotationChart(g), st ? storyPlayers(st, g) : ""),
     };
   }
   // one line, only what changes how a number is read: how fresh it is, and whose the win chance is
-  const cite = `${g.state === "in" ? `Updated ${ago(g.fetchedAt)}. ` : ""}${g.baseAsOf ? `Season numbers through ${shortDay(g.baseAsOf)}. ` : ""}${g.wp.length > 1 ? "Win chance is ESPN’s. " : ""}`;
+  const cite = `${g.state === "in" ? `Updated ${ago(g.fetchedAt)}. ` : ""}${g.baseAsOf && !(g.state === "post" && story?.asOf) ? `Season numbers through ${shortDay(g.baseAsOf)}. ` : ""}${g.wp.length > 1 && g.state !== "post" ? "Win chance is ESPN’s. " : ""}`;
   const note = cite && `<p class="src">${cite}</p>`, espn = `<a class="er" href="https://www.espn.com/nba/game/_/gameId/${esc(g.id)}" rel="noopener">See it on ESPN</a>`; // before tip the page ends in one list of rows, and the note stands under it, never between two of them
   return `<div class="gm" data-state="${g.state}"><div class="hdr"><div class="sc${pre0 ? " pre0" : ""}">${back("/", "All games")}<div class="sr${`${nick(g.home)}${nick(g.away)}${g.home.score}${g.away.score}`.length > 18 || pre0 && `${nick(g.home)}${nick(g.away)}`.length > 13 ? " tight" : ""}">${team("away")}<div class="clk">${status}</div>${team("home")}</div></div>${tabBar()}</div>${tabPart("game", part.game)}${tabPart("teams", part.teams)}${tabPart("players", part.players)}${pre0 ? espn + note : note + espn}${box}</div>`;
 }
@@ -670,7 +677,7 @@ async function gameView(env: Env, id: string, opts: GameOpts): Promise<{ html: s
   const now = opts.now ?? new Date();
   // A finished game is worked out once and saved (gamereport.ts): no fetch, and the numbers never drift with the season averages.
   // Asked for together, because every wait for the database is time the tapped page isn't there.
-  const read = storedRead(env, id).catch(() => null), story = readStory(env, id, opts.peek).catch(() => null), done = await readReport(env, id).catch(() => null);
+  const read = storedRead(env, id).catch(() => null), story = pageStory(env, id, opts.peek).catch(() => null), done = await readReport(env, id).catch(() => null);
   const asks = readPlan(env.DB, id).catch(caught("game plan")), looked = outlooks(env.DB, [id]).catch(caught("game page margin"));
   const men = (g: LiveGame) => gameMen(env, g, done?.season ?? seasonOf(now)).catch((e) => { console.warn("players on a game page:", e); return {}; });
   const norms = readNorms(env, done?.season ?? seasonOf(now)).catch(caught("game norms"));
