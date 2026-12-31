@@ -23,7 +23,7 @@ type S = "home" | "away";
 export interface NightStory { game: string; /** whose story it is */ side: S; /** ESPN id of the man in the picture */ man: string | null; head: string; line: string; /** the headline on a tile */ short: string; /** the headline of that game's own page: what the tile said, with its detail */ page: string; /** how big, only for the order */ size: number }
 export const MOST_STORIES = 3;
 /** Raise when a rule or its words change, so the saved morning is worked out again. */
-const STORIES_V = 2;
+const STORIES_V = 3;
 
 const other = (s: S): S => (s === "home" ? "away" : "home");
 /** His line without his points, which the headline has. */
@@ -33,8 +33,8 @@ const rest = (p: PlayerLine, triple: boolean) => [p.reb >= 8 || triple ? `${p.re
 export function storiesIn(g: G, margin: number | undefined): NightStory[] {
   const m = g.home.score - g.away.score; if (g.state !== "post" || !m) return [];
   const W: S = m > 0 ? "home" : "away", by = Math.abs(m), name = (s: S) => nick(g[s]), out: NightStory[] = [], f = bigFact(g);
-  // the picture: whoever did most for that team tonight
-  const best = (s: S) => [...g.players].filter((p) => p.side === s && p.min > 0).sort((a, b) => gameScore(b) - gameScore(a))[0]?.id ?? null, add = (side: S, size: number, head: string, line: string, page: string, short = head, man = best(side)) => out.push({ game: g.id, side, man, head, line, short, page, size });
+  // the picture: whoever did most for that team tonight, among the men with at least 60% of its top scorer's points: 12 points, 11 rebounds and 8 assists had a hair more than a teammate's 32 (Hawks at Nuggets, Dec 17 2026; two such comebacks in 497 games). The same floor as `leadOf` in src/moments.ts
+  const best = (s: S) => g.players.filter((p) => p.side === s && p.min > 0).filter((p, _, all) => p.pts >= 0.6 * Math.max(...all.map((q) => q.pts))).sort((a, b) => gameScore(b) - gameScore(a))[0]?.id ?? null, add = (side: S, size: number, head: string, line: string, page: string, short = head, man = best(side)) => out.push({ game: g.id, side, man, head, line, short, page, size });
   if (f && (f.back || f.late)) {
     const with_ = f.star ? ` ${f.star.name} scored ${f.star.pts}.` : "", star = f.star ? ` behind ${f.star.name}’s ${f.star.pts} points` : "";
     if (f.back) add(W, f.back + (f.late ? 8 : 0), `${name(W)} came back from ${f.back} down`, `${f.late ? `They took the lead ${f.late} and beat` : "They beat"} the ${name(other(W))} by ${by}.${with_}`, `${name(W)} came back from ${f.back} down${f.late ? ` and took the lead ${f.late}` : ` to win by ${by}`}${star}`, `${name(W)} won from ${f.back} down`);

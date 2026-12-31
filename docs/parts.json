@@ -303,7 +303,7 @@
     },
     { "day": "2026-12-31", "words": "I just don't want the poster disconnected from how the postgame page reads or emphasizes", "about": "a tapped tile and that game's page now open with one story, checked on nine kinds of games, six of them real" }
    ],
-   "proof": "The rules ran on 32 real nights from Nov 28 to Dec 29: three stories on 12, two on 8, one on 6, none on 6. Drawn by the real code at 390 and 320 px in Chromium.",
+   "proof": "The rules ran on 32 real nights from Nov 28 to Dec 29: three stories on 12, two on 8, one on 6, none on 6. Drawn by the real code at 390 and 320 px in Chromium. Who stands for a comeback read on all 497 games: two had a man with far fewer points than his team's top scorer (Hawks at Nuggets, Dec 17); fixed, with a test.",
    "estimates": [
     {
      "what": "How big a story must be, and the order of the three, are set by hand",
@@ -335,7 +335,7 @@
     {"day": "2026-12-31", "words": "1. Same rows as at night (card)", "about": "the reasons the next morning"},
     {"day": "2026-12-31", "words": "2. Everything stays (card)", "about": "how much stays on the page: both teams' reasons, what will carry over, one row for before tip"}
    ],
-   "proof": "The rules read on 60 real finished games (Dec 21 to 29): two moments in 4 games, three in 18, four in 38, the poster's man has one in all of them. All 60 drawn by the real code at 390 and 320 px in Chromium: no two numbers cover each other or a team's name. About ten looked at. Not on an iPhone, not right after a real buzzer.",
+   "proof": "Seen on the real site in desktop Chrome, Dec 31 (Hawks at Nuggets, Rockets at Warriors). The rules read on 60 real finished games (Dec 21 to 29): two moments in 4 games, three in 18, four in 38, the poster's man has one in all of them. All 60 drawn by the real code at 390 and 320 px in Chromium: no two numbers cover each other or a team's name. About ten looked at. Not on an iPhone, not right after a real buzzer.",
    "estimates": [
     {"what": "How much each kind of moment counts, and who stands for a game without a story, are set by hand", "since": "2026-12-31"}
    ],
