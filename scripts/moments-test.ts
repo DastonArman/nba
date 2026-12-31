@@ -4,13 +4,13 @@ import { finalOf, finalPoster, markSpots, momentRows } from "../src/finalgame";
 import { momentsOf } from "../src/moments";
 let bad = 0, n = 0; const ok = (x: unknown, what: string, got: unknown = "") => { n++; if (!x) { bad++; console.log("FAIL", what, got); } }, is = (a: unknown, b: unknown, what: string) => ok(JSON.stringify(a) === JSON.stringify(b), what, `got ${JSON.stringify(a)}, not ${JSON.stringify(b)}`);
 const G = JSON.parse(fs.readFileSync("scripts/fixtures/moments-dec29.json", "utf8")) as any[], g = (id: string) => G.find((x) => x.id === id), F = (id: string) => finalOf(g(id), g(id).expected ?? undefined)!, said = (id: string) => F(id).moments.map((m) => `${m.when}: ${m.head}. ${m.line}`);
-is(said("401910213"), ["3rd, 11:20: Clippers’ biggest lead. Sanders’ three made it 23", "4th, 2:53: Siakam cut it to 5. Down from 15 in under 3 minutes", "45.8 sec left: Nesmith cut it to 1. He scored 9 of their last 18", "7.7 sec left: Oubre won it. A three on Toppin’s pass"], "the Pacers' comeback, as he picked it on the mock");
+is(said("401910213"), ["3rd, 11:20: Clippers’ biggest lead. Sanders’ three made it 23", "4th, 2:53: Siakam cut it to 5. Down from 15 in under 3 minutes", "45.8 sec left: Nesmith cut it to 1. 9 of the Pacers’ last 18 points", "7.7 sec left: Oubre won it. A three on Toppin’s pass"], "the Pacers' comeback, as he picked it on the mock");
 is([F("401910213").head, F("401910213").line], ["Pacers won from 23 down", "Siakam scored 26 on 11 of 16 shots"], "its poster");
 is([F("401910211").head, F("401910211").line], ["Hawks won from 13 down", "Alexander-Walker scored 17 of his 28 in the 4th"], "a game without a story still has a poster");
-is([F("401910214").head, F("401910214").line], ["Flagg’s 39-point triple-double", "11 rebounds and 10 assists"], "his points are said once");
+is([F("401910214").head, F("401910214").line], ["Flagg’s 39-point triple-double", "11 rebounds and 10 assists, and the Mavs pulled away from the Heat late"], "his points are said once");
 ok(said("401910214").some((x) => x.includes("Heat got within 3")) && said("401910214").some((x) => x.includes("Mavs pulled away")), "a lead that nearly went, and the end of it", said("401910214"));
-ok(said("401910204").some((x) => x.includes("Wolves came back to lead. They were down 20")), "a lead that was lost whole is in the story of the game the winner won late", said("401910204"));
-is(F("401910175").line, "Derrick White scored 15 and sealed it", "a quiet night on the poster says why he is there"); ok(said("401910193").some((x) => x.includes("Flagg made it 4")), "57 seconds left and up 4 is not sealed", said("401910193"));
+ok(said("401910204").some((x) => x.includes("Wolves came back to lead. From 20 down")), "a lead that was lost whole is in the story of the game the winner won late", said("401910204"));
+is(F("401910175").line, "Derrick White scored 15 and sealed it", "a quiet night on the poster says why he is there"); ok(said("401910193").some((x) => x.includes("Flagg made it a 4-point game")), "57 seconds left and up 4 is not sealed", said("401910193"));
 for (const x of G) {
   const f = F(x.id), W = x.home.score > x.away.score ? "home" : "away", why = `${x.away.short} at ${x.home.short}`, at = f.moments.map((m) => m.t);
   ok(f.moments.length >= 2 && f.moments.length <= 4 && at.every((t, i) => !i || t >= at[i - 1]), `${why}: two to four, in order`, said(x.id)); ok(f.moments.some((m) => m.man === f.man.id), `${why}: the man on the poster has a moment`, said(x.id));

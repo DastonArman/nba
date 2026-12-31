@@ -45,6 +45,7 @@ export function finalOf(g: LiveGame, expected?: number): Final | null {
   const W: S = g.home.score > g.away.score ? "home" : "away", head = s?.short ?? plainHead(g, W), named = head.includes(man.name), by = Math.abs(g.home.score - g.away.score);
   const moments = momentsOf(g, man.id), end = / (won|sealed) it$/.exec(moments.find((m) => m.man === man.id && / (?:won|sealed) it$/.test(m.head))?.head ?? "")?.[1]; let line = manLine(g, man, named);
   if (end && !head.includes("won it") && /^\D* scored \d+$/.test(line)) line += ` and ${end} it`; // a plain 15 points doesn't say why he is up there
+  if (named && man.side === W && line && !/ (won|beat|win) /.test(` ${head} `)) line += `, and the ${plainHead(g, W)}`; // "Flagg scored 41" doesn't say who won
   return { man, head, line: named && man.side !== W ? `The ${nick(g[man.side])} still lost by ${by}` : line, moments };
 }
 
