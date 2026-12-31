@@ -6,7 +6,6 @@
  * It stays on the game before, during and after it, in the same spot. A finished game nobody tapped shows none.
  * Our picks come from src/picks.ts, the stars (biggest first, never re-sorted here) from src/stars.ts, and what a tap teaches from src/taps.ts. This file only draws.
  */
-import { textWidth } from "./charts";
 import { COMEBACK_JS } from "./comeback";
 import { DAYS_JS, heroHead, LINE_JS, momentLine, type Moment } from "./hometop";
 import { alsoOf, firstOf, groupsOf, nowOf, type Groups, type Placed } from "./gamenow";
@@ -18,6 +17,8 @@ import { isOurs, type Today } from "./picks";
 import { injuryNews, type Star } from "./stars";
 import { lionMark, type Pose } from "./lion";
 import { manPage } from "./nametap";
+import { onWhite } from "./gameline";
+import { heroColors, poster } from "./playerart";
 import { inksOf, nick } from "./rows";
 import { esc, opens, teamDot } from "./ui";
 import { CAL_JS } from "./week";
@@ -27,10 +28,16 @@ const NY = "America/New_York";
 /** "7:00". Morning games say AM; everything else on the list is PM. */
 export const tipShort = (iso: string) => new Date(iso).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: NY }).replace(/\s*PM$/, "");
 
-/** A star's name opens his page, and that of one who is out or in doubt his injury, when `tap` knows it (its card has the way to his page). The rest of the row opens the game. `null`: plain words, for a row that is inside a link already. */
-const starList = (l: Star[], tap: HurtTap | null = (_, x) => x) => l.map((s) => { const name = s.playing === "out" ? `<s>${esc(s.short)}<u> out</u></s>` : s.playing === "playing" ? `<span>${esc(s.short)}</span>` : `<i>${esc(s.short)}${s.playing === "doubtful" ? " doubtful" : "?"}</i>`, hurt = s.playing === "playing" || !tap ? name : tap(s.pid, name); return !tap ? name : hurt === name ? manPage(s.pid, name) : hurt; }).join(", ");
-/** Both teams of one game are always laid out the same way: with the longer list of stars deciding, both stand beside the score or both under it (Daston, Dec 31 2026, on Tatum, Derrick White, Paul George under the Celtics while the Bulls' two stood beside theirs: "Bad overflow here"). This is the room both ask for, so both step down at the same width. */
-export const sameRoom = (a: Star[], b: Star[]) => ` style="--w:${Math.ceil(Math.max(...[a, b].map((l) => { const t = starList(l).replace(/<u>.*?<\/u>|<[^>]+>/g, "").replace(/&#39;/g, "'"); return textWidth(t, 14) - 0.21 * t.length; }))) + 19}px"`;
+/**
+ * A team's stars as faces, the biggest first (his pick "2. Faces", Dec 31 2026, over names, after "Sometimes still the list of players isn't something I'm in love with the formatting of"). In color = playing, gray with a line through = out, a question mark = in doubt, gray too when doubtful.
+ * One row beside the team in every list and moment, so nothing wraps and every game has one shape: four faces fit beside the ball at 320 px. The names are there for a screen reader, and a tap says who it is: a face opens his page, and that of one who is out or in doubt his injury, when `tap` knows it
+ * (its card has the way to his page). The rest of the row opens the game. `null`: nothing to tap, for a row that is inside a link already.
+ */
+const starList = (l: Star[], team: string, tap: HurtTap | null = (_, x) => x) => l.map((s) => {
+  const pic = poster({ pid: s.pid, team }, 34, true, true), name = esc(s.short), face = s.playing === "out" ? `<s class="fc">${pic}<u>${name} out</u></s>` : s.playing === "playing" ? `<span class="fc">${pic}<u>${name}</u></span>` : `<i class="fc${s.playing === "doubtful" ? " no" : ""}">${pic}<u>${name} ${s.playing === "doubtful" ? "doubtful" : "in doubt"}</u></i>`;
+  const hurt = s.playing === "playing" || !tap ? face : tap(s.pid, face); return !tap ? face : hurt === face ? manPage(s.pid, face) : hurt; }).join(" ");
+/** The dot beside a team: its own color, the same on every night, whoever it plays. Only over a drawn lead do both dots take the line's colors, where a visitor in nearly the same one wears its second (`inksOf`). */
+const dotOf = (g: Pick<GameRow, "home" | "away">, s: "home" | "away", line = false) => { const c = heroColors(g[s].id); return teamDot(line ? inksOf(g)[s] : onWhite(c.back) < 1.5 ? c.jersey /* the Bucks' cream is lost on white */ : c.back); };
 /** The whole row opens the game. The link lies over the words and not around them, because a button can't sit inside a link. */
 const go = (g: GameRow) => `<a class="rowgo" href="/game/${esc(g.id)}" aria-label="${esc(`${nick(g.away)} at ${nick(g.home)}`)}"></a>`;
 
@@ -59,7 +66,7 @@ function ball(g: GameRow, ours: boolean, today: Today | null, who: string | null
     attrs: ` data-g="${esc(g.id)}" data-p="${ours ? 1 : 0}" data-v="${last?.[0] === who ? last[1] : 0}" data-me="${nameOf(who)}" data-x="${other?.[1] ?? 0}" data-by="${other ? nameOf(other[0]) : ""}"` };
 }
 /** One team of a game that hasn't started, with its stars beside it. */
-export const tipLine = (g: Pick<GameRow, "home" | "away">, s: "home" | "away", stars: Star[], record = "", tap?: HurtTap | null) => `<span class="pt"><span class="w">${teamDot(inksOf(g)[s])}<b>${esc(nick(g[s]))}</b>${record ? `<small>${esc(record)}</small>` : ""}</span><span class="ps">${starList(stars, tap)}</span></span>`;
+export const tipLine = (g: Pick<GameRow, "home" | "away">, s: "home" | "away", stars: Star[], record = "", tap?: HurtTap | null) => `<span class="pt"><span class="w">${dotOf(g, s)}<b>${esc(nick(g[s]))}</b>${record ? `<small>${esc(record)}</small>` : ""}</span><span class="ps">${starList(stars, g[s].id, tap)}</span></span>`;
 type Full = Map<string, Pick<LiveGame, "why" | "players">>;
 /** A team's stars in a game that has started. The box score beats the injury report: someone with minutes is playing, and someone without any after a quarter isn't. */
 export function starsIn(g: GameRow, s: "home" | "away", today: Today | null, full: Full): Star[] {
@@ -71,10 +78,10 @@ export function starsIn(g: GameRow, s: "home" | "away", today: Today | null, ful
 export const clockOf = (g: GameRow) => (g.state === "post" ? g.detail.replace("/", ", ") || "Final" : g.detail.trim().replace(/^0?:?0?0(?:\.0)? - (.+)$/, (_, q: string) => (q === "2nd" ? "Half" : `End ${q}`)).replace(/^(\d+\.\d) - /, "$1 sec - ").replace(/^(.+?) - (.+)$/, "$2, $1").replace(/^halftime$/i, "Half").replace(/^end of /i, "End "));
 const score = (g: Pick<GameRow, "home" | "away">, s: "home" | "away") => `<strong${g[s].score < g[s === "home" ? "away" : "home"].score ? ' class="lo"' : ""}>${g[s].score}</strong>`;
 
-/** Both teams of a game that has started, home on the bottom: the score, then each team's stars, crossed out when not playing. Every list of games is made of this, tonight's and an earlier night's (Daston, Dec 29 2026: "I don't like seeing games without knowing the stars info on them"). */
-export function bothTeams(g: Pick<GameRow, "id" | "state" | "home" | "away">, stars: (s: "home" | "away") => Star[], tap?: HurtTap): string {
-  const ink = inksOf(g), team = (s: "home" | "away") => `<span class="pt"><span class="w">${teamDot(ink[s])}<b>${esc(nick(g[s]))}</b>${score(g, s)}</span><span class="ps">${starList(stars(s), tap)}</span></span>`;
-  return `<span class="duo"${sameRoom(stars("away"), stars("home"))}>${team("away")}${team("home")}</span>`;
+/** Both teams of a game that has started, home on the bottom: the score, then each team's stars, gray when not playing. Every list of games is made of this, tonight's and an earlier night's (Daston, Dec 29 2026: "I don't like seeing games without knowing the stars info on them"). `line` = the lead is drawn under it. */
+export function bothTeams(g: Pick<GameRow, "id" | "state" | "home" | "away">, stars: (s: "home" | "away") => Star[], tap?: HurtTap, line = false): string {
+  const team = (s: "home" | "away") => `<span class="pt"><span class="w">${dotOf(g, s, line)}<b>${esc(nick(g[s]))}</b>${score(g, s)}</span><span class="ps">${starList(stars(s), g[s].id, tap)}</span></span>`;
+  return `<span class="duo">${team("away")}${team("home")}</span>`;
 }
 /** Every game in its group, and whether its ball is orange if nobody taps (`sure`). Home and the iPhone widget (src/gamewidget.ts) both read this, so they never sort a night differently. */
 export function placeAll(games: GameRow[], today: Today | null, full: Full, who: string | null): { s: Groups<GameRow>; sure: (g: GameRow) => boolean } {
@@ -108,7 +115,7 @@ export function gameGroups(games: GameRow[], today: Today | null, full: Full, wh
     const pre = g.state === "pre", ours = pre ? isOurs(g, today?.picks, games.length) : sure(g), t = ball(g, ours, today, who), tv = tvChips(g), where = g.state === "post" ? "" : dark ? "Can’t watch in New York" : tv.national ? tv.chips.join(", ") : "";
     const stars = (t: "home" | "away") => starsIn(g, t, today, full), say = pre ? (today?.ahead ? "" : injuryNews([...stars("away"), ...stars("home")]) || today?.news?.get(g.id)) || (ours ? today!.picks.get(g.id)!.news : "") : now?.tag, team = (t: "home" | "away") => tipLine(g, t, stars(t), g[t].record, today?.hurt);
     const top = `<span class="tl">${pre ? `<time datetime="${esc(g.start)}">${esc(tipShort(g.start))}</time>` : `<b>${esc(clockOf(g))}</b>`}${say ? ` <em${now?.hot === 2 ? ' class="cl"' : ""}>${esc(say)}</em>` : ""}${where ? ` <span class="ch">${esc(where)}</span>` : ""}</span>`;
-    return `<div class="ongame${pre ? " pre" : ""}${wa ? " wa" : ""}${big ? " big" : ""}${t.cls}"${t.attrs}${who && !over ? ` data-on="${on}" data-off="${off}"` : ""}><div class="wc${link ? " hasgo" : ""}">${link ? go(g) : ""}${top}${pre ? `<span class="duo"${sameRoom(stars("away"), stars("home"))}>${team("away")}${team("home")}</span>` : bothTeams(g, stars, today?.hurt)}${now?.path ? `<span class="ln">${esc(now.path)}</span>` : ""}</div>${t.html}</div>`; };
+    return `<div class="ongame${pre ? " pre" : ""}${wa ? " wa" : ""}${big ? " big" : ""}${t.cls}"${t.attrs}${who && !over ? ` data-on="${on}" data-off="${off}"` : ""}><div class="wc${link ? " hasgo" : ""}">${link ? go(g) : ""}${top}${pre ? `<span class="duo">${team("away")}${team("home")}</span>` : bothTeams(g, stars, today?.hurt)}${now?.path ? `<span class="ln">${esc(now.path)}</span>` : ""}</div>${t.html}</div>`; };
   const list = (l: Placed<GameRow>[], wa = false, big = false) => l.map(card(wa, big)).join("");
   // the night's stories stand over this (src/nightstories.ts, his pick "3. Three stories on top", Dec 31 2026), so the games are one plain list in the order they started
   if (over) return `<h2 class="gh">All games</h2>${list(every)}`;
@@ -138,9 +145,12 @@ export function injuryNote(today: Today | null, now: number): string {
 /** The ball and the name under it, on home and on an earlier night. */
 export const MARK_CSS = `.tap{display:flex;margin-right:-9px}.tap button,.tap>span{position:relative;width:52px;height:56px;padding:0 0 14px;display:grid;place-items:center}.tap i{display:grid;place-items:center;width:36px;height:36px}.mb{display:block}.tap :not(.hit)>i circle{fill:#fff;stroke:#8b94a3;stroke-width:6}.tap :not(.hit)>i path{stroke:#8b94a3}
 .tap em{position:absolute;right:9px;bottom:1px;font-style:normal;font-size:14px;line-height:16px;font-weight:600;letter-spacing:-.03em;color:var(--fg);white-space:nowrap}`;
-/** A team's line with its stars beside it, on home and on an earlier night. Stars that don't fit there go under the team on one line, never into a narrow column of three (`.ps` keeps 17px in front: beside the team it is part of the gap, under it the step in to the name). */
-export const DUO_CSS = `.pt{display:flex;flex-wrap:wrap;align-items:baseline}.pt .w{flex:none;width:126px;margin-right:-11px;font-size:16px;gap:5px}.pt .w small{font-size:14px}.ps{flex:1 1 var(--w,auto);padding-left:17px;min-width:0;font-size:14px;line-height:1.35;letter-spacing:-.015em}.ps i{font-style:normal;color:var(--body)}.ps s{color:var(--mut)}.ps i,.ps s,.ps span{white-space:nowrap}.ps u{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
-.duo{display:block}.duo .w{width:134px;margin-right:-5px;gap:6px}`;
+/** A team's line with its stars' faces beside it, on home and on an earlier night. `--f` = a face: 34px, a little less where four of them and the ball leave no room for that. */
+export const DUO_CSS = `.duo{display:block;--f:min(34px,calc((100vw - 234px)/4))}.pt{display:flex;align-items:center;min-height:calc(var(--f) + 8px)}.pt .w{flex:none;width:126px;font-size:16px;gap:6px}.pt .w small{font-size:14px}.ps{flex:1;min-width:0;display:flex;gap:6px;margin-left:10px}
+.fc{position:relative;display:block;width:var(--f);height:var(--f);text-decoration:none;font-style:normal}.fc svg{display:block;width:100%;height:100%}.fc u{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+:is(s,.no).fc svg{filter:grayscale(1);opacity:.5}s.fc:after{content:"";position:absolute;left:6%;right:6%;top:calc(50% - 1px);height:2px;border-radius:2px;background:#4a5362;transform:rotate(-45deg)}
+i.fc:after{content:"?";position:absolute;right:-3px;bottom:-2px;width:16px;height:16px;border-radius:50%;background:#fff;box-shadow:0 0 0 1px var(--line);font-size:14px;line-height:16px;font-weight:700;text-align:center;color:var(--fg)}
+@media(max-width:350px){.duo{--f:22px}.ps{gap:4px;margin-left:6px}}`;
 export const LIST_CSS = `#live:has([data-begun])~.last{display:none}.lnh{font-size:28px;letter-spacing:-.03em;margin:44px 0 2px}
 ${MARK_CSS}${DUO_CSS}.tap button{min-height:0;background:none;color:var(--mut);border-radius:12px}
 .fin .tap button:not(.hit,.was){visibility:hidden}
@@ -151,9 +161,8 @@ ${MARK_CSS}${DUO_CSS}.tap button{min-height:0;background:none;color:var(--mut);b
 .ongame{position:relative;border-top:1px solid var(--line)}.gh+.ongame,.lh+.ongame{border-top-color:transparent}/* never 0: a row must not change height as it moves */.ongame .tap{position:absolute;right:0;top:14px}.wc{padding:10px 0 11px}
 /* the clock in black, then what stands out and the channel in gray with a dot before each (his pick "1. Dots", Dec 31 2026, after "The line of text starting with End seems cramped and not clearly separated"); a channel never breaks in two */
 .tl{display:block;margin-bottom:6px;font-size:14px;line-height:1.4;color:var(--mut)}.tl :is(b,time){font-weight:700;color:var(--fg)}.tl em{font-style:normal;color:var(--body)}.tl .ch{display:inline-block;white-space:nowrap}.tl :is(em,.ch):before{content:"·";margin:0 5px 0 2px;font-weight:700;color:var(--mut)}:is(.vt,.vm) .tl{padding-right:52px}:is(.vt,.vm) .wc .pt{padding-right:44px}
-@media(min-width:351px){.ongame .duo .w{width:126px;margin-right:-7px}}
 .ln{display:none}.big .ln{display:block;margin-top:6px;font-size:16px;line-height:1.35;color:var(--body);text-wrap:pretty}.big .cl{display:none}
-.ongame.big .duo .pt{padding-right:0}.ongame.big .duo .w{width:100%;margin-right:0;font-size:22px;gap:8px}.big .w strong{font-size:36px;letter-spacing:-.04em;line-height:1.15}.big .ps{flex-basis:100%;padding-left:19px;margin:-3px 0 5px;font-size:16px}.big .tl{margin-bottom:12px;font-size:16px}.ongame.big .tap{top:1px}
+.ongame.big .duo{--f:40px}.ongame.big .duo .pt{display:block;padding-right:0}.ongame.big .duo .w{width:100%;font-size:22px;gap:8px}.big .w strong{font-size:36px;letter-spacing:-.04em;line-height:1.15}.big .ps{gap:8px;margin:2px 0 10px 17px}.big .tl{margin-bottom:12px;font-size:16px}.ongame.big .tap{top:1px}
 [data-state]:not([data-begun]) .tl time{font-size:16px}.far time:after{content:" ET"}
 .none{margin:18px 0 0;font-size:16px;color:var(--body)}`;
 
@@ -182,7 +191,7 @@ D.addEventListener("click",e=>{const b=e.target.closest("[data-tap]"),r=b&&b.clo
 D.addEventListener("click",e=>{const c=e.target.closest("[data-cal]");if(c){c.nextElementSibling.innerHTML=calendar(c.dataset.cal);shut();requestAnimationFrame(()=>{const s=document.getElementById("sheet"),m=s.querySelector(".cm [aria-current]")?.closest(".cm").previousElementSibling;if(m)s.scrollTop=m.offsetTop-s.querySelector(".cw").offsetHeight-32})}
 const b=e.target.closest(".dayo [data-day]");if(b)pick(b.dataset.day)});
 // a day tapped on the calendar: the card goes, and the page is at its top with that day
-when(document,"click",e=>{const b=e.target.closest?.("#sheet .cm button");if(!b)return;document.querySelector("#sheet .grab").click();pick(b.dataset.day)});
+when(document,"click",e=>{const b=e.target.closest?.("#sheet .cm button");if(!b)return;document.querySelector("#sheet .grab").click();later(b.dataset.day)});
 // opening the tab again is about tonight; going back to it finds the night that was left
 const home=()=>{if(L.dataset.day)pick(nowDay(),true)};L.closest("main").addEventListener("opened",home);
 const more=()=>fetch("/api/live/week",{cache:"no-store"}).then(r=>r.ok?r.json():{}).then(j=>{Object.assign(nights,j)}).catch(()=>{});

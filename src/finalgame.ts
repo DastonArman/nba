@@ -43,7 +43,9 @@ export function finalOf(g: LiveGame, expected?: number): Final | null {
   if (g.state !== "post" || g.home.score === g.away.score) return null;
   const s = storyOf(g, expected), id = s?.man ?? leadOf(g), man = g.players.find((p) => p.id === id); if (!man) return null;
   const W: S = g.home.score > g.away.score ? "home" : "away", head = s?.short ?? plainHead(g, W), named = head.includes(man.name), by = Math.abs(g.home.score - g.away.score);
-  return { man, head, line: named && man.side !== W ? `The ${nick(g[man.side])} still lost by ${by}` : manLine(g, man, named), moments: momentsOf(g, man.id) };
+  const moments = momentsOf(g, man.id), end = / (won|sealed) it$/.exec(moments.find((m) => m.man === man.id && / (?:won|sealed) it$/.test(m.head))?.head ?? "")?.[1]; let line = manLine(g, man, named);
+  if (end && !head.includes("won it") && /^\D* scored \d+$/.test(line)) line += ` and ${end} it`; // a plain 15 points doesn't say why he is up there
+  return { man, head, line: named && man.side !== W ? `The ${nick(g[man.side])} still lost by ${by}` : line, moments };
 }
 
 /** "39-point" and "triple-double" never break at the hyphen. */
@@ -56,16 +58,22 @@ export function finalPoster(f: Final, g: LiveGame, men: GameMen): string {
 export function momentRows(f: Final, g: LiveGame, men: GameMen): string {
   if (!f.moments.length) return "";
   const ink = inksOf(g), lo = (n: number, m: number) => `<span${n < m ? ` class="lo"` : ""}>${n}</span>`;
-  return `<div class="sec">How it went</div>${f.moments.map((m, i) => { const pid = men[m.man]?.pid ?? null; return `<div class="hr rr bt">${goFace(hasPoster(pid) ? pid : null, poster({ pid: hasPoster(pid) ? pid : null, team: g[m.side].id }, 48, true, true))}<span><b><em class="no" style="background:${ink[m.side]}">${i + 1}</em>${typo(m.head)}</b><small>${typo(m.line)}</small></span><strong>${lo(m.away, m.home)}\u2011${lo(m.home, m.away)}<small>${m.when}</small></strong></div>`; }).join("")}`;
+  return `<div class="sec">How it went</div>${f.moments.map((m, i) => { const pid = men[m.man]?.pid ?? null; return `<div class="hr rr bt">${goFace(hasPoster(pid) ? pid : null, poster({ pid: hasPoster(pid) ? pid : null, team: g[m.side].id }, 48, true, true))}<span><b><em class="no" style="background:${ink[m.side]}">${i + 1}</em>${typo(m.head).replace(/(?<=[A-Za-z])-(?=[A-Z])/g, "\u2011")}</b><small>${typo(m.line)}</small></span><strong>${lo(m.away, m.home)}\u2011${lo(m.home, m.away)}<small>${m.when}</small></strong></div>`; }).join("")}`;
 }
 /** Where the numbers stand on the lead graph: a dot on the line at the moment, the number beside it on a short stem, a longer one where two moments are close. `x` in % of the width, the rest in px. */
 export function markSpots(l: { x: number; y: number; up: boolean }[], H: number): { x: number; y: number; top: number }[] {
-  const at = l.map((q) => ({ ...q, x: Math.min(96.5, Math.max(3.5, q.x)) })), out: { x: number; y: number; top: number }[] = [], WIDE = 2.84; // px in 1% of the narrowest phone's graph
-  for (const q of at) {
-    const s = q.up ? -1 : 1, tries = [27, -27, 50, -50, 73, -73].map((d) => q.y + s * d).filter((t) => t >= 12 && t <= H - 12), far = (t: number, p: { x: number }, y: number) => Math.hypot((p.x - q.x) * WIDE, y - t);
-    const free = tries.find((t) => out.every((o) => far(t, o, o.top) >= 25) && at.every((o) => o === q || far(t, o, o.y) >= 16)) ?? tries.find((t) => out.every((o) => far(t, o, o.top) >= 24)) ?? tries[0] ?? q.y;
-    out.push({ x: q.x, y: q.y, top: free });
-  }
-  return out;
+  const at = l.map((q) => ({ ...q, x: Math.min(96.5, Math.max(3.5, q.x)) })), WIDE = 2.84; // px in 1% of the narrowest phone's graph
+  const tries = at.map((q) => [27, -27, 50, -50, 73, -73].map((d, k) => ({ top: q.y + (q.up ? -d : d), cost: k })).filter((t) => t.top >= 12 && t.top <= H - 12)).map((t, i) => (t.length ? t : [{ top: at[i].y, cost: 0 }]));
+  let best: { cost: number; top: number[] } = { cost: Infinity, top: [] };
+  // every way to place them (six each, four at most): no number on another, on another's dot or on another's stem, then the shortest stems
+  const go = (i: number, top: number[], cost: number): void => {
+    if (cost >= best.cost) return; if (i === at.length) { best = { cost, top }; return; }
+    for (const t of tries[i]) {
+      let c = cost + t.cost;
+      top.forEach((o, j) => { const dx = (at[i].x - at[j].x) * WIDE, off = (y: number, a: number, b: number) => Math.hypot(dx, Math.max(0, Math.min(a, b) - y, y - Math.max(a, b))); if (Math.hypot(dx, t.top - o) < 25) c += 1000; if (off(t.top, at[j].y, o) < 16) c += 100; if (off(o, at[i].y, t.top) < 16) c += 100; });
+      go(i + 1, [...top, t.top], c);
+    }
+  };
+  go(0, [], 0); return at.map((q, i) => ({ x: q.x, y: q.y, top: best.top[i] }));
 }
 export const markHtml = (s: { x: number; y: number; top: number }[], ink: string[]) => s.map((q, i) => { const at = (cls: string, css: string, t = "") => `<span class="${cls}" style="background:${ink[i]};left:${q.x.toFixed(2)}%;${css}">${t}</span>`; return at("mk st", `top:${Math.min(q.y, q.top).toFixed(1)}px;height:${Math.abs(q.y - q.top).toFixed(1)}px`) + at("mk pt", `top:${q.y.toFixed(1)}px`) + at("mk", `top:${q.top.toFixed(1)}px`, String(i + 1)); }).join("");

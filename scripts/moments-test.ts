@@ -9,6 +9,8 @@ is([F("401910213").head, F("401910213").line], ["Pacers won from 23 down", "Siak
 is([F("401910211").head, F("401910211").line], ["Hawks won from 13 down", "Alexander-Walker scored 17 of his 28 in the 4th"], "a game without a story still has a poster");
 is([F("401910214").head, F("401910214").line], ["Flagg’s 39-point triple-double", "11 rebounds and 10 assists"], "his points are said once");
 ok(said("401910214").some((x) => x.includes("Heat got within 3")) && said("401910214").some((x) => x.includes("Mavs pulled away")), "a lead that nearly went, and the end of it", said("401910214"));
+ok(said("401910204").some((x) => x.includes("Wolves came back to lead. They were down 20")), "a lead that was lost whole is in the story of the game the winner won late", said("401910204"));
+is(F("401910175").line, "Derrick White scored 15 and sealed it", "a quiet night on the poster says why he is there"); ok(said("401910193").some((x) => x.includes("Flagg made it 4")), "57 seconds left and up 4 is not sealed", said("401910193"));
 for (const x of G) {
   const f = F(x.id), W = x.home.score > x.away.score ? "home" : "away", why = `${x.away.short} at ${x.home.short}`, at = f.moments.map((m) => m.t);
   ok(f.moments.length >= 2 && f.moments.length <= 4 && at.every((t, i) => !i || t >= at[i - 1]), `${why}: two to four, in order`, said(x.id)); ok(f.moments.some((m) => m.man === f.man.id), `${why}: the man on the poster has a moment`, said(x.id));
@@ -21,5 +23,6 @@ for (const x of G) {
 }
 { // three late moments side by side, and one at the very edge
   const s = markSpots([{ x: 48, y: 12, up: true }, { x: 90, y: 74, up: false }, { x: 94, y: 88, up: false }, { x: 95.4, y: 98, up: false }], 170); ok(s.every((a, i) => a.top >= 12 && a.top <= 158 && s.every((b, j) => i === j || Math.hypot((a.x - b.x) * 2.84, a.top - b.top) >= 24)), "numbers never cover each other or leave the graph", s);
+  const p = markSpots([{ x: 88, y: 74, up: false }, { x: 92.5, y: 88, up: false }, { x: 94, y: 98, up: false }], 170); ok(p.every((a, i) => p.every((b, j) => i === j || Math.hypot((a.x - b.x) * 2.84, Math.max(0, Math.min(b.y, b.top) - a.top, a.top - Math.max(b.y, b.top))) >= 16)), "no number stands on another one's stem", p);
 }
 console.log(bad ? `${bad} of ${n} FAILED` : `${n} passed`); process.exit(bad ? 1 : 0);

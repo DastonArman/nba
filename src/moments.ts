@@ -73,11 +73,13 @@ export function momentsOf(g: G, star: string | null = null): GameMoment[] {
       add("our lead", 57 + Math.min(12, w[p] - 10), p, T[p].who, W, w[p] === up ? `${own(team(W))} biggest lead` : `${team(W)} went up ${w[p]}`, w[p] === up ? `${did(p)} made it ${up}` : did(p));
       add("within", 70, top_.i, x.who, L, w[top_.i] ? `${team(L)} got within ${w[top_.i]}` : `${team(L)} tied it`, x.kind === "three" && threes >= 3 && threes <= 10 ? `${own(name(x.who))} ${NTH[threes]} three` : did(top_.i));
     }
+    // the other team came all the way back and led, and lost anyway: without it nobody knows why a 20-point lead needed a winner
+    { let pk = 0, i = -1; for (let k = 1; k < n; k++) { if (w[k] > w[pk]) pk = k; if (w[pk] >= 10 && w[k] < 0 && T[k].t > 1440) { i = k; break; } } if (i > 0) { add("our lead", 57 + Math.min(12, w[pk] - 10), pk, T[pk].who, W, w[pk] === up ? `${own(team(W))} biggest lead` : `${team(W)} went up ${w[pk]}`, w[pk] === up ? `${did(pk)} made it ${up}` : did(pk)); add("back", 72, i, T[i].who, L, `${team(L)} came back to lead`, `They were down ${w[pk]}, then ${did(i)}`); } }
     let p = lastOf((k) => w[k] <= 5); const i = p >= 0 ? first((k) => w[k] >= 10, p + 1) : -1; for (let k = i - 1; k >= 0 && T[i].t - T[k].t <= 300; k--) if (w[k] < w[p]) p = k;
     if (i > 0 && T[p].t >= 1440) { const s = top(p + 1, i, W), them = top(p + 1, i, L).all; if (s.all >= 7 && T[i].t <= end - 90) add("away", 65, i, s.id, W, `${team(W)} pulled away`, `${them ? `${s.all} of the next ${s.all + them} points` : `${s.all} points in a row`}${s.pts < s.all ? `, ${s.pts} by ${name(s.id)}` : ""}`); }
   }
   // a close one is closed at the end
-  if (!late) { const i = lastOf((k) => T[k].side === W && T[k].t >= end - 60 && k > 0 && w[k - 1] <= 3 && w[k - 1] >= 0 && k > over); if (i > 0) { const l = T.filter((x) => x.who === T[i].who && x.t >= end - 60 && x.t <= T[i].t), ft = l.every((x) => x.kind === "ft"), k = l.reduce((a, x) => a + x.fts, 0); add("sealed", 80, i, T[i].who, W, `${name(T[i].who)} sealed it`, ft && k > 1 ? `${NUM[k] ?? k} free throws in the last minute` : alone(i)); } }
+  if (!late) { const i = lastOf((k) => T[k].side === W && T[k].t >= end - 60 && k > 0 && w[k - 1] <= 3 && w[k - 1] >= 0 && k > over); if (i > 0) { const l = T.filter((x) => x.who === T[i].who && x.t >= end - 60 && x.t <= T[i].t), ft = l.every((x) => x.kind === "ft"), k = l.reduce((a, x) => a + x.fts, 0); add("sealed", 80, i, T[i].who, W, `${name(T[i].who)} ${end - T[i].t > 30 && w[i] < 6 ? `made it ${w[i]}` : "sealed it"}`, ft && k > 1 ? `${NUM[k] ?? k} free throws in the last minute` : alone(i)); } }
   // runs without an answer
   for (const s of ["home", "away"] as const) {
     let best = { a: 0, b: -1, r: 0 }, a = 0, r = 0; for (let i = 0; i < n; i++) { if (T[i].side !== s) { r = 0; a = i + 1; continue; } r += T[i].pts; if (r > best.r) best = { a, b: i, r }; }
@@ -113,6 +115,6 @@ export function momentsOf(g: G, star: string | null = null): GameMoment[] {
 
 /** Who stands for a game without a story: the winner's best man by game score, with a little more for points and for a moment that is in the game's story anyway, who has a moment to show and scored at least 60% of what its top scorer did. */
 export function leadOf(g: G): string | null {
-  const W: S = g.home.score > g.away.score ? "home" : "away", mine = g.players.filter((p) => p.side === W && p.min > 0), most = Math.max(0, ...mine.map((p) => p.pts)), own = momentsOf(g), size = (p: PlayerLine) => gameScore(p) + 0.3 * p.pts + (own.some((x) => x.man === p.id) ? 5 : 0) + (own.some((x) => x.man === p.id && / (?:won|sealed) it$/.test(x.head)) ? 5 : 0), l = mine.filter((p) => p.pts >= most * 0.6).sort((a, b) => size(b) - size(a)).slice(0, 4);
+  const W: S = g.home.score > g.away.score ? "home" : "away", mine = g.players.filter((p) => p.side === W && p.min > 0), most = Math.max(0, ...mine.map((p) => p.pts)), own = momentsOf(g), size = (p: PlayerLine) => gameScore(p) + 0.3 * p.pts + (own.some((x) => x.man === p.id) ? 5 : 0) + (own.some((x) => x.man === p.id && / (?:won it|sealed it|made it \d)$/.test(x.head)) ? 5 : 0), l = mine.filter((p) => p.pts >= most * 0.6).sort((a, b) => size(b) - size(a)).slice(0, 4);
   return (l.find((p) => momentsOf(g, p.id).some((x) => x.man === p.id)) ?? l[0])?.id ?? null;
 }

@@ -39,6 +39,8 @@ export function headline(m: Pick<SeasonMarks, "epm" | "regular"> & { s?: SeasonM
   if (n === 1) return good(`The best player in the league${now}`); if (n <= 25) return among(n <= 5 ? "five" : n <= 10 ? "ten" : "25");
   if (o <= 50 && d > (of * 2) / 3) return good("Helps on offense, gives some back on defense"); if (d <= 40 && o > of / 2) return good("He’s on the floor for his defense"); if (o <= 60 && d <= 60) return good("Good at both ends");
   if (n <= 75) return among(n <= 50 ? "50" : "75"); if (n > of - 40) return { title: age != null && age <= 21 ? `Still learning at ${age}` : "A rough season so far", good: false };
+  // the bottom third is never "about average": Jalen Green stood under those words at #216 and #212 (Dec 31 2026)
+  if (n > (of * 2) / 3 && Math.abs(d - o) < 60) return { title: `Below average ${o > (of * 2) / 3 && d <= of * 0.65 ? "on offense" : d > (of * 2) / 3 && o <= of * 0.65 ? "on defense" : "at both ends"}`, good: false };
   return good(d - o >= 60 ? "Helps more on offense than on defense" : o - d >= 60 ? "Helps more on defense than on offense" : "About average at both ends");
 }
 export function playerInsights(h: Him, L: League): Insight[] {
@@ -154,7 +156,7 @@ export function teamInsights(c: Club): Insight[] {
 
 const KEY = "insights:latest";
 /** Raise when a player's rule or its words change. */
-export const INSIGHTS_V = 2;
+export const INSIGHTS_V = 3;
 export type Know = [title: string, under: string];
 /** Whole years, today. */
 export const yearsOld = (born: string | null | undefined, now: Date): number | null => { const t = Date.parse(born ?? ""); return Number.isFinite(t) ? Math.floor((now.getTime() - t) / 31557600_000) : null; };
