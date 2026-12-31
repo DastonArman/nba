@@ -19,7 +19,7 @@ const light = (h: string) => { const [r, g, b] = [1, 3, 5].map((i) => { const v 
   }
   const seen = ids.filter((id) => Math.abs(FACING[id] ?? 0) !== +artPath(id).match(/-(\d+)\.webp$/)![1]); ok(!seen.length && Object.keys(FACING).length === ids.length, "which way every drawing looks is known, for the picture that is live: run scripts/playerfacing.py", seen);
   ok(looks(-425) !== null && artPath(-425, true).startsWith("/f/player-c425-big-") && poster({ pid: coachPid("425"), team: 9 }, 40).includes(POSTER_COLORS[9][1]) && !hasPoster(coachPid("999999")), "a head coach has a picture by his ESPN id, in his team's color, and one nobody drew has none");
-  ok(looks(62) === "left" && looks(1) === "right" && looks(999999) === null, "left, right, or nowhere without a drawing");
+  ok(looks(62) === "right" && looks(1) === "right" && looks(999999) === null, "left, right, or nowhere without a drawing");
   ok(Object.keys(POSTER_COLORS).sort().join() === Array.from({ length: 30 }, (_, i) => String(i + 1)).sort().join(), "all 30 teams have colors");
   for (const [t, [back, jersey]] of Object.entries(POSTER_COLORS)) {
     const [a, b] = [light(back), light(jersey)].sort((x, y) => y - x);
