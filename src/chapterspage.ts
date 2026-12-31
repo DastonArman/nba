@@ -46,7 +46,7 @@ export function chapterBlock(s: TeamSeason | null | undefined): string {
   return `<a class="qb" href="${seasonHref(s.abbr)}"><span class="qt"><span class="qp${gray ? " g" : ""}">${men.map((f) => poster({ pid: f.pid, team: s.id }, 52, true, true)).join("")}</span><span><b>${typo(c.title)}</b><small>${span(c, true)}</small></span><strong>${c.w}-${c.l}</strong></span><span class="qx">${say(c.text)}</span><span class="qm">The whole season ${MORE}</span></a>`;
 }
 
-const row = (t: LeagueRow) => `<a class="cr" href="${seasonHref(t.abbr)}"><span class="f${t.gray ? " g" : ""}">${poster({ pid: t.pid, team: t.id }, 48, true, true)}</span><span><small><b>${typo(t.nick)}</b>, since ${day(t.a)}</small><b>${typo(t.title)}</b></span><span class="r">${t.w}-${t.l}</span></a>`;
+const row = (t: LeagueRow) => `<a class="cr" href="${seasonHref(t.abbr)}"><span class="f${t.gray ? " g" : ""}">${poster({ pid: t.pid, team: t.id }, 48, true, true)}</span><span><small><b>${typo(t.nick)}</b>, ${day(t.a)} to now</small><b>${typo(t.title)}</b></span><span class="r">${t.w}-${t.l}</span></a>`;
 const before = (night: string, days: number) => new Date(Date.parse(night + "T12:00:00Z") - days * 86400_000).toISOString().slice(0, 10);
 export function renderLeague(l: LeagueRow[], now = new Date()): string {
   const n = nightOf(now), tonight = `${n.slice(0, 4)}-${n.slice(4, 6)}-${n.slice(6)}`, week = before(tonight, 7), month = before(tonight, 30), part = (h: string, x: LeagueRow[]) => (x.length ? `<h2 class="sh">${h}</h2>${x.map(row).join("")}` : "");
