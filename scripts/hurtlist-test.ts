@@ -46,8 +46,8 @@ ok(d.men.every((m) => isHurt(m.c!)), "nobody real is dropped", d.men.filter((m) 
   const tap = hurtTap(d.men, now, false), s = (pid: number, short: string, playing: string) => ({ pid, name: short, short, power: 5, followed: false, playing }), stars = { "24": [s(476, "Wemby", "maybe"), s(465, "Fox", "out"), s(463, "Castle", "playing")], "29": [s(1, "Resting", "out")] }, team = (id: string, short: string) => ({ id, abbr: short, name: short, short, record: "", color: "#111111", score: 90 });
   const today = (hurt?: typeof tap) => ({ picks: new Map(), stars, report: now.toISOString(), taps: new Map(), margins: new Map(), hurt }) as any, g = (state: string) => ({ id: "401", state, detail: "2:10 - 4th", start: "2026-12-30T01:00Z", away: team("24", "Spurs"), home: { ...team("29", "Grizzlies"), score: 80 }, tv: [] }) as any;
   for (const state of ["pre", "in", "post"]) {
-    const b = renderBoard([g(state)], "20261229", +now, today(tap), new Map(), "daston");
-    ok((b.match(/data-sheet[^>]*>(<s>Fox|<i>Wemby)/g) ?? []).length === 2 && /<h3>Victor Wembanyama<\/h3>/.test(b) && !/data-sheet[^>]*><span>Castle|data-sheet[^>]*><s>Resting/.test(b), `${state}: only the injured are buttons, and only when we know the injury`);
+    const b = renderBoard([g(state)], "20261229", +now, today(tap), new Map(), "daston").replace(/<svg class="pl"[^]*?<\/svg>/g, "");
+    ok((b.match(/data-sheet[^>]*>(<s class="fc"><u>Fox|<i class="fc"><u>Wemby)/g) ?? []).length === 2 && /<h3>Victor Wembanyama<\/h3>/.test(b) && !/data-sheet[^>]*><span class="fc"><u>Castle|data-sheet[^>]*><s class="fc"><u>Resting/.test(b), `${state}: only the injured are buttons, and only when we know the injury`);
     ok(!/<a [^>]*href="\/game[^>]*>(?!<\/a>)/.test(b) && b.includes('href="/game/401"'), `${state}: the row still opens the game, and no button sits inside its link`);
     ok(!renderBoard([g(state)], "20261229", +now, today(), new Map(), "daston").includes("<h3>Victor"), `${state}: without the list the names are only text`);
   }

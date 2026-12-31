@@ -46,6 +46,12 @@ export function shortName(full: string): string {
   const last = lastOf(full), key = normName(last); if (!last) return full.trim();
   return VAGUE.has(key) || OWNED.has(key) ? plain(full) : last[0].toUpperCase() + last.slice(1);
 }
+const OWNERS = Object.keys(CALLED).map((n) => n.split(" ").pop()!);
+/** What a man is called in running text beside his full name. `nick`: a name only he has ("Steph", "KD"), so it says who without his full name near. `last`: his last name, once the text is known to be about him ("Curry"); "" when it could be someone else's. */
+export function inText(full: string): { nick: string; last: string } {
+  const last = lastOf(full), k = normName(last), said = CALLED[normName(full)] ?? "", owners = OWNERS.filter((x) => x === k).length;
+  return { nick: said && normName(said) !== k && !/ /.test(said) && said !== "Amen" ? said : "", last: !last || VAGUE.has(k) || owners > (said ? 1 : 0) ? "" : last };
+}
 /** Players shown together, full name to short name. Two who would read the same both get their full name. */
 export function shortNames(fulls: Iterable<string>): Map<string, string> {
   const all = [...new Set(fulls)], out = new Map(all.map((f) => [f, shortName(f)])), n = new Map<string, number>();
@@ -56,7 +62,10 @@ export function shortNames(fulls: Iterable<string>): Map<string, string> {
   return out;
 }
 
-const LEADS = /(?:^|[.!?:;,(]\s*|\b(?:If|With|Without|Losing|Missing|Guarding|When|While|And|But|Even|Can|Has|Is|As|After|Before|Both|Only|Since|Because|Unless|So|Then|Now|For|On|To|From|By|No)\s+)$/;
+/** Whether a capital letter after `before` can be the start of a name, and not its second word. */
+export const startsSentence = (before: string) => LEADS.test(before);
+export const plainName = (full: string) => full.trim().replace(SUFFIX, "");
+export const LEADS = /(?:^|[.!?:;,(]\s*|\b(?:If|With|Without|Losing|Missing|Guarding|When|While|And|But|Even|Can|Has|Is|As|After|Before|Both|Only|Since|Because|Unless|So|Then|Now|For|On|To|From|By|No)\s+)$/;
 /** Players with a nickname who are written out in full in a text: a star who sat is in no box score, but the page still says "Luka". */
 export function writtenOut(text: string): string[] {
   const w = text.split(/\s+/).map((x) => x.replace(/^[^\p{L}]+|['’]s?\W*$|[^\p{L}]+$/gu, ""));

@@ -36,7 +36,7 @@ type Teams = Pick0<GameRow, "home" | "away">; type Pick0<T, K extends keyof T> =
 const ONE_MAN = 4;
 const level = (t: Outlook["home"]) => { const lost = Math.max(0, t.full - t.tonight); return t.full - Math.min(lost, ONE_MAN) / 2 - Math.max(0, lost - ONE_MAN); };
 export function rateGame(g: Pick0<GameRow, "home" | "away" | "tv">, o: Outlook, stars: Record<string, Star[]>): Omit<Pick, "pick"> {
-  const a = level(o.away), h = level(o.home), men = [...(stars[g.away.id] ?? []), ...(stars[g.home.id] ?? [])];
+  const a = level(o.away), h = level(o.home), men = [...(stars[g.away.id] ?? []), ...(stars[g.home.id] ?? [])].filter((m) => !m.fill);
   const good = clamp(25 + 2 * (a + h) + 1.5 * Math.min(a, h, 0), 0, 45); // a bad team drags a game down more than a good one lifts it
   const close = 25 * clamp(1 - (Math.abs(o.margin) - 2) / 12, 0, 1);
   const lit = men.map((m) => clamp(m.power * 1.6, 2, 12) * SURE[m.playing]).sort((x, y) => y - x).slice(0, 6), starPts = Math.min(30, lit.reduce((t, x, i) => t + x * [1.2, 1, 0.7, 0.5, 0.3, 0.2][i], 0));

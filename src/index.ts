@@ -103,13 +103,15 @@ import { reportTick } from "./gamereport";
 import { storyTick } from "./gamestory";
 import { CALLBACK, callback, callbackCf, standIn, standInPage } from "./google";
 import { codePage } from "./homelink";
+import { hasNames, loadMen, withNames } from "./nametap";
 import { tapRoute, boardFragment, weekBoards, gameFragment, gamePage, gamesPage, nightPage, keepReadsFresh, liveReadTick, queuedReadTick, readyReadTick } from "./live";
 
 export default {
   async fetch(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(req.url);
     if (url.pathname === "/robots.txt") return new Response("User-agent: *\nDisallow: /api/\nDisallow: /q/\nDisallow: /game\n", { headers: { "content-type": "text/plain" } });
-    const r = wrongDoor(req, env, url) ?? (await handle(req, env, ctx)), html = req.method === "GET" && (r.headers.get("content-type") ?? "").includes("text/html");
+    const named = req.method === "GET" && hasNames(url.pathname); if (named) await loadMen(env); // players' names open their pages (src/nametap.ts)
+    const got = wrongDoor(req, env, url) ?? (await handle(req, env, ctx)), r = named ? await withNames(got, url.pathname) : got, html = req.method === "GET" && (r.headers.get("content-type") ?? "").includes("text/html");
     const out = seal(r, url, html ? await whoMark(req, env) : null);
     if (html && !out.headers.has("set-cookie")) for (const c of await renewed(req, env)) out.headers.append("set-cookie", c);
     return out;
