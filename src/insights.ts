@@ -121,6 +121,8 @@ export function choose(all: Insight[], most = 4): Insight[] {
 
 export interface Club { /** the page has "How they play" (src/styles.ts), so habits aren't said here too */ plays?: boolean; now: TeamMarks; was: TeamMarks | null; rank: { place: number; byRecord: number; moved: number | null; off?: number | null; def?: number | null } | null; fast: { off: number; def: number } | null; half: { off: number; def: number } | null }
 const nth = (n: number) => n + (n % 100 > 10 && n % 100 < 14 ? "th" : ["th", "st", "nd", "rd"][n % 10] ?? "th");
+/** Both ends by name, the better one first; one phrase when they are alike. */
+const endsSaid = (o: number, d: number) => { const w = (p: number) => (p <= 12 ? "good" : p <= 18 ? "average" : "below average"), up = (x: string) => x[0]!.toUpperCase() + x.slice(1), O = w(o), D = w(d); return O === D ? `${up(O)} at both ends` : o < d ? `${up(O)} offense, ${D} defense` : `${up(D)} defense, ${O} offense`; };
 /** Places in a league of 30. Top or bottom third at least before anything is said; a year's change needs 10 places, because half of all teams move 5. */
 export function teamInsights(c: Club): Insight[] {
   const m = c.now, out: Insight[] = [], /** the places printed on the page, where it prints them */ at = (k: TeamKey) => (k === "off" || k === "def" ? c.rank?.[k] : null) ?? m.s[k]?.[1] ?? 15, n = (k: TeamKey) => m.s[k]?.[0] ?? NaN, say = (key: string, family: string, good: boolean, w: number, title: string, under: string) => out.push({ key, family, good, w, title, under });
@@ -128,10 +130,12 @@ export function teamInsights(c: Club): Insight[] {
   // what kind of team it is
   if (o <= 8 && d <= 8) say("both", "level", true, 200, "Great at both ends", "");
   else if (o >= 22 && d >= 22) say("neither", "level", false, 200, "Struggling at both ends", "");
-  else if (o <= 15 && d <= 15) say("good", "level", true, 200, "Good at both ends", "");
+  else if (o <= 12 && d <= 12) say("good", "level", true, 200, "Good at both ends", "");
+  // #13 to #18 is average and is called that (his pick, Dec 31 2026: "Yes, name both ends"): "Good at both ends" stood over the Pistons’ #14 offense
+  else if (o <= 15 && d <= 15 && Math.min(o, d) <= 12) say("one", "level", true, 200, endsSaid(o, d), "");
   else if (o - d >= 8) say("def", "level", true, 200, d <= 10 && (r?.byRecord ?? 30) <= 15 ? "They win with defense" : "The defense is ahead of the offense", "");
   else if (d - o >= 8) say("off", "level", true, 200, o <= 10 && (r?.byRecord ?? 30) <= 15 ? "They win with offense" : "The offense is ahead of the defense", "");
-  else say("even", "level", true, 200, o >= 19 && d >= 19 ? "Below average at both ends" : "Average at both ends", "");
+  else say("even", "level", true, 200, endsSaid(o, d), "");
   // is the record telling the truth
   if (r && Math.abs(r.place - r.byRecord) >= 5) { const worse = r.place > r.byRecord; say("record", "record", !worse, 120 + Math.abs(r.place - r.byRecord), worse ? "Not as good as their record" : "Better than their record", `${nth(r.byRecord)} by wins and losses, ${nth(r.place)} by how they’ve played`); }
   if (r?.moved != null && Math.abs(r.moved) >= 3) say("moved", "moved", r.moved > 0, 95 + 4 * Math.abs(r.moved), r.moved > 0 ? "Getting better" : "Slipping", `${r0(Math.abs(r.moved))} points a game ${r.moved > 0 ? "better" : "worse"} than four weeks ago`);
