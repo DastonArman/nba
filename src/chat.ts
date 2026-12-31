@@ -1,5 +1,6 @@
 import { followNote, fullQuestion, talkOf } from "./answerfollow";
-import { bigSince, freshOf, freshPlan, newsLines, newsNow, sinceNote, type Newest } from "./freshnews";
+import { bigSince, freshOf, freshPlan, newsLines, newsNow, sinceNote, tradeNote, tradeSince, type Newest } from "./freshnews";
+import { readSeason } from "./chapters";
 import { teamsOfPlayers } from "./answerpack";
 import { steadyDb } from "./steady";
 import { anthropicUrl, isSpendStop, paidFetch, payer, pots, type Pot } from "./spend";
@@ -348,8 +349,14 @@ async function runPack(env: Env, o: { question: string; /** the words as they we
   let pack = found; if (web?.passages.length) { pack.passages.push(...web.passages); pack.plan.offcourt = true; } if (web) { pl.usd += web.usd; o.trace.push({ step: "web", ms: web.ms, usd: web.usd, found: web.found, stories: web.passages.map((p) => [p.speaker, p.link, p.text]), videosSeen: web.seen, ...(web.error ? { error: web.error } : {}) }); }
   if (o.follow) pack.talk = o.follow.note;
   const sharper = !!pl.plan.sharper;
+  const dated = await switchOn(env, "chat_tradedate", o.question), statsQ = async (sql: string, binds: unknown[] = []) => (await env.STATS_DB!.prepare(sql).bind(...binds).all<any>()).results;
+  const mates = (dated || (sharper && o.newest.news.length)) && pl.plan.players.length && env.STATS_DB ? await teamsOfPlayers(statsQ, pl.plan.players).catch(() => []) : [];
+  if (dated && env.STATS_DB) { // the picker and both writers are told when a trade remade a team asked about
+    const names = [...new Set([...pl.plan.teams, ...mates])].slice(0, 3), abbrs = names.length ? (await statsQ("SELECT abbr FROM teams WHERE name IN (SELECT value FROM json_each(?1))", [JSON.stringify(names)]).catch(() => [])).map((r) => String(r.abbr)) : [];
+    const traded = tradeSince(pl.plan, (await Promise.all(abbrs.map((a) => readSeason(env, a).catch(() => null)))).flatMap((t) => (t ? [t] : [])));
+    if (traded.length) { pack.notes.unshift(tradeNote(traded)); o.trace.push({ step: "traded", teams: traded.map((t) => [t.nick, t.at]) }); }
+  }
   if (sharper && o.newest.news.length) { // big news about them goes on top of the writer's notes, for both writers
-    const mates = pl.plan.players.length && env.STATS_DB ? await teamsOfPlayers(async (sql, binds = []) => (await env.STATS_DB!.prepare(sql).bind(...binds).all<any>()).results, pl.plan.players).catch(() => []) : [];
     const big = bigSince(pl.plan, mates, o.newest.news); if (big.length) { pack.notes.unshift(sinceNote(big)); o.trace.push({ step: "since", news: big.map((n) => [n.id, n.kind, n.at.slice(0, 10), n.title]) }); }
   }
   o.trace.push({ step: "research", ms: lap(), timings: pack.ms, chars: pack.chars, dropped: pack.dropped, subjects: pack.subjects, segs: pack.passages.map((p) => [p.seg, p.why, p.tier]), ...(pack.more ? { more: pack.more } : {}) }); pl.usd += pack.more?.usd ?? 0;

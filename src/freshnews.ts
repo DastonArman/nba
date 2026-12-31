@@ -10,6 +10,7 @@
 import type { Plan } from "./answerplan";
 import { TEAMS_FULL, teamsIn } from "./answerplan";
 import type { Passage } from "./answerpack";
+import type { TeamSeason } from "./chapters";
 import { bigStoriesTick, plain } from "./bigstories";
 import type { Env } from "./ingest";
 import { getSetting } from "./jobs";
@@ -87,6 +88,22 @@ export const SINCE_TITLE = "Big news about them, newer than most passages";
 /** The note itself. The date is written out, so "yesterday" is never worked out by the writer. */
 export const sinceNote = (xs: News[]) => ({ title: SINCE_TITLE, text: `${xs.map((n) => `- ${dayOf(n.at)}: ${n.title}. ${n.text.slice(0, 320)}`).join("\n")}
 This has happened: never doubt it. Most passages were said before it and nobody in them knew. When the question is about how they are doing, what has changed, what to expect or what experts think, say it in the verdict or the first section, with its date, and what it changes. A view from before it about the roster, the rotation or the team's chances is history: give it as what was thought before, or leave it out. Use a passage from after it first.` });
+
+/**
+ * A TRADE THAT REMADE A TEAM ASKED ABOUT, AND ITS DATE (his card "Build and test, 10 cents", Dec 31 2026; jobs_settings chat_tradedate).
+ * "What do experts say about the Nuggets?" on Dec 30: three passages in four that the search found were from before the Dec 17 trade, and 18 of the 36 chosen. `bigSince` reaches ten days and only what is in `stories`.
+ * The date is the first game of a man from that deal, from the team's chapters (src/chapters.ts, box scores), never from a headline or a model. Only a trade that opened a chapter counts, so a small one says nothing.
+ */
+export const TRADE_DAYS = 45;
+export interface Traded { nick: string; at: string; came: string[]; left: string[] }
+export function tradeSince(plan: Plan, seasons: TeamSeason[], now = new Date()): Traded[] {
+  if (["rank", "injury", "didhe", "fresh"].includes(plan.kind)) return [];
+  return seasons.flatMap((t) => { const c = [...t.ch].reverse().find((x) => x.kind === "trade"), ago = c ? +now - Date.parse(`${c.a}T12:00:00Z`) : -1; return c && ago >= 0 && ago < TRADE_DAYS * DAY ? [{ nick: t.nick, at: c.a, came: c.on.map((f) => f.name), left: c.off.map((f) => f.name) }] : []; }).slice(0, 2);
+}
+export const TRADE_TITLE = "A trade changed this team: mind each passage's date";
+const dateOf = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+export const tradeNote = (xs: Traded[]) => ({ title: TRADE_TITLE, text: `${xs.map((t) => `- The ${t.nick} made a trade, and their first game after it was ${dateOf(t.at)}.${t.came.length ? ` Arrived: ${t.came.join(", ")}.` : ""}${t.left.length ? ` Left: ${t.left.join(", ")}.` : ""}`).join("\n")}
+This is from the box scores. A passage from before that date is about the team before the trade: what it says about the roster, the rotation, a weakness or the team's chances may no longer hold. When a passage from after it covers the same thing, choose and use that one. Keep an older one only for what the trade did not change (how a player who stayed plays, an injury, a contract) or to show what was thought before, and say then that it was before the trade.` });
 
 const words = (s: string) => new Set(nameNorm(s).split(" ")), proper = (ix: NameIndex, k: string) => ix.byKey.get(k)?.name ?? k;
 const DEALS = new Set(["trade", "signing", "firing", "extension"]);
