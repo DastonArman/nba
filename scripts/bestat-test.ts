@@ -29,7 +29,8 @@ const rim = { men: [man(476, "Victor Wembanyama", "24", [28, 56, 35, 62]), man(2
   S.forEach((y, i) => stat(y, 99999, Object.fromEntries(F.map((f) => [f, (league[i] as any)[f] - men.reduce((t, m) => t + ((m.s[i] as any)?.[f] ?? 0), 0)])) as Sums)); // everyone else, as one
   s.prepare("INSERT INTO season_marks(season,player_id,made_from,data) VALUES ('2026-27',0,?,'{}')").run(`${MARKS_V}/1`);
   ok(await skillsTick(env, new Date("2026-12-31T20:27:00Z")) === "" && await skillsTick(env, at) === "built" && await skillsTick(env, at) === "", "saved once, on its minute");
-  const d = (await readBestAt(env, at))!, names = (l: { name: string }[]) => l.map((m) => m.name.split(" ").pop()).join();
+  const d = (await readBestAt(env, at))!; ok(d.avg.astC > 0, "a center’s average is worked out"); d.avg.astC = 2.35; // the 28 are the league's best, so their centers pass more: this is all 36 of Dec 31
+  const names = (l: { name: string }[]) => l.map((m) => m.name.split(" ").pop()).join();
   ok(JSON.stringify(bestOf(men, league, at).lists) === JSON.stringify(d.lists), "the same from the database");
 
   ok(names(d.lists.shooting) === "Curry,Murray,Bane,Robinson,LaVine,Joe,Spencer,Hachimura", "shooters", names(d.lists.shooting));
