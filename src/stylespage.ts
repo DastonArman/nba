@@ -2,6 +2,9 @@
  * How teams play on the pages: all 30 by kind (/stats/styles), and "How they play" on a team's own page. His picks, Dec 31 2026: "1. By kind", "1. A part of its own", both ends of the floor, and the offense rank beside each team
  * ("a habit alone makes you ask: and is that good?"). The habits, the kinds and every word come from src/styles.ts; nothing is worked out here.
  */
+import { STORY_PAGE_CSS } from "./changetable";
+import { styleStories } from "./stylestories";
+import { topStories } from "./topstories";
 import { readBreaks } from "./breaks";
 import { MARK_CSS, placeMark } from "./charts";
 import { paceOf } from "./gamelog";
@@ -34,8 +37,9 @@ export const STYLES = "How teams play";
 export interface Side { nick: string; /** ESPN's team id */ id: string; /** the face beside its name: its biggest star, or its best man by EPM */ pid: number | null; /** its place on offense */ off: number | null }
 /** The 30 teams by kind. A row opens the team's page, where the rest of its habits are. */
 export function stylesHtml(s: Styles, of: Record<string, Side>): Response {
+  const told = styleStories(s, of);
   const row = (a: string) => { const t = of[a]; return `<a class="yr" href="${teamHref(a)}">${poster({ pid: t.pid, team: t.id }, 48, true, true)}<span><b>${typo(t.nick)}</b><small>${typo(s.moved?.[a]?.line ?? lineOf(s.teams[a]))}</small></span>${t.off ? `<strong>${placeMark(t.off)}<small>offense</small></strong>` : ""}</a>`; };
-  return page(STYLES, `${nav("stats")}${back("/stats", "Stats")}<h1>${STYLES}</h1><p class="sub">Each team is listed once, under what sets its offense apart most.${s.through ? ` Through ${day(s.through)}.` : ""}</p>${byKind(s).map(([k, l]) => `<section class="yk"><h2>${typo(k.title)}</h2><p>${typo(aboutKind(k, s))}</p>${l.map(row).join("")}</section>`).join("")}`, { css: STYLES_CSS, about: "Who runs, who passes, who shoots threes: all 30 teams by style" });
+  return page(STYLES, `${nav("stats")}${back("/stats", "Stats")}<h1>${STYLES}</h1>${told.length ? `${topStories(told)}<h2 class="t2">Every team</h2>` : ""}<p class="sub">Each team is listed once, under what sets its offense apart most.${s.through ? ` Through ${day(s.through)}.` : ""}</p>${byKind(s).map(([k, l]) => `<section class="yk"><h2>${typo(k.title)}</h2><p>${typo(aboutKind(k, s))}</p>${l.map(row).join("")}</section>`).join("")}`, { css: (told.length ? STORY_PAGE_CSS : "") + STYLES_CSS, about: "Who runs, who passes, who shoots threes: all 30 teams by style" });
 }
 export async function stylesPage(env: Env, now = new Date()): Promise<Response> {
   const [s, ranks, stars, people, teams] = await Promise.all([readStyles(env, now), readRankings(env, now), todaysStars(env, now), readPeople(env, now), env.STATS_DB?.prepare("SELECT espn_id id, abbr, name FROM teams").all<{ id: string; abbr: string; name: string }>()]);

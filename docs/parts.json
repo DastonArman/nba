@@ -1044,8 +1044,10 @@
    "id": "hurtlist",
    "name": "Everyone who's hurt",
    "kind": "page",
-   "state": "below",
-   "bar": 3, "proof": "Dec 31, held up against docs/standard.md: the first two screens drawn at 390 px and looked at by a thread that did not build it.", "misses": ["B1: 108 names in a row, and nothing says which injuries change the most for a team"], "checked": "2026-12-31",
+   "state": "meets",
+   "bar": 3,
+   "proof": "Dec 31, held up against docs/standard.md: the first two screens drawn at 390 px and looked at by a thread that did not build it. Dec 31, opens with the team that misses most and four more stories by rules (his pick \"1. Poster and faces\"), drawn on that day's real injury report; not yet live.",
+   "checked": "2026-12-31",
    "estimates": [
     {
      "what": "\"Within a month\" counts the earliest date a note gives; \"weeks\" with no number counts as a month",
@@ -1064,27 +1066,34 @@
      "words": "I want switch option to have the default sort by stars like that first option",
      "about": "how the list opens, on top of his pick \"4 Switch\" (card)"
     },
-   {
-    "day": "2026-12-29",
-    "words": "Is there a possibility of making injured players tappable to see their injury info?",
-    "about": "home and every page that says a player is out; he picked \"That player\" (card)"
-   },
-   {
-    "day": "2026-12-29",
-    "words": "But I don't want it to be too noisy with those dashed line underlines everywhere",
-    "about": "the mock's hint under injured names: there is none now"
-   }
+    {
+     "day": "2026-12-29",
+     "words": "Is there a possibility of making injured players tappable to see their injury info?",
+     "about": "home and every page that says a player is out; he picked \"That player\" (card)"
+    },
+    {
+     "day": "2026-12-29",
+     "words": "But I don't want it to be too noisy with those dashed line underlines everywhere",
+     "about": "the mock's hint under injured names: there is none now"
+    },
+    {
+     "day": "2026-12-31",
+     "words": "1. Poster and faces (card)",
+     "about": "how the page opens"
+    }
    ],
-   "next": "Open Everyone who's hurt with the injuries that cost a team most, from src/teamsnow.ts. Faces past the first 20 load while scrolling, because the site stops an address asking for 100 things in 10 seconds. Read a week of notes against what the page says (back, what is wrong, who is left off). Past seasons' injuries have no source yet.",
+   "next": "Faces past the first 20 load while scrolling, because the site stops an address asking for 100 things in 10 seconds. Read a week of notes against what the page says (back, what is wrong, who is left off). Past seasons' injuries have no source yet.",
    "files": [
     "src/hurtlist.ts",
-    "src/hurtcard.ts"
+    "src/hurtcard.ts",
+    "src/hurtstories.ts"
    ],
    "pages": [
     "/hurt"
    ],
    "tests": [
-    "scripts/hurtlist-test.ts"
+    "scripts/hurtlist-test.ts",
+    "scripts/topstories-test.ts"
    ]
   },
   {
@@ -1632,20 +1641,23 @@
    "id": "pairs",
    "name": "Two teammates with and without each other",
    "kind": "page",
-   "state": "below",
+   "state": "meets",
    "pages": [
     "/pair"
    ],
    "files": [
     "src/floor.ts",
     "src/pairs.ts",
-    "src/pairpage.ts"
+    "src/pairpage.ts",
+    "src/pairsay.ts"
    ],
    "tests": [
-    "scripts/pairs-test.ts"
+    "scripts/pairs-test.ts",
+    "scripts/topstories-test.ts"
    ],
-   "bar": 3, "misses": ["B1: the page of two teammates opens with a table of 16 numbers, and no sentence says what happens when one of them sits"], "checked": "2026-12-31",
-   "proof": "Dec 29: the job's own code read all 1,690 regular-season games of 2025-26 and 2026-27; all 30 teams have a pair, and Luka and Reaves come out like the mocks, which came from separate code. Thinking Basketball's Reaves number (20 to 30 points without Luka) agrees with ours (20 to 31). Dec 30, drawn at 390 px: every number in the pair table is one size, and the rank table's headings share a line. The note on top is one line with an i. On a player's page the table says which seasons it covers, since Butler's stood under 'He hasn't played this season'. Dec 31, held up against docs/standard.md: the first two screens drawn at 390 px and looked at by a thread that did not build it.",
+   "bar": 3,
+   "checked": "2026-12-31",
+   "proof": "Dec 29: the job's own code read all 1,690 regular-season games of 2025-26 and 2026-27; all 30 teams have a pair, and Luka and Reaves come out like the mocks, which came from separate code. Thinking Basketball's Reaves number (20 to 30 points without Luka) agrees with ours (20 to 31). Dec 30, drawn at 390 px: every number in the pair table is one size, and the rank table's headings share a line. The note on top is one line with an i. On a player's page the table says which seasons it covers, since Butler's stood under 'He hasn't played this season'. Dec 31, held up against docs/standard.md: the first two screens drawn at 390 px and looked at by a thread that did not build it. Dec 31, the page of two teammates opens with a poster that says who changes (his picks \"2. A poster\", then \"3. The other one in gray\"), drawn on five real pairs at 390 and 320 px; not yet live.",
    "estimates": [
     {
      "what": "Where the team would rank in each of the four cases is pulled toward what teams usually do with both, one or neither star on. Defense is the rougher end. The other numbers are counted, not estimated",
@@ -1653,9 +1665,13 @@
      "ends": "Stays"
     }
    ],
-   "next": "Open the page of two teammates with a sentence, in the words With and without already uses. The last view he said yes to, the league, is on /stats/with (its own row).",
+   "next": "Read the titles of all 138 pairs once live, the ones about assists and load above all. The last view he said yes to, the league, is on /stats/with (its own row).",
    "daston": [
-    {"day": "2026-12-29", "words": "All three (card)", "about": "color on points, FTA and assists here, and color that stays on a team's seasons when they show numbers"},
+    {
+     "day": "2026-12-29",
+     "words": "All three (card)",
+     "about": "color on points, FTA and assists here, and color that stays on a team's seasons when they show numbers"
+    },
     {
      "day": "2026-12-29",
      "words": "Shit I like all 3 haha",
@@ -1725,6 +1741,11 @@
      "day": "2026-12-29",
      "words": "But maybe we don't need change column if we color both columns",
      "about": "that table, right after his pick \"3. Color on both columns\""
+    },
+    {
+     "day": "2026-12-31",
+     "words": "3. The other one in gray (card)",
+     "about": "how the page opens"
     }
    ]
   },
@@ -1732,20 +1753,23 @@
    "id": "chapters",
    "name": "Each team's season in chapters",
    "kind": "page",
-   "state": "below",
+   "state": "meets",
    "pages": [
     "/team/x/season",
     "/stats/chapters"
    ],
    "files": [
     "src/chapters.ts",
-    "src/chapterspage.ts"
+    "src/chapterspage.ts",
+    "src/chapterstories.ts"
    ],
    "tests": [
-    "scripts/chapters-test.ts"
+    "scripts/chapters-test.ts",
+    "scripts/topstories-test.ts"
    ],
-   "bar": 3, "misses": ["B1: the page of all thirty starts with rows, and nothing says which team's season just turned", "T1: no lead story on the page of all thirty"], "checked": "2026-12-31",
-   "proof": "Dec 31: the rules ran on all 492 games played through Dec 30 and every team's chapters were read by eye. Season pages of the Warriors, Pistons, Nuggets, Thunder and Bulls, the list of thirty, the block on the Pistons' page and the tile were drawn at 390 or 320 px and looked at, with the games opened. He tried a test copy on his phone, and what his recording showed was fixed. Dec 31, bug hunt: the Cup final was counted, so the Celtics' season said 25-8 and thirteen wins in a row where the standings, the rankings and home's news say 24-8 and twelve (Spurs 29-7 for 29-6); it is in no chapter now, and a test compares both records with the standings. Dec 31, held up against docs/standard.md: the first two screens drawn at 390 px and looked at by a thread that did not build it.",
+   "bar": 3,
+   "checked": "2026-12-31",
+   "proof": "Dec 31: the rules ran on all 492 games played through Dec 30 and every team's chapters were read by eye. Season pages of the Warriors, Pistons, Nuggets, Thunder and Bulls, the list of thirty, the block on the Pistons' page and the tile were drawn at 390 or 320 px and looked at, with the games opened. He tried a test copy on his phone, and what his recording showed was fixed. Dec 31, bug hunt: the Cup final was counted, so the Celtics' season said 25-8 and thirteen wins in a row where the standings, the rankings and home's news say 24-8 and twelve (Spurs 29-7 for 29-6); it is in no chapter now, and a test compares both records with the standings. Dec 31, held up against docs/standard.md: the first two screens drawn at 390 px and looked at by a thread that did not build it. Dec 31, the page of all thirty opens with a poster and four stories by rules (his pick \"1. Poster and faces\"), read on six real days from Nov 20 to Dec 30; not yet live.",
    "estimates": [
     {
      "what": "A swing with no known reason can be luck: shuffled seasons give about 1.5 to 2 for the league, the real one gave 3.",
@@ -1756,7 +1780,7 @@
      "since": "2026-12-31"
     }
    ],
-   "next": "A lead story on the page of all thirty: the newest chapter that matters most. See how often a new chapter opens over January, and whether one ever reads wrong on a day a star's status changes.",
+   "next": "See how often a new chapter opens over January, and whether one ever reads wrong on a day a star's status changes. Read the stories on a few mornings.",
    "daston": [
     {
      "day": "2026-12-31",
@@ -1777,6 +1801,11 @@
      "day": "2026-12-31",
      "words": "I do feel like we can improve still, especially ordering of that page into someone that is easier to understand and not as choppy",
      "about": "the page of all 30 teams, after trying the test copy; he then picked groups by what is going on"
+    },
+    {
+     "day": "2026-12-31",
+     "words": "1. Poster and faces (card)",
+     "about": "how the page opens"
     }
    ]
   },
@@ -1864,7 +1893,7 @@
    "id": "styles",
    "name": "How teams play: all 30 by kind, How they play on a team’s page, and how two styles match up before a game",
    "kind": "page",
-   "state": "below",
+   "state": "meets",
    "pages": [
     "/stats/styles",
     "/team/ABBR",
@@ -1873,22 +1902,33 @@
    "files": [
     "src/styles.ts",
     "src/stylespage.ts",
-    "src/stylewhy.ts"
+    "src/stylewhy.ts",
+    "src/stylestories.ts"
    ],
    "tests": [
-    "scripts/styles-test.ts"
+    "scripts/styles-test.ts",
+    "scripts/topstories-test.ts"
    ],
-   "bar": 3, "misses": ["B1: How teams play is thirty rows in groups, and nothing says what is unusual this season", "T1: no stories above the groups"], "checked": "2026-12-31",
-   "proof": "Dec 31: on 493 games the habits repeat from odd to even games (.64 to .95 on offense, .61 to .80 on defense), 3P% does not (.09); how two styles differ says nothing about the winner. Every line for all 30 teams and all 435 pairs checked by rule; drawn at 390 px, the ruler finds nothing. Dec 31, held up against docs/standard.md: the first two screens drawn at 390 px and looked at by a thread that did not build it.",
+   "bar": 3,
+   "checked": "2026-12-31",
+   "proof": "Dec 31: on 493 games the habits repeat from odd to even games (.64 to .95 on offense, .61 to .80 on defense), 3P% does not (.09); how two styles differ says nothing about the winner. Every line for all 30 teams and all 435 pairs checked by rule; drawn at 390 px, the ruler finds nothing. Dec 31, held up against docs/standard.md: the first two screens drawn at 390 px and looked at by a thread that did not build it. Dec 31, opens with a poster and four stories by rules (his pick \"1. Poster and faces\"), each number beside the average team's; not yet live.",
    "estimates": [
-    { "what": "What experts say was read and put into words by hand (19 teams, takes since Nov 10); nothing checks it weekly yet", "since": "2026-12-31" }
+    {
+     "what": "What experts say was read and put into words by hand (19 teams, takes since Nov 10); nothing checks it weekly yet",
+     "since": "2026-12-31"
+    }
    ],
-   "next": "One to three stories on top of How teams play: the team furthest from everyone else, and which style is winning. From about Jan 3: a model reads new takes once a week and proposes new sentences (src/spend.ts, about $1 to $2 a month). Watch whether the kinds stay put week to week, and tell him when a team changes kind often.",
+   "next": "Say which style is winning, if a test shows any does. From about Jan 3: a model reads new takes once a week and proposes new sentences (src/spend.ts, about $1 to $2 a month). Watch whether the kinds stay put week to week, and tell him when a team changes kind often.",
    "daston": [
     {
      "day": "2026-12-31",
      "words": "These team styles should be informed by experts as well, right?",
      "about": "the pages were numbers only; then he picked two sentences on top, experts settling the weak teams, written by hand now and weekly from January"
+    },
+    {
+     "day": "2026-12-31",
+     "words": "1. Poster and faces (card)",
+     "about": "how the page opens"
     }
    ]
   },
@@ -2187,26 +2227,165 @@
    "id": "rankings",
    "name": "Stats tab: find a player or team, a tile for each view, the offense and defense map, the four team rankings, and every regular player with EPM at both ends",
    "kind": "page",
-   "state": "below",
+   "state": "meets",
    "checked": "2026-12-31",
-   "proof": "The tiles (Dec 29) are drawn and checked at 390 and 320 px, not yet seen live. The four team rankings are live since Dec 28 (looked at on the live page). The players table is new and not yet seen live. Drawn from the real rankings through Dec 27 and about 220 real players at 390 and 320 px: nothing cut off, the map's letters cover no other letters or dots, 272 taps moved nothing, moving between pages keeps its place. Not yet looked at on the live site or a real phone. Dec 30, from his recording: the Stats box has a cross, keeps its words on the way back and is empty when the tab is opened; a place past 200 stays on one line. Dec 30, drawn at 390 px: the notes under the map, the lists and Best players are one line each, the rest on a tap. Dec 30, drawn at 390 and 320 px with that night's real numbers: Points is now Adj. net rating with a tap that explains it, and the overall place stands beside offense and defense. Dec 30, Best players opens with four stories (his pick), drawn at 390 and 320 px with real players of Dec 29, nothing cut off. Dec 31, the tiles are color posters with one star each, drawn at 390 and 320 px with that night's real names, nothing cut off; not yet seen live. Dec 31, held up against docs/standard.md: the first two screens drawn at 390 px and looked at by a thread that did not build it.",
-   "bar": 3, "misses": ["B1: Team rankings opens with a map of 30 dots, and nothing says who is best, who moved or whose record misleads", "T1: no stories above the lists on Team rankings; Best players has them"],
-   "estimates": [{"what": "A rating is good to about 2 points either way. The page calls a run of teams close when no neighbor is 0.8 points ahead, a cutoff set by eye on Dec 26", "since": "2026-12-27", "ends": "A cutoff worked out from the ratings' own error"}, {"what": "Players are ordered by one number, EPM, which is an estimate itself; only players with regular minutes (12.5 a team game, the same rule and places as on a player's own page) are listed", "since": "2026-12-29", "ends": "Never: he wants this table (\"just looking at EPM, offense and defense for players, that's a very, very valuable look for me\", Dec 28)"}],
-   "next": "Stories above the map on Team rankings, from what src/rankings.ts already knows (records that mislead, who has moved in four weeks). Look at it on his phone once live: the keyboard over the list of names, and the map on a 320 px screen.",
-   "files": ["src/rankings.ts", "src/ranklists.ts", "src/statspage.ts", "src/listfind.ts",
-   "src/playerstories.ts"],
-   "pages": ["/stats", "/stats/teams", "/stats/players", "/stats/awards", "/rankings"],
-   "tests": ["scripts/rankings-test.ts"],
-   "daston": [{"day": "2026-12-27", "words": "Yes (card)", "about": "build it"}, {"day": "2026-12-27", "words": "I don't like any of these", "about": "the first three designs, full of season lines"}, {"day": "2026-12-27", "words": "Think about the JTBD of any page and try to make it the simplest thing that achieves that job for a user", "about": "what missed"}, {"day": "2026-12-27", "words": "Graphs and visuals are awesome but be intentional", "about": "what missed"}, {"day": "2026-12-27", "words": "All 30 in order (card)", "about": "the design, round two"}, {"day": "2026-12-27", "words": "I actually like the map too! Maybe map shows first and the list is below it", "about": "the design, round two"}, {"day": "2026-12-28", "words": "This page kinda suck too. The graph isn't even proportionally correct", "about": "the rankings page with the map of places"}, {"day": "2026-12-28", "words": "this should probably become its own tab then where the JTBD is looking at info on a team or player or across the league intentionally you have in mind. Games tab can then stay about games", "about": "where it belongs"}, {"day": "2026-12-29", "words": "2+3", "about": "the layout: the map and list of version 2 with the find box, switch and places of version 3"}, {"day": "2026-12-29", "words": "Stats (card)", "about": "the tab's name, over League"}, {"day": "2026-12-29", "words": "1 Places (card)", "about": "what sits beside each team"}, {"day": "2026-12-29", "words": "I want all four, default based on so far this season though", "about": "which rankings: so far, right now, healthy, title"}, {"day": "2026-12-29", "words": "But #2 intrigued me so can you have it be option to show them all together to compare since that's a good view even if not default", "about": "the four places side by side"}, {"day": "2026-12-29", "words": "Title chances might be best eatimated from betting lines and showed as implied title odds or something", "about": "the title list"},
-    {"day": "2026-12-29", "words": "it's not going to scale to just keep adding things to the big button selector", "about": "the buttons on top"},
-    {"day": "2026-12-29", "words": "right now it looks like a refrigerator", "about": "the first tiles, outlined with rows of numbers"},
-    {"day": "2026-12-29", "words": "I do kind of want the main ones maybe to be more prominent, so it's more obvious", "about": "the tiles"},
-    {"day": "2026-12-29", "words": "Stacked, The map, A trophy (cards)", "about": "the tiles' layout and pictures"},
-    {"day": "2026-12-29", "words": "I also want to more clearly mark DARKO or EPM or whatever as what they are (ie DARKO not \"Overall\" or something)", "about": "the names over the players table, and everywhere else"},
-    {"day": "2026-12-29", "words": "This needs ability to filter by name by typing or by team", "about": "the best players list"},
-   {"day": "2026-12-30", "words": "2. Four stories, then list", "about": "a tap on a card: how Best players opens with the insights"},
-    {"day": "2026-12-31", "words": "Icon kinda ugly tho", "about": "a tile picture drawn in code (three bars)"},
-    {"day": "2026-12-31", "words": "2. Color posters, then 3. One star each (cards)", "about": "the look of all tiles"}]
+   "proof": "The tiles (Dec 29) are drawn and checked at 390 and 320 px, not yet seen live. The four team rankings are live since Dec 28 (looked at on the live page). The players table is new and not yet seen live. Drawn from the real rankings through Dec 27 and about 220 real players at 390 and 320 px: nothing cut off, the map's letters cover no other letters or dots, 272 taps moved nothing, moving between pages keeps its place. Not yet looked at on the live site or a real phone. Dec 30, from his recording: the Stats box has a cross, keeps its words on the way back and is empty when the tab is opened; a place past 200 stays on one line. Dec 30, drawn at 390 px: the notes under the map, the lists and Best players are one line each, the rest on a tap. Dec 30, drawn at 390 and 320 px with that night's real numbers: Points is now Adj. net rating with a tap that explains it, and the overall place stands beside offense and defense. Dec 30, Best players opens with four stories (his pick), drawn at 390 and 320 px with real players of Dec 29, nothing cut off. Dec 31, the tiles are color posters with one star each, drawn at 390 and 320 px with that night's real names, nothing cut off; not yet seen live. Dec 31, held up against docs/standard.md: the first two screens drawn at 390 px and looked at by a thread that did not build it. Dec 31, opens with a poster and four stories by rules (his pick \"1. Poster and faces\"), drawn at 390 px on that day's real numbers; not yet live.",
+   "bar": 3,
+   "estimates": [
+    {
+     "what": "A rating is good to about 2 points either way. The page calls a run of teams close when no neighbor is 0.8 points ahead, a cutoff set by eye on Dec 26",
+     "since": "2026-12-27",
+     "ends": "A cutoff worked out from the ratings' own error"
+    },
+    {
+     "what": "Players are ordered by one number, EPM, which is an estimate itself; only players with regular minutes (12.5 a team game, the same rule and places as on a player's own page) are listed",
+     "since": "2026-12-29",
+     "ends": "Never: he wants this table (\"just looking at EPM, offense and defense for players, that's a very, very valuable look for me\", Dec 28)"
+    }
+   ],
+   "next": "Look at it on his phone once live: the keyboard over the list of names, and the map on a 320 px screen. Read the five stories on a few January mornings: a rule that says the same thing every day is no news.",
+   "files": [
+    "src/rankings.ts",
+    "src/ranklists.ts",
+    "src/statspage.ts",
+    "src/listfind.ts",
+    "src/playerstories.ts",
+    "src/rankstories.ts",
+    "src/topstories.ts"
+   ],
+   "pages": [
+    "/stats",
+    "/stats/teams",
+    "/stats/players",
+    "/stats/awards",
+    "/rankings"
+   ],
+   "tests": [
+    "scripts/rankings-test.ts",
+    "scripts/topstories-test.ts"
+   ],
+   "daston": [
+    {
+     "day": "2026-12-27",
+     "words": "Yes (card)",
+     "about": "build it"
+    },
+    {
+     "day": "2026-12-27",
+     "words": "I don't like any of these",
+     "about": "the first three designs, full of season lines"
+    },
+    {
+     "day": "2026-12-27",
+     "words": "Think about the JTBD of any page and try to make it the simplest thing that achieves that job for a user",
+     "about": "what missed"
+    },
+    {
+     "day": "2026-12-27",
+     "words": "Graphs and visuals are awesome but be intentional",
+     "about": "what missed"
+    },
+    {
+     "day": "2026-12-27",
+     "words": "All 30 in order (card)",
+     "about": "the design, round two"
+    },
+    {
+     "day": "2026-12-27",
+     "words": "I actually like the map too! Maybe map shows first and the list is below it",
+     "about": "the design, round two"
+    },
+    {
+     "day": "2026-12-28",
+     "words": "This page kinda suck too. The graph isn't even proportionally correct",
+     "about": "the rankings page with the map of places"
+    },
+    {
+     "day": "2026-12-28",
+     "words": "this should probably become its own tab then where the JTBD is looking at info on a team or player or across the league intentionally you have in mind. Games tab can then stay about games",
+     "about": "where it belongs"
+    },
+    {
+     "day": "2026-12-29",
+     "words": "2+3",
+     "about": "the layout: the map and list of version 2 with the find box, switch and places of version 3"
+    },
+    {
+     "day": "2026-12-29",
+     "words": "Stats (card)",
+     "about": "the tab's name, over League"
+    },
+    {
+     "day": "2026-12-29",
+     "words": "1 Places (card)",
+     "about": "what sits beside each team"
+    },
+    {
+     "day": "2026-12-29",
+     "words": "I want all four, default based on so far this season though",
+     "about": "which rankings: so far, right now, healthy, title"
+    },
+    {
+     "day": "2026-12-29",
+     "words": "But #2 intrigued me so can you have it be option to show them all together to compare since that's a good view even if not default",
+     "about": "the four places side by side"
+    },
+    {
+     "day": "2026-12-29",
+     "words": "Title chances might be best eatimated from betting lines and showed as implied title odds or something",
+     "about": "the title list"
+    },
+    {
+     "day": "2026-12-29",
+     "words": "it's not going to scale to just keep adding things to the big button selector",
+     "about": "the buttons on top"
+    },
+    {
+     "day": "2026-12-29",
+     "words": "right now it looks like a refrigerator",
+     "about": "the first tiles, outlined with rows of numbers"
+    },
+    {
+     "day": "2026-12-29",
+     "words": "I do kind of want the main ones maybe to be more prominent, so it's more obvious",
+     "about": "the tiles"
+    },
+    {
+     "day": "2026-12-29",
+     "words": "Stacked, The map, A trophy (cards)",
+     "about": "the tiles' layout and pictures"
+    },
+    {
+     "day": "2026-12-29",
+     "words": "I also want to more clearly mark DARKO or EPM or whatever as what they are (ie DARKO not \"Overall\" or something)",
+     "about": "the names over the players table, and everywhere else"
+    },
+    {
+     "day": "2026-12-29",
+     "words": "This needs ability to filter by name by typing or by team",
+     "about": "the best players list"
+    },
+    {
+     "day": "2026-12-30",
+     "words": "2. Four stories, then list",
+     "about": "a tap on a card: how Best players opens with the insights"
+    },
+    {
+     "day": "2026-12-31",
+     "words": "Icon kinda ugly tho",
+     "about": "a tile picture drawn in code (three bars)"
+    },
+    {
+     "day": "2026-12-31",
+     "words": "2. Color posters, then 3. One star each (cards)",
+     "about": "the look of all tiles"
+    },
+    {
+     "day": "2026-12-31",
+     "words": "1. Poster and faces (card)",
+     "about": "how the page opens"
+    }
+   ]
   },
   {
    "id": "idea-garbage",

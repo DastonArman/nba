@@ -30,6 +30,9 @@ import { seasonOf } from "./live";
 import { cutout, heroColors, poster } from "./playerart";
 import { SORTED, METRIC } from "./statnames";
 import { STORY_PAGE_CSS } from "./changetable";
+import { todaysStars } from "./stars";
+import { rankStories } from "./rankstories";
+import { topStories, type TopStory } from "./topstories";
 import { yearsOld } from "./insights";
 import { caught } from "./log";
 import { bestStories, playerStories, TOLD_V, type BestStory } from "./playerstories";
@@ -133,12 +136,12 @@ const signed = (v: number) => (v > 0 ? "+" : v < 0 ? "−" : "") + Math.abs(v).t
 const readOf = (t: Mapped) => `<a href="${teamHref(t.abbr)}"><b>${esc(t.name)}</b></a><span>${placeMark(t.off)} offense ${placeMark(t.def)} defense</span>`;
 const nickOf = (full: string) => (/Trail Blazers$/.test(full) ? "Trail Blazers" : full.split(" ").pop()!);
 
-function teamsPart(d: Awaited<ReturnType<typeof readRankings>>, now: TeamsNow | null, odds: TitleOdds | null): { html: string; reads: Record<string, string> } {
+function teamsPart(d: Awaited<ReturnType<typeof readRankings>>, now: TeamsNow | null, odds: TitleOdds | null, told: TopStory[]): { html: string; reads: Record<string, string> } {
   if (!d?.teams.length) return { html: `<p>No rankings yet. They start once every team has played ten games, and fill in by themselves.</p>`, reads: {} };
   const T = d.teams.filter((t): t is Mapped => t.off !== null && t.def !== null && typeof t.o === "number" && typeof t.d === "number"), whole = T.length === 30;
   const reads = whole ? Object.fromEntries(T.map((t) => [t.abbr, readOf(t)])) : {};
   const map = whole ? `<p class="ms" id="ms" aria-live="polite">${readOf(T[0])}</p><div class="mp" id="mp">${STRIP_WIDTHS.map((w) => drawMap(T, w, T[0].abbr)).join("")}</div><div class="mk">${tapNote(`Points per 100 possessions${d.statsAsOf ? `, through ${day(new Date(Date.parse(d.statsAsOf) - 86400_000).toISOString().slice(0, 10))}` : ""}`, "The map", "A square is 5 points each way. Tap a team to read its numbers.")}</div>` : "";
-  return { reads, html: map + rankLists(d, now, odds) };
+  return { reads, html: `${told.length ? `${topStories(told)}<h2 class="t2 tw">Every team</h2>` : ""}${map}${rankLists(d, now, odds)}` };
 }
 function playersPart(p: People | null, teamOf: (abbr: string) => { name: string; color: string }): string {
   if (!p?.best.length) return `<p>The list of the best players isn’t ready yet. It fills in by itself.</p>`;
@@ -248,11 +251,11 @@ export const statsPage = async (env: Env, now = new Date()): Promise<Response> =
 
 // ---------- the views ----------
 const view = (v: View, inner: string, css: string, script: string, about: string) => page(VIEWS[v], `${nav("stats")}${back("/stats", "Stats")}<h1>${VIEWS[v]}</h1>${inner}`, { css, script, about });
-export const teamsHtml = (d: Ranked, now: TeamsNow | null = null, odds: TitleOdds | null = null): Response => { const t = teamsPart(d, now, odds); return view("teams", t.html, VIEW_CSS, mapJs(t.reads) + RANK_JS, "The whole league in order, and at both ends"); };
+export const teamsHtml = (d: Ranked, now: TeamsNow | null = null, odds: TitleOdds | null = null, told: TopStory[] = []): Response => { const t = teamsPart(d, now, odds, told); return view("teams", t.html, (told.length ? `${STORY_PAGE_CSS}main .tw{margin-bottom:12px}` : "") + VIEW_CSS, mapJs(t.reads) + RANK_JS, "The whole league in order, and at both ends"); };
 export const playersHtml = (d: Ranked, p: People | null): Response => view("players", playersPart(p, teamsOf(d, p)), VIEW_CSS + (p?.told?.list.length ? STORY_PAGE_CSS : "") + LIST_FIND_CSS + PLAYERS_CSS, PLAYERS_JS, "Everyone with regular minutes, on offense and on defense");
 export const awardsHtml = (a: Awards | null, more = ""): Response => (a ? view("awards", awardList(a, more), AWARD_CSS, "", "Who is favored for each award") : emptyPage("Awards", `${nav("stats")}<h1>No award odds yet</h1><p class="sub">They come back with the season.</p>${goRows(["/stats", "Stats"])}`));
 export async function viewPage(env: Env, v: string, now = new Date()): Promise<Response> {
-  if (v === "teams") { const [d, men, odds] = await Promise.all([readRankings(env, now), readNow(env, now), readTitleOdds(env, now)]); return teamsHtml(d, men, odds); }
+  if (v === "teams") { const [d, men, odds, stars, league, ids] = await Promise.all([readRankings(env, now), readNow(env, now), readTitleOdds(env, now), todaysStars(env, now), readLeague(env, now), env.STATS_DB?.prepare("SELECT espn_id id, abbr FROM teams WHERE espn_id IS NOT NULL").all<{ id: string; abbr: string }>()]); return teamsHtml(d, men, odds, d ? rankStories(d, men, stars?.teams ?? {}, new Map((ids?.results ?? []).map((t) => [t.abbr, String(t.id)])), league?.rows ?? []) : []); }
   if (v === "players") { const [d, p] = await Promise.all([readRankings(env, now), readPeople(env, now)]); return playersHtml(d, p); }
   const [a, t] = await Promise.all([readAwards(env, now), readTeams(env, now)]); return awardsHtml(a, teamPosters(t, now));
 }

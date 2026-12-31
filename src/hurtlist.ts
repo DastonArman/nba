@@ -15,7 +15,10 @@ import { seasonOf } from "./live";
 import { caught } from "./log";
 import { backOn, soonest } from "./newshurt";
 import { poster } from "./playerart";
-import { readNow, stopped } from "./teamsnow";
+import { readNow, stopped, type TeamsNow } from "./teamsnow";
+import { STORY_PAGE_CSS } from "./changetable";
+import { hurtStories } from "./hurtstories";
+import { topStories } from "./topstories";
 import { back, esc, nav, opens, page } from "./ui";
 
 type Q = (sql: string, binds?: unknown[]) => Promise<any[]>;
@@ -84,16 +87,17 @@ function groupNames(backs: string[]): string[] {
   const one = (re: RegExp) => { const d = new Set(backs.map((b) => re.exec(b)?.[1]).filter(Boolean)); return d.size === 1 ? [...d][0]! : "the next game"; }, may = one(/^(?:Maybe|Likely|Doubtful) (\w+)$/), out = one(/^Not (\w+)$/);
   return [may === "the next game" ? "May play the next game" : `May play ${may}`, "Day to day", `Out ${out === "the next game" ? "for the next game" : out}, no date after that`, "Could be back within a month", "More than a month away", "No date yet", "Out for the season"];
 }
-/** Faces that load with the page. The rest load as they come near: the site stops an address that asks for 100 things in 10 seconds, and this list alone has more men than that. */
-const FACES = 20;
-export function renderHurt(d: HurtList | null, now: Date, visitor: boolean): string {
+/** Faces of the list that load with the page, beside the five of the stories. The rest load as they come near: the site stops an address that asks for 100 things in 10 seconds, and this list alone has more men than that. */
+const FACES = 15;
+export function renderHurt(d: HurtList | null, now: Date, visitor: boolean, teams: TeamsNow | null = null): string {
   const top = `${back("/news/hurt", "Who’s hurt")}<h1>Everyone who’s hurt</h1>`; if (!d) return `${top}<p class="sub">The injury report hasn’t loaded yet. Try again in a few minutes.</p>`;
   const all = d.men.map((m) => { const b = backOn(m, now); return { m, b, g: groupOf(b, now) }; }), names = groupNames(all.map((x) => x.b)), seen = new Date(d.seen), late = +now - +seen > 6 * 3600_000;
   const plain = (g: number, b: string) => (g === 0 && /^Maybe/.test(b) && !/next game/.test(names[0])) || g === 1 || (g === 2 && !/next game/.test(names[2])) || g > 4; // the group's name already says it
   const order = [...all].sort((x, y) => x.g - y.g || (x.g === 4 ? soonest(x.b, now) - soonest(y.b, now) : 0)), at = new Map(order.map((x, i) => [x, i])); // best first inside a group: `men` is, and the sort keeps it
   const rows = all.map((x, i) => { const { m, b, g } = x, face = poster({ pid: m.pid, team: m.team }, 44, true, true); return `<li data-t="${esc(m.nick)}" data-g="${g}" data-o="${at.get(x)}">${opens(`hm${plain(g, b) ? " q" : ""}`, `${i < FACES ? face : face.replace("<image href=", "<image data-f=")}<span><b>${typo(m.name)}</b><small><i>${esc(m.nick)}, </i><u>${typo(wrong(m.c, m.lc)) || "no reason given"}</u></small></span><em>${b}</em>`, typo(m.name), hurtCard(m, now, visitor))}</li>`; }).join("");
   const when = seen.toLocaleString("en-US", { ...(late ? { weekday: "long" as const } : {}), hour: "numeric", minute: "2-digit", timeZone: "America/New_York" }).replace(/^(\w+day)(?:,| at)? /, "$1, ");
-  return `${top}<p class="sub hs1">${d.men.length} players, as of ${when}.</p><div class="sg" id="hs" role="group" aria-label="Sort by">${["Stars first", "When back", "By team"].map((x, i) => `<button type="button" aria-pressed="${!i}"><span>${x}</span></button>`).join("")}</div><div id="hl" data-names="${esc(JSON.stringify(names))}"><ul>${rows}</ul></div>`;
+  const told = topStories(hurtStories(d.men, teams, now));
+  return `${top}${told ? `${told}<h2 class="t2">Everyone</h2>` : ""}<p class="sub hs1">${d.men.length} players, as of ${when}.</p><div class="sg" id="hs" role="group" aria-label="Sort by">${["Stars first", "When back", "By team"].map((x, i) => `<button type="button" aria-pressed="${!i}"><span>${x}</span></button>`).join("")}</div><div id="hl" data-names="${esc(JSON.stringify(names))}"><ul>${rows}</ul></div>`;
 }
 const CSS = `.hs1{margin:0 0 14px}#hl ul{list-style:none;margin:0;padding:0}#hl li{border-top:1px solid var(--line)}#hl h2{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin:32px 0 10px}#hl section:first-child h2{margin-top:24px}#hl h2 i{font-style:normal;font-weight:400;font-size:16px;color:var(--mut);letter-spacing:0}
 .hm{all:unset;box-sizing:border-box;display:grid;grid-template-columns:44px minmax(0,1fr) auto;gap:12px;align-items:center;width:100%;padding:9px 0;white-space:normal;cursor:pointer;-webkit-tap-highlight-color:transparent}.hm:active{opacity:.55}.hm:focus-visible{outline:3px solid #2f6bff}.hm b{display:block;font-weight:600;line-height:1.25}.hm small{display:block;font-size:14px;line-height:1.35;color:var(--mut)}.hm i,.hm u{font-style:normal;text-decoration:none}.hm em{font-style:normal;color:var(--body);text-align:right;max-width:140px;line-height:1.25}.wb .hm.q em{display:none}#hl>ul{margin-top:14px}#hl>ul>li:first-child{border-top:0}
@@ -106,5 +110,5 @@ const turn=i=>{B.forEach((b,j)=>b.setAttribute("aria-pressed",String(i===j)));L.
 const G=i===1?N.map((n,g)=>[n,R.filter(r=>+r.dataset.g===g).sort((a,b)=>a.dataset.o-b.dataset.o)]):[...new Set(R.map(r=>r.dataset.t))].sort((a,b)=>a.localeCompare(b)).map(t=>[t,R.filter(r=>r.dataset.t===t)]);
 L.replaceChildren(...G.filter(g=>g[1].length).map(g=>box(...g)))};
 B.forEach((b,i)=>b.addEventListener("click",()=>{turn(i);try{sessionStorage.setItem("hurt:by",String(i))}catch(e){}}));try{const k=+sessionStorage.getItem("hurt:by");if(k===1||k===2)turn(k)}catch(e){}}}`;
-export const hurtHtml = (d: HurtList | null, now: Date, visitor: boolean): Response => page("Everyone who’s hurt", `${nav("news")}${renderHurt(d, now, visitor)}`, { css: CSS + HURT_CARD_CSS, script: JS });
-export const hurtPage = async (env: Env, visitor: boolean, now = new Date()): Promise<Response> => hurtHtml(await savedHurt(env), now, visitor);
+export const hurtHtml = (d: HurtList | null, now: Date, visitor: boolean, teams: TeamsNow | null = null): Response => page("Everyone who’s hurt", `${nav("news")}${renderHurt(d, now, visitor, teams)}`, { css: STORY_PAGE_CSS + CSS + HURT_CARD_CSS, script: JS });
+export const hurtPage = async (env: Env, visitor: boolean, now = new Date()): Promise<Response> => { const [d, teams] = await Promise.all([savedHurt(env), readNow(env, now)]); return hurtHtml(d, now, visitor, teams); };
