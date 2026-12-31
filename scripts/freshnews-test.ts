@@ -7,7 +7,7 @@ import { packSystem } from "../src/answerstyle";
 import { keepPicked } from "../src/answerwriter";
 import { startFrom } from "../src/askstart";
 import { bigStoriesTick } from "../src/bigstories";
-import { asksNews, dealMatch, dealTalk, EARLY, EVENT, bigSince, freshNote, freshOf, freshPlan, JUDGED, newsLines, partiesOf, recentNews, SINCE, sinceNote, SINCE_TITLE, whichNews, type News, type Side } from "../src/freshnews";
+import { asksNews, dealMatch, dealTalk, EARLY, EVENT, bigSince, freshNote, freshOf, freshPlan, JUDGED, newsLines, partiesOf, recentNews, SINCE, sinceNote, SINCE_TITLE, tradeNote, tradeSince, TRADE_TITLE, whichNews, type News, type Side } from "../src/freshnews";
 import { HOOPS_EVERY_S, hoopsTick } from "../src/kbhoops";
 import { buildIndex, nameNorm, type NameRow } from "../src/names";
 import { askFixture } from "./ask-fixture";
@@ -99,6 +99,14 @@ function d1(db: DatabaseSync): any {
     ok(!bigSince(steph, ["Golden State Warriors"], [{ ...trade, at: "2026-12-31T00:00:00Z" }], at).length, "nothing dated after now");
     const note = sinceNote(bigSince(steph, ["Golden State Warriors"], all, at)), head = packHeader({ plan: steph, built: at.toISOString(), season_start: "2026-10-20", subjects: [], passages: [], notes: [note], chars: 0, dropped: 0, ms: {} } as any);
     ok(note.title === SINCE_TITLE && /^- Dec 29: Wizards To Trade Anthony Davis To Warriors\. /.test(note.text) && /never doubt it/.test(note.text) && head.includes(`## ${SINCE_TITLE}`) && !/[\u2013\u2014]/.test(note.text), "the writer gets it with its date", note.text.slice(0, 200));
+    { // a trade that remade a team asked about, dated by the box scores (the Nuggets' real chapters of Dec 31 2026)
+      const ch = (kind: string, a: string, on: string[] = [], off: string[] = []) => ({ a, b: a, w: 1, l: 1, title: "", text: "", kind, on: on.map((name) => ({ pid: 1, espn: "1", name })), off: off.map((name) => ({ pid: 1, espn: "1", name })), heads: ["", ""], games: [] }) as any;
+      const den = { id: "7", abbr: "DEN", nick: "Nuggets", w: 20, l: 12, ch: [ch("start", "2026-10-21"), ch("trade", "2026-12-19", ["Derrick Jones", "Kris Dunn", "Rui"], ["Gordon"]), ch("run", "2026-12-26")], next: null }, quiet = { ...den, nick: "Spurs", ch: [ch("start", "2026-10-21")] };
+      const nug = P({ kind: "other", teams: ["Denver Nuggets"] }, "What do experts say about the Nuggets?"), got = tradeSince(nug, [den, quiet], at), tn = tradeNote(got);
+      ok(got.length === 1 && got[0].at === "2026-12-19" && got[0].left.join() === "Gordon", "the newest trade chapter of a team asked about, a quiet team none", got);
+      ok(!tradeSince(nug, [den], new Date("2027-02-10T15:00:00Z")).length && !tradeSince(nug, [den], new Date("2026-12-18T15:00:00Z")).length && !tradeSince(P({ kind: "rank", rank_pool: "players", rank_by: "best", teams: ["Denver Nuggets"] }, "Top 5 Nuggets"), [den], at).length, "not after 45 days, not before it, not for a ranking");
+      ok(tn.title === TRADE_TITLE && /^- The Nuggets made a trade, and their first game after it was Dec 19\. Arrived: Derrick Jones, Kris Dunn, Rui\. Left: Gordon\.\n/.test(tn.text) && /before the trade/.test(tn.text) && !/[\u2013\u2014]/.test(tn.text) && packHeader({ plan: nug, built: at.toISOString(), season_start: "2026-10-20", subjects: [], passages: [], notes: [tn], chars: 0, dropped: 0, ms: {} } as any).includes(`## ${TRADE_TITLE}`), "the picker and the writers get the date in words", tn.text.slice(0, 200));
+    }
     // a video known only by its title
     const was = offRules([3, 4], [4]), is = offRules([3, 4], [4], true);
     ok(/that bullet must name it/.test(was) && !/that bullet must name it/.test(is) && /no bullet of its own when another passage already covers that story/.test(is) && /Never end the answer on a video/.test(is) && /no reporter has said it/.test(is) && is.split("\n").length === was.split("\n").length, "a video known by its title is no point of its own, unless it is the only word on trouble", is.slice(0, 300)); }
