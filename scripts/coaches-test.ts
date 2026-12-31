@@ -2,7 +2,7 @@
 import * as fs from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { gunzipSync } from "node:zlib";
-import { coachesHtml, coachHtml, coachOf, coachPage, coachRow, placeSaid } from "../src/coachpage";
+import { coachesHtml, coachHtml, coachOf, coachPage, coachRow, placeSaid, coachFace } from "../src/coachpage";
 import { coachesOf, coachTick, readCoaches, sideOf, type GameIn, type Man } from "../src/coaches";
 import { coachFixture } from "./coaches-fixture";
 import { FONT_PATH, fontFile } from "../src/font";
@@ -58,7 +58,8 @@ const made = (night: string, home: string, away: string, h: ReturnType<typeof si
   // the real 30
   const d = coachFixture();
   const of = (id: string) => d.coaches.find((x) => x.id === id)!, html = await coachesHtml(d).text(), t = text(html);
-  ok(d.coaches.length === 30 && html.match(/<li data-o/g)?.length === 30 && t.indexOf("Splitter sends out five bench players at once") < t.indexOf("All 30 coaches") && /1 SK Steve Kerr Warriors 48 2 TI Tuomas Iisalo/.test(t) && !/undefined|NaN|null/.test(t), "all 30: stories, then one habit at a time", t.slice(0, 900));
+  ok(d.coaches.length === 30 && html.match(/<li data-o/g)?.length === 30 && t.indexOf("Splitter sends out five bench players at once") < t.indexOf("All 30 coaches") && /1 Steve Kerr Warriors 48 2 Tuomas Iisalo/.test(t) && !/undefined|NaN|null/.test(t), "all 30: stories, then one habit at a time", t.slice(0, 900));
+  ok(d.coaches.every((c) => coachFace(c, 36).includes("<img") || coachFace(c, 36).includes("/f/")) && text(coachFace({ id: "999999999", name: "New Man", team: "4" }, 36)).trim() === "NM", "all 30 are drawn, a new coach stands as his initials");
   ok(/data-o="3,3,5,1,99" data-p="3,3,5,1,0" data-v="39\|40%\|14 min\|6 min\|"/.test(html), "a line carries every habit, and says so where there are too few games");
   const page = async (id: string, rec: string | null = "20-13") => text(await coachHtml(d, of(id), rec).text()), red = await page("3024"), mitch = await page("4401170"), wood = await page("6398", "8-24");
   ok(red.includes("Redick almost always keeps Luka or Reaves on the floor Both rest at the same time for 1 minute a game.") && red.includes("Plays Luka for the whole 1st quarter") && red.includes("71% Ziaire Williams") && red.includes("100% Luka") && red.includes("16, was 22 minutes a game") && red.includes("Compare all 30 coaches"), "Redick's page", red);

@@ -1,13 +1,13 @@
 /**
  * The coaches on the pages: all 30 beside each other (/stats/coaches, his pick "1. Stories, then one habit at a time", Dec 31 2026), one coach (/coach/ESPN's id, his pick "1. Habits": what he does differently in words, no chart of a normal night), and his row on the team page.
  * The numbers, the words and who counts are src/coaches.ts; nothing is worked out here. It says what a coach does, never whether it is good: that waits for a summary of what experts think.
- * A coach stands as his initials on the team's color until he is drawn. Never clip art for him or for this part of the site ("These are all bad lol", his words on a play board, a whistle and arrows).
+ * A coach we have not drawn yet stands as his initials on the team's color. Never clip art for him or for this part of the site ("These are all bad lol", his words on a play board, a whistle and arrows).
  */
 import { HABITS, lastName, readCoaches, shown, type Coach, type Coaches, type CoachView, type Habit, type HabitRow, type Man } from "./coaches";
 import { STORY_PAGE_CSS } from "./changetable";
 import type { Env } from "./ingest";
 import { playerHref, teamHref } from "./links";
-import { duo, heroColors, poster } from "./playerart";
+import { coachPid, duo, hasPoster, heroColors, poster } from "./playerart";
 import { clockCss, day, ord, POSTER_CSS, POSTER_JS, top, typo } from "./posterpage";
 import { readRankings } from "./rankings";
 import { shortNames } from "./shortnames";
@@ -22,8 +22,8 @@ export const HABIT: Record<Habit, [name: string, means: string]> = {
   five: ["All five starters together", "Minutes a game with all five starters on the floor."], all: ["Five bench players at once", "Minutes a game with no starter on the floor."], none: ["Both top scorers resting", "Minutes a game with neither of his top two scorers on the floor."],
 };
 const initials = (n: string) => { const p = n.replace(/\./g, "").split(" "); return p[0][0] + p[p.length - 1][0]; };
-/** His picture: his initials for now. */
-export const coachFace = (c: Pick<Coach, "id" | "name" | "team">, size: number) => { const h = heroColors(c.team); return `<span class="cf" aria-hidden="true" style="width:${size}px;height:${size}px;background:${h.back};color:${h.ink};font-size:${size > 40 ? 18 : 14}px">${initials(c.name)}</span>`; };
+/** His drawing, or his initials on the team’s color until a new coach is drawn. */
+export const coachFace = (c: Pick<Coach, "id" | "name" | "team">, size: number) => { const pid = coachPid(c.id); if (hasPoster(pid)) return `<span class="cf">${poster({ pid, team: c.team }, size, true, true)}</span>`; const h = heroColors(c.team); return `<span class="cf" aria-hidden="true" style="width:${size}px;height:${size}px;background:${h.back};color:${h.ink};font-size:${size > 40 ? 18 : 14}px">${initials(c.name)}</span>`; };
 export const FACE_CSS = ".cf{flex:none;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-weight:700}";
 const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
 

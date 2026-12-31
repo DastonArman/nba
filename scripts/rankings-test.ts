@@ -7,7 +7,7 @@ import { STRIP_WIDTHS } from "../src/charts";
 import { notesOf, placed, rankTick, readRankings, tiedStretch, type RankedTeam } from "../src/rankings";
 import { awardsNow } from "./award-world";
 import { coachFixture } from "./coaches-fixture";
-import { buildPeople, mapSpots, peopleTick, readPeople, playersHtml, smallMap, statsHtml, statsPage, teamsHtml, viewPage, changedTile, coachTile, rimTile } from "../src/statspage";
+import { buildPeople, mapSpots, peopleTick, readPeople, playersHtml, smallMap, statsHtml, statsPage, teamsHtml, viewPage, changedTile, coachTile, rimTile, youngTile } from "../src/statspage";
 import { withSignIn } from "../src/signin";
 import { plainKey } from "../src/listfind";
 import { playerStories, TOLD_V, type Known } from "../src/playerstories";
@@ -179,7 +179,7 @@ const team = (place: number, rating: number, more: Partial<RankedTeam> = {}): Ra
     const font = `data:font/woff2;base64,${Buffer.from(await fontFile().arrayBuffer()).toString("base64")}`, data = process.argv[f + 2] ? JSON.parse(fs.readFileSync(process.argv[f + 2], "utf8")) : c;
     // beside the tab itself, its views: teams.html and players.html in the same folder
     const file = process.argv[f + 1], who = process.argv[f + 3] ? JSON.parse(fs.readFileSync(process.argv[f + 3], "utf8")) : people, put = async (name: string, r: Response) => fs.writeFileSync(name, (await r.text()).replaceAll(FONT_PATH, font));
-    await put(file, statsHtml(data, who, await awardsNow(), [{ title: "With and without", href: "/stats/with", pid: 244, without: 233, team: "13" }], [...changedTile({ stories: [1] } as any), ...rimTile({ men: [{ pid: 476, team: "24" }] } as any), ...coachTile(coachFixture())])); await put(file.replace(/[^/]+$/, "statsmore.html"), statsHtml(data, who, await awardsNow())); await put(file.replace(/[^/]+$/, "statsguest.html"), await withSignIn(statsHtml(data, who, await awardsNow()), false)); await put(file.replace(/[^/]+$/, "teams.html"), teamsHtml(data, ...made(data))); await put(file.replace(/[^/]+$/, "players.html"), playersHtml(data, { ...who, told: who.told?.list.length > 1 ? who.told : { v: TOLD_V, list: playerStories(REAL_MEN, 255) } }));
+    await put(file, statsHtml(data, who, await awardsNow(), [{ title: "With and without", href: "/stats/with", pid: 244, without: 233, team: "13" }], [...changedTile({ stories: [1] } as any), ...rimTile({ men: [{ pid: 476, team: "24" }] } as any), ...coachTile(coachFixture()), ...youngTile({ up: [{ pid: 113 }, { pid: 364 }, { pid: 524 }], list: [], men: [{ pid: 113, team: "6" }, { pid: 364, team: "25" }, { pid: 524, team: "27" }] } as any)])); await put(file.replace(/[^/]+$/, "statsmore.html"), statsHtml(data, who, await awardsNow())); await put(file.replace(/[^/]+$/, "statsguest.html"), await withSignIn(statsHtml(data, who, await awardsNow()), false)); await put(file.replace(/[^/]+$/, "teams.html"), teamsHtml(data, ...made(data))); await put(file.replace(/[^/]+$/, "players.html"), playersHtml(data, { ...who, told: who.told?.list.length > 1 ? who.told : { v: TOLD_V, list: playerStories(REAL_MEN, 255) } }));
   }
   console.log(fails ? `${fails} of ${n} failed` : `rankings: ${n} checks passed`); process.exit(fails ? 1 : 0);
 })();
