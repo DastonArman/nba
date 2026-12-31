@@ -45,7 +45,7 @@ export function poster(p: { pid: number | null | undefined; team: string | numbe
   return `<svg class="pl" viewBox="${close && him ? "5 2 90 90" : "0 0 100 100"}" width="${size}" height="${size}" style="background:${back};border-radius:${round ? "50%" : "0"};flex:none;min-width:0;padding:0;border-top:0" aria-hidden="true">${him ? drawn(p.pid!, jersey, false) : jerseyOnly(jersey)}</svg>`;
 }
 /** Two men in the spot one takes, neither in front of the other ("not one guy blocked", his words on the page before tip, Dec 30 2026): the first top left, the second bottom right. (his pick "1. Two faces", Dec 30 2026, for a team's reason nobody carried alone, after "that generic image sucks to see"). */
-export const duo = (a: number | null | undefined, b: number | null | undefined, team: string | number | null | undefined): string => `<span class="pl2">${poster({ pid: a, team }, 28, true, true)}${poster({ pid: b, team }, 28, true, true)}</span>`;
+export const duo = (a: number | null | undefined, b: number | null | undefined, team: string | number | null | undefined, /** makes a picture open his page (`goFace`) */ go: (pid: number | null | undefined, svg: string) => string = (_, s) => s): string => `<span class="pl2">${go(a, poster({ pid: a, team }, 28, true, true))}${go(b, poster({ pid: b, team }, 28, true, true))}</span>`;
 
 /**
  * The top of a player's or team's page is one big block of the team's color. Where a poster stands on gray, the block takes the team's main color instead (his pick, Dec 28 2026: "Team's main color, not gray"),

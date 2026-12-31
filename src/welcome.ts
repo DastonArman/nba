@@ -136,7 +136,7 @@ export async function readWelcome(env: Env, now = new Date()): Promise<Poster[] 
 /* ---------- the page ---------- */
 function pieceHtml(p: Piece, href = ""): string {
   if (p.kind === "games") { const spare = p.games.length > 2 ? p.games.find((g) => !href.endsWith(`/${g.id}`)) : null; // on a very short screen one game gives way, never the one named above
-    return p.games.map((g) => `<div class="wg${g === spare ? " xs" : ""}"><time>${esc(tipShort(g.start))}</time><span>${tipLine(g, "away", g.stars.away)}${tipLine(g, "home", g.stars.home)}</span>${lionMark}</div>`).join(""); }
+    return p.games.map((g) => `<div class="wg${g === spare ? " xs" : ""}"><time>${esc(tipShort(g.start))}</time><span>${tipLine(g, "away", g.stars.away, "", null)}${tipLine(g, "home", g.stars.home, "", null)}</span>${lionMark}</div>`).join(""); }
   if (p.kind === "final") { const line = rowLine({ id: `w${p.id}`, state: "post", away: p.away as Side, home: p.home as Side, why: { diff: p.diff } as never }, 84), k = p.luck, tr = (s: "home" | "away") => `<tr><th scope="row">${esc(nick(p[s]))}</th><td>${p[s].score}</td>${k ? `<td>${k[s]}</td>` : ""}</tr>`;
     return `${line}<table><tr><td></td><th scope="col">Final</th>${k ? `<th scope="col">Shooting luck-adjusted</th>` : ""}</tr>${tr("away")}${tr("home")}</table>`; }
   if (p.kind === "takes") return `${p.takes.map((t) => `<p class="ws"><b>${esc(t.name)}</b><span>${typo(t.says)}</span></p>`).join("")}<p class="wn">${typo(p.note)}</p>`;

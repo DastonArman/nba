@@ -2,6 +2,29 @@
  "bar": 2,
  "parts": [
   {
+   "id": "nametap",
+   "name": "A player's name or picture opens his page",
+   "kind": "page",
+   "state": "not checked",
+   "bar": 1,
+   "estimates": [],
+   "daston": [
+    {
+     "day": "2026-12-31",
+     "words": "I want that generally applied throughout the app btw. Player names should go to their player page so someone can understand who the player is",
+     "about": "the ask, after \"When you tap in a player name or their photo outline, can that open up their player page?\""
+    }
+   ],
+   "next": "Names inside answers on Ask, which the phone draws itself. Taps on a real iPhone: do names on home's rows get hit when the game was meant?",
+   "files": [
+    "src/nametap.ts"
+   ],
+   "pages": [],
+   "tests": [
+    "scripts/nametap-test.ts"
+   ]
+  },
+  {
    "id": "alerts",
    "name": "Phone alerts: clutch time in marked games, 45 points, comebacks from 25 down",
    "kind": "page",
