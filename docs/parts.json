@@ -581,7 +581,7 @@
    "state": "meets",
    "bar": 1,
    "checked": "2026-12-31",
-   "proof": "Every word read on the 15 real games of Dec 29 and 30. Drawn at 390 and 320 px: a big favorite, a coin flip with five men out, and after the game. A fresh reader read two rounds of mocks; fixed after it: the stars carry their names, a question about the Heat shows a man of the Heat, places say out of 30.",
+   "proof": "Every word read on the 15 real games of Dec 29 and 30. Drawn at 390 and 320 px: a big favorite, a coin flip with five men out, and after the game. A fresh reader read two rounds of mocks; fixed after it: the stars carry their names, a question about the Heat shows a man of the Heat, places say out of 30. Another read the built page: a coin flip between unequal teams now says it is the home court, a star in doubt is named on top, and a question about what the favorite does best is asked of the other team.",
    "estimates": [
     {
      "what": "When an end counts as better: 1.5 points per 100 possessions and four places; a missing man is named from two points a night",
@@ -589,7 +589,7 @@
      "ends": "Read the pages of 20 more games and move what reads wrong"
     }
    ],
-   "next": "A question about something the favorite does well nearly answers itself: say what it is worth tonight, or ask about the other team first.",
+   "next": "After a game the answers stand on the game's page and not here: put them under each question.",
    "daston": [
     {
      "day": "2026-12-31",
