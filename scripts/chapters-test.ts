@@ -33,7 +33,7 @@ const d1 = (db: DatabaseSync): any => { const st = (q: string, a: any[] = []): a
     ok(L.map((g) => g[0]).join() === G.map((g: any) => g[0]).join() && s.ch.every((c) => c.w + c.l === c.games.length && c.w === c.games.filter((g) => g[4] > g[5]).length) && s.w === s.ch.reduce((a, c) => a + c.w, 0), `${s.nick}: every game once, records add up`);
     for (const c of s.ch) {
       ok(!/undefined|NaN|null|—|–|because|  /.test(c.title + c.text) && c.title && c.text && c.on.length && [...c.on, ...c.off].every((f) => f.name && f.pid), `${s.nick}: words and faces`, c);
-      const by = /(outscored teams|were outscored) by (\d+) point/.exec(c.text); if (by) ok(Math.abs(c.games.reduce((a, g) => a + g[4] - g[5], 0) / c.games.length - (by[1] === "were outscored" ? -1 : 1) * +by[2]) <= 0.501, `${s.nick}: the points a game`, c.text);
+      const by = /(outscored teams|were outscored|been outscored) by (\d+) point/.exec(c.text); if (by) ok(Math.abs(c.games.reduce((a, g) => a + g[4] - g[5], 0) / c.games.length - (by[1] === "outscored teams" ? 1 : -1) * +by[2]) <= 0.501, `${s.nick}: the points a game`, c.text);
       if (c.kind === "out") ok(c.off.length && c.games.filter((g) => g[6] === c.off[0].name).length <= c.games.length * 0.1, `${s.nick}: a man who is out isn't in it`, c);
       if (c !== s.ch[s.ch.length - 1]) ok(!/^Since|are doing|They are|have played/.test(c.title + c.text), `${s.nick}: a chapter that is over is told in the past`, c);
     }
@@ -50,7 +50,7 @@ const d1 = (db: DatabaseSync): any => { const st = (q: string, a: any[] = []): a
   // the pages
   for (const s of all) { const t = text(renderSeason(s, now)); ok(s.ch.every((c) => t.includes(`${c.w}-${c.l}`)) && !/undefined|NaN|null/.test(t), `${s.nick}: the page`); }
   const h = renderSeason(T.DET, now); ok(h.indexOf("Since Duren came back") < h.indexOf("Before Cade was out") && (h.match(/<details/g) ?? []).length === 3 && h.includes('href="/game/') && text(h).includes("Led them") && text(h).includes("All 16 games"), "newest on top, both faces named, the games under each");
-  ok(chapterBlock(T.DET).includes('href="/team/det/season"') && chapterBlock(null) === "" && text(chapterBlock(T.OKC)).includes("Without Chet and J-Dub"), "the newest one on the team's page");
+  ok(chapterBlock(T.DET).includes('href="/team/det/season"') && chapterBlock(null) === "" && text(chapterBlock(T.OKC)).includes("Without Chet and J-Dub") && T.OKC.ch[0].text.includes("like a top 10 team") && !text(chapterBlock(T.OKC)).includes("like a"), "the newest one on the team's page");
 
   // the cron, on a copy of both databases
   const s = new DatabaseSync(":memory:"), k = new DatabaseSync(":memory:"); for (const m of fs.readdirSync("stats/migrations").sort()) s.exec(fs.readFileSync("stats/migrations/" + m, "utf8")); k.exec("CREATE TABLE kb_report (key TEXT PRIMARY KEY, value TEXT); CREATE TABLE jobs_settings (key TEXT PRIMARY KEY, value TEXT)"); for (const q of REPORT_DDL) k.exec(q);

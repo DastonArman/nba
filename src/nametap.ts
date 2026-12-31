@@ -87,7 +87,7 @@ export function namesIn(text: string, q = "", pid: number | null = null): Record
 }
 
 /** Pages whose names are links: everything about basketball. Not Ask (it draws its answers on the phone: `namesIn`), signing in or the account. */
-const PAGES = /^\/(?:games(?:\/[\d-]+)?|game\/\d+|news(?:\/\w+)?|hurt|brief(?:\/.*)?|stats(?:\/\w+)?|award\/\w+|player\/\d+|team\/\w+|pair\/[\d-]+|item\/.+)?$/, PARTS = /^\/api\/live\/(?:board|week|game\/\d+)$/;
+const PAGES = /^\/(?:games(?:\/[\d-]+)?|game\/\d+|news(?:\/\w+)?|hurt|idea(?:\/[\d-]+)?|brief(?:\/.*)?|stats(?:\/\w+)?|award\/\w+|player\/\d+|team\/\w+|pair\/[\d-]+|item\/.+)?$/, PARTS = /^\/api\/live\/(?:board|week|game\/\d+)$/;
 export const hasNames = (path: string) => PAGES.test(path) || PARTS.test(path);
 /** The answer with its names linked. Only what is inside <main> on a whole page. */
 export async function withNames(r: Response, path: string): Promise<Response> {

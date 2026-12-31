@@ -69,7 +69,11 @@ async function livePages() {
   const c = await browser.newContext({ viewport: { width: 390, height: 844 } }); await c.addCookies([{ name: "seen", value: "1", url: SITE }]); const p = await c.newPage(), hrefs = async (path, css) => { await p.waitForTimeout(2000); const r = await p.goto(SITE + path); if (!r?.ok()) throw new Error(`${path} answered ${r?.status()}`); return p.evaluate((q) => [...new Set([...document.querySelectorAll(q)].map((a) => a.getAttribute("href")))], css); };
   await hrefs("/", "a"); const over = await p.evaluate(() => [...document.querySelectorAll(".ongame")].filter((e) => /^\s*Final/.test(e.innerText)).map((e) => e.querySelector('a[href^="/game/"]')?.getAttribute("href")).filter(Boolean));
   const men = await hrefs("/stats/players", 'a[href^="/player/"]'), teams = await hrefs("/stats/teams", 'a[href^="/team/"]'); await c.close();
+<<<<<<< HEAD
   const l = ["/", "/news", "/news/happened", "/news/hurt", "/news/said", "/hurt", "/brief", "/stats", "/stats/teams", "/stats/players", "/stats/with", "/stats/changed", "/stats/rim", "/stats/chapters", "/stats/awards", "/ask", ...over.slice(0, 2), ...men.slice(0, 4), ...teams.filter((_, i) => i % 8 === 0), ...teams.slice(0, 2).map((t) => `${t}/season`)];
+=======
+  const l = ["/", "/news", "/news/happened", "/news/hurt", "/news/said", "/hurt", "/idea", "/brief", "/stats", "/stats/teams", "/stats/players", "/stats/with", "/stats/changed", "/stats/rim", "/stats/awards", "/ask", ...over.slice(0, 2), ...men.slice(0, 4), ...teams.filter((_, i) => i % 8 === 0)];
+>>>>>>> origin/main
   console.log(`${l.length} pages of the real site: ${l.join(" ")}`); return l.map((x) => SITE + x);
 }
 /** Flaws somebody is fixing right now, so they don't block everyone else. Each says who and since when; take it out when it no longer finds anything. */
