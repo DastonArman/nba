@@ -8,7 +8,7 @@ import { renderBoard, renderGame } from "../src/live";
 import { nightStories, nightStoriesTick, storiesIn, storiesMorning, storiesTonight, storyOf } from "../src/nightstories";
 let bad = 0, n = 0; const ok = (c: unknown, m: string, x: unknown = "") => { n++; if (!c) { bad++; console.error("FAIL", m, x); } }, is = (a: unknown, b: unknown, m: string) => ok(a === b, m, `got ${a}, not ${b}`);
 
-const T: Record<string, [string, string]> = { Pacers: ["11", "Indiana Pacers"], Clippers: ["12", "LA Clippers"], "76ers": ["20", "Philadelphia 76ers"], Kings: ["23", "Sacramento Kings"], Mavericks: ["6", "Dallas Mavericks"], Heat: ["14", "Miami Heat"], Thunder: ["25", "Oklahoma City Thunder"], Bucks: ["15", "Milwaukee Bucks"], Magic: ["19", "Orlando Magic"], Hornets: ["30", "Charlotte Hornets"], Spurs: ["24", "San Antonio Spurs"], Timberwolves: ["16", "Minnesota Timberwolves"], Cavaliers: ["5", "Cleveland Cavaliers"], Warriors: ["9", "Golden State Warriors"] };
+const T: Record<string, [string, string]> = { Hawks: ["1", "Atlanta Hawks"], Nuggets: ["7", "Denver Nuggets"], Pacers: ["11", "Indiana Pacers"], Clippers: ["12", "LA Clippers"], "76ers": ["20", "Philadelphia 76ers"], Kings: ["23", "Sacramento Kings"], Mavericks: ["6", "Dallas Mavericks"], Heat: ["14", "Miami Heat"], Thunder: ["25", "Oklahoma City Thunder"], Bucks: ["15", "Milwaukee Bucks"], Magic: ["19", "Orlando Magic"], Hornets: ["30", "Charlotte Hornets"], Spurs: ["24", "San Antonio Spurs"], Timberwolves: ["16", "Minnesota Timberwolves"], Cavaliers: ["5", "Cleveland Cavaliers"], Warriors: ["9", "Golden State Warriors"] };
 const man = (side: string, name: string, pts: number, reb = 4, ast = 3, id = name) => ({ id, name, full: name, side, min: 35, pts, reb, ast, oreb: 0, stl: 0, blk: 0, to: 0, pf: 0, fgm: 0, fga: 0, tpm: 0, tpa: 0, ftm: 0, fta: 0, pm: 0 });
 /** `d` = seconds and home lead. */
 const game = (id: string, away: string, a: number, home: string, h: number, d: string, players: unknown[] = [], period = 4): any => ({ id, start: "2026-12-30T00:00Z", state: "post", period, away: { id: T[away][0], name: T[away][1], short: away, abbr: "", score: a, record: "", color: "" }, home: { id: T[home][0], name: T[home][1], short: home, abbr: "", score: h, record: "", color: "" }, why: { diff: d.split(" ").map((p) => p.split(":").map(Number)).map(([x, y]) => ({ x, y })), line: [] }, players });
@@ -51,6 +51,10 @@ const all = [okc, mavs, sixers, pacers, hornets], margins = new Map([["13", 7.99
     ok(s.side === (page.home.score > page.away.score ? "home" : "away") || !night.includes("Thanks to:"), `${what}: the winner's reasons aren't given to the loser`);
   }
   is(storyOf(game("9", "Heat", 100, "Kings", 104, "0:0 100:3 2880:4"), 3), null, "no tile, no story"); 
+}
+{ // who stands on a comeback's tile: Hawks at Nuggets, Dec 17 2026, where 12 points, 11 rebounds, 8 assists and 5 steals beat 32 points by a hair of game score
+  const d = { ...man("away", "Daniels", 12, 11, 8), oreb: 5, stl: 5, fgm: 5, fga: 9, ftm: 2, fta: 2, pf: 3 }, a = { ...man("away", "Alexander-Walker", 32, 4, 4), blk: 1, to: 3, pf: 2, fgm: 10, fga: 23, ftm: 7, fta: 7 };
+  is(storyOf(game("21", "Hawks", 122, "Nuggets", 115, "0:0 1140:19 2178:-1 2880:-7", [d, a]), undefined)?.man, "Alexander-Walker", "a man far from his team's top scorer doesn't stand for the comeback");
 }
 { // the page at night
   const h = storiesTonight(all, 5, margins, { Flagg: 113 }); ok(h.includes("Tonight’s biggest stories") && (h.match(/<a href="\/game\/\d+" style="background:/g) ?? []).length === 3 && h.includes('href="/game/13"') && h.includes("39\u2011point triple-double"), "three tiles that open their games"); ok(h.includes("/f/player-113-"), "a face for a man who is drawn");

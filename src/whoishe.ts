@@ -76,6 +76,7 @@ export function whatHeDoes(f: Facts): string {
 }
 
 const PRIZE: Record<string, string> = { MVP: "MVP", ROY: "Rookie of the Year", DPOY: "Defensive Player of the Year", MIP: "Most Improved Player", "6MOY": "Sixth Man of the Year" };
+const ALLSTARS_FROM = Math.min(...HONORS.filter((h) => h.what === "allstar").map((h) => h.year));
 /** The second sentence: the biggest true reason people know him, or how long he has been around. Empty after a trade, whose own line says what is new, unless there is a real reason. */
 export function whyKnown(f: Facts): string {
   const k = f.known, last = +f.season.slice(0, 4), when = f.late ? `in ${last}` : "last season", run = (y: number[]) => { let s = last; while (y.includes(s - 1)) s--; return y.includes(last) ? s : 0; };
@@ -83,12 +84,13 @@ export function whyKnown(f: Facts): string {
   if (best.length) return `The favorite for ${best.slice(0, 2).map((r) => PRIZE[r.key]).join(" and ")}.`;
   const near = races.find((r) => r.now >= 0.15); if (near) return `In the running for ${PRIZE[near.key]}.`;
   if (k.allnba.includes(last)) return `Voted one of the league’s 15 best ${when}.`;
-  const s = run(k.allstar); if (s) return s < last ? `An All-Star every year since ${s}.` : `An All-Star ${when}.`;
+  // our lists begin in 2023, and "since 2023" is wrong for a man who was one long before it (Curry, Giannis: seen on the live site)
+  const s = run(k.allstar), years = last - s + 1; if (s) return s === ALLSTARS_FROM ? `An All-Star the last ${["", "", "two", "three", "four", "five", "six", "seven", "eight", "nine"][years] ?? years} years.` : s < last ? `An All-Star every year since ${s}.` : `An All-Star ${when}.`;
   if (f.first) return "In his first NBA season.";
   if (f.moved) return "";
   const old = k.clubs.filter((c) => c.y < f.season), prev = old[old.length - 1], here = (y: string) => old.some((c) => c.y === y && c.nick === f.club);
   if (prev && !here(prev.y)) return `Came over from the ${prev.nick} this season.`;
-  if (k.allstar.length) return `An All-Star in ${Math.max(...k.allstar)}.`;
+  if (k.allstar.length) return `${k.allstar.length > 1 || k.allstar[0] === ALLSTARS_FROM ? "Last an" : "An"} All-Star in ${Math.max(...k.allstar)}.`;
   let from = f.season; for (const y of [...new Set(old.map((c) => c.y))].sort().reverse()) { if (!here(y)) break; from = y; }
   const since = +from.slice(0, 4) + (old.some((c) => c.y === from && c.nick !== f.club) ? 1 : 0); // came partway through that season
   if (last - since >= 4) return `With the ${f.club} since ${since}.`;

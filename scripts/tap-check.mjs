@@ -8,7 +8,7 @@
  * and what is above it must stay. A button that does one thing and goes away ("Go deeper") has nothing to undo. Skipped: the "12s ago" clock, links, disabled buttons, buttons that send a form, and ones that open the slide-up card, which covers the page on purpose.
  */
 import { pathToFileURL, fileURLToPath } from "node:url";
-import { launch, open as visit } from "./browser.mjs";
+import { engine, launch, open as visit } from "./browser.mjs";
 
 /** Runs in the page. `window.__tap` numbers the controls, takes a picture of where every element is, and says what the control's state is. */
 const setup = () => {
@@ -44,22 +44,28 @@ const setup = () => {
 const args = process.argv.slice(2), self = args[0] === "--self", pages = self ? [fileURLToPath(new URL("fixtures/tap-shift.html", import.meta.url))] : args;
 if (!pages.length) { console.log("Give it a page."); process.exit(2); }
 const browser = await launch(), found = new Map(); let taps = 0;
+// In Safari's engine 8: on GitHub's machine 16 still kept one page from opening in 30 seconds (Dec 31 2026).
 // At most 16 pages at a time: all of them at once (136 on Dec 29 2026) made Safari's engine take over 30 seconds to open the last ones, which failed the check for no fault of the page
 const jobs = [320, 390].flatMap((width) => pages.map((p) => [width, p])), check = async ([width, p]) => {
-  const page = await browser.newPage({ viewport: { width, height: 740 }, hasTouch: true, reducedMotion: "reduce" }), url = /^https?:/.test(p) ? p : pathToFileURL(p).href;
-  const open = async () => { await visit(page, url); await page.evaluate(setup); };
-  await open(); const n = await page.evaluate(() => __tap.count());
-  for (let i = 0; i < n; i++) for (const low of [false, true]) {
+  const page = await browser.newPage({ viewport: { width, height: 740 }, hasTouch: true, reducedMotion: "reduce" }); page.setDefaultNavigationTimeout(90_000); const url = /^https?:/.test(p) ? p : pathToFileURL(p).href;
+  const open = async () => { await visit(page, url); await page.evaluate(setup); await page.evaluate(() => { __tap.at = []; addEventListener("click", () => __tap.at.push(performance.now()), true); }); };
+  await open(); const n = await page.evaluate(() => __tap.count()); let late = 0;
+  for (let i = 0; i < n; i++) for (const low of [false, true]) for (let again = true; again; ) {
+    again = false;
     const c = await page.evaluate((i) => __tap.info(i), i); if (!c) continue; if (!(await page.evaluate(([i, low]) => __tap.place(i, low), [i, low]))) continue; await page.waitForTimeout(50); // a bar that answers the scroll is there before the tap, so it is not the tap that moved it
     const at = await page.evaluate(([i, low]) => __tap.place(i, low), [i, low]); if (!at) continue;
     const say = (what) => { const k = `${p.split("/").pop()}: ${c.kind} "${c.label}": ${what}`; found.set(k, (found.get(k) ?? new Set()).add(`${width}${low ? " low" : ""}`)); };
     taps++; await page.mouse.click(at.x, at.y); await page.waitForTimeout(60); let bad = c.kind === "carry" ? [] : await page.evaluate(([a, p]) => __tap.moved(a, p), [c.kind === "toggle", at]); bad.forEach(say);
-    if (c.kind !== "switch") { await page.mouse.click(at.x, at.y); await page.waitForTimeout(60); const s = await page.evaluate(() => __tap.state()); if (s !== c.state) { say("a second tap in the same spot does not undo it"); bad = ["x"]; } else (await page.evaluate(([a, p]) => __tap.moved(a, p), [c.kind !== "more", at])).forEach((x) => say(`after undoing, ${x}`)); }
-    if (bad.length || c.kind === "switch" || page.url() !== url) await open();
+    if (c.kind !== "switch") { await page.mouse.click(at.x, at.y);
+      // home takes a second tap as "undo" for 0.7 s (LIST_JS). GitHub's busy machine was sometimes slower than that in Safari's engine (Dec 31 2026), which tests something else: then the same two taps are tried again. What counts is when the page gets to each tap, not when it was made: home measures it that way too, and on a busy machine a tap waits its turn. The third time counts whatever it is
+      if (c.kind === "carry" && late < 2 && (await page.evaluate(() => __tap.at.at(-1) - __tap.at.at(-2))) > 600) { late++; again = true; taps--; await open(); continue; } late = 0;
+      await page.waitForTimeout(60); const s = await page.evaluate(() => __tap.state()); if (s !== c.state) { say("a second tap in the same spot does not undo it"); bad = ["x"]; } else (await page.evaluate(([a, p]) => __tap.moved(a, p), [c.kind !== "more", at])).forEach((x) => say(`after undoing, ${x}`)); }
+    // a drawn page has no site behind it, so 20 seconds after it opens it says "No signal": start over before that
+    if (bad.length || c.kind === "switch" || page.url() !== url || (await page.evaluate(() => performance.now())) > 1e4) await open();
   }
   await page.close();
 };
-await Promise.all(Array.from({ length: 16 }, async () => { for (let j; (j = jobs.shift()); ) await check(j); }));
+await Promise.all(Array.from({ length: engine === "webkit" ? 8 : 16 }, async () => { for (let j; (j = jobs.shift()); ) await check(j); }));
 await browser.close();
 for (const [k, w] of found) console.log(`${k} (${[...w].join(", ")} px)`);
 if (self) {
