@@ -18,7 +18,7 @@ import { headline, INSIGHTS_V } from "../src/insights";
 import { pairPage } from "../src/pairpage";
 import { isReal, type Pairs } from "../src/pairs";
 import { POSTER_CSS } from "../src/posterpage";
-import { bestAndWorst, renderTeam, teamGameStats, teamPage, teamView } from "../src/teampage";
+import { bestAndWorst, renderTeam, teamGameStats, teamPage, teamView, whyPage } from "../src/teampage";
 import { placeMark, pctMark } from "../src/charts";
 import { placeOf, teamNumbers } from "../stats/src/teamnums";
 import { MARKS_V } from "../stats/src/seasonmarks";
@@ -89,6 +89,8 @@ function world() {
   return { k, s, put, env: { DB: d1(k), STATS_DB: d1(s), TEST_COPY: "1", SESSION_SECRET: "s" } as any };
 }
 
+/** With last season's places, which the Mavs' poster needs. */
+const upWorld = () => { const w = world(), s = Object.fromEntries([["off", 27], ["def", 20], ["oreb", 26], ["otov", 28]].map(([x, n]) => [x, [0, n]])); w.s.prepare("INSERT INTO team_marks SELECT '2025-26', team_id, 'x', ? FROM teams").run(JSON.stringify({ gp: 82, of: 30, s })); return w; };
 /** A page without the cards its taps open. */
 const plain = (h: string) => h.replace(/<template>[\s\S]*?<\/template>/g, "");
 (async () => {
@@ -170,6 +172,10 @@ const plain = (h: string) => h.replace(/<template>[\s\S]*?<\/template>/g, "");
   s.exec("INSERT INTO team_marks SELECT '2025-26', team_id, 'x', '{\"gp\":82,\"of\":30,\"s\":{\"off\":[117.1,9],\"def\":[109.6,2]}}' FROM teams"); const two = renderTeam((await teamView(env, "DET", now))!); ok(two.includes("2025-26, 82 games") && two.indexOf("2025-26, 82") > two.indexOf("2026-27, "), "past seasons under this one"); s.exec("DELETE FROM team_marks");
   put("rankings:latest", { v: 1, season: "2026-27", through: "2026-12-27", since: null, teams: [] }); k.exec("DELETE FROM kb_report WHERE key IN ('stars:now','games:next')");
   const bare = renderTeam((await teamView(env, "DET", now))!); s.exec("DELETE FROM season_marks"); ok(!/NaN|undefined|null/.test(renderPlayer((await playerView(env, "5041939", now))!)), "a player before anything is worked out"); ok(!/NaN|undefined|null/.test(bare) && bare.includes("Who plays") && /\d+-\d+/.test(bare), "nothing saved yet: still a page");
+  // why the Mavs are up (src/teamwhy.ts), through the page's own reads: the poster takes the place of the headline, the lines and the chapter block, and opens a page
+  { const w = upWorld();
+    const v = (await teamView(w.env, "DAL", now))!, P = renderTeam(v), W = await (await whyPage(w.env, "dal", now)).text(); console.log("  why the Mavs:", v.why?.title, "|", JSON.stringify(v.seasons.at(-1)!.m.s, ["off", "def", "oreb", "otov"]), v.men.map((m) => m.pid).join());
+    ok(v.why && P.includes('href="/team/dal/why"') && P.indexOf('class="wy') > P.indexOf('class="trio') && W.includes("Will it last?") && W.includes('href="/team/dal/season"'), "a poster says why, and its page opens"); }
   const w2 = world(); w2.k.exec("DELETE FROM game_reports"); const empty = renderTeam((await teamView(w2.env, "DET", now))!); ok(!/NaN|undefined|null|Infinity/.test(empty), "before the first game: still a page");
   ok((await teamPage(env, "zzz", now)).status === 404 && (await playerPage(env, "1", now)).status === 404 && (await playerPage(env, "1;x", now)).status === 404, "a made-up address is said to be one");
 
@@ -206,7 +212,7 @@ const plain = (h: string) => h.replace(/<template>[\s\S]*?<\/template>/g, "");
     w.k.prepare("INSERT INTO kb_report VALUES ('chapters:latest', ?)").run(fs.readFileSync("scripts/fixtures/chapters-two.json", "utf8"));
     for (let y = 2000; y < 2021; y++) os.prepare("INSERT INTO season_marks VALUES (?,143,'x',?)").run(`${y}-${String(y + 1).slice(2)}`, JSON.stringify(X.marks.find((m: any) => m[1] === 143 && m[0] === "2023-24")[2])); os.exec("UPDATE players SET birth_date = '1981-10-01' WHERE player_id = 143"); // a career of 27 seasons, for the look only
     const pics = async (h: string) => { for (const m of new Set(h.match(/\/f\/player-[\w-]+\.webp/g) ?? [])) h = h.replaceAll(m, `data:image/webp;base64,${fs.readFileSync("public" + m).toString("base64")}`); return h.replaceAll(FONT_PATH, font); };
-    for (const [f, r] of [["player", await playerPage(v, "5041939", now)], ["playerhurt", await playerPage(v, "4432166", now)], ["playerplain", await playerPage(v, "4278562", now)], ["team", await teamPage(v, "DET", now)], ["teamplain", await teamPage(v, "SAC", now)], ["teamtwo", await teamPage(v, "DAL", now)], ["playerlong", await playerPage(old, "4432166", now)], ["pair", await pairPage(v, "3945274", "4066457", now)], ["pairfew", await pairPage(v, "3032977", "4066261", now)], ["playervisitor", await withSignIn(await playerPage(v, "5041939", now), false)], ["teamvisitor", await withSignIn(await teamPage(v, "DET", now), false)]] as const) { let h = await pics(await r.text()); if (f === "teamvisitor") { const was = h; h = h.replace("<b>Cade</b>", "<b>Bartholomew Cunningham</b>").replace(/<b class="pl"[^>]*>#\d+<\/b>(?=<small>Neither)/, '<b class="nn">–</b>'); if (h === was) throw new Error("the team page has no trio to lengthen"); } fs.writeFileSync(`${dir}/${f}.html`, h); } // one long name and one place nobody can know, so the line-up check sees both
+    for (const [f, r] of [["player", await playerPage(v, "5041939", now)], ["playerhurt", await playerPage(v, "4432166", now)], ["playerplain", await playerPage(v, "4278562", now)], ["team", await teamPage(v, "DET", now)], ["teamplain", await teamPage(v, "SAC", now)], ["teamtwo", await teamPage(v, "DAL", now)], ["teamup", await teamPage(upWorld().env, "DAL", now)], ["teamupwhy", await whyPage(upWorld().env, "DAL", now)], ["playerlong", await playerPage(old, "4432166", now)], ["pair", await pairPage(v, "3945274", "4066457", now)], ["pairfew", await pairPage(v, "3032977", "4066261", now)], ["playervisitor", await withSignIn(await playerPage(v, "5041939", now), false)], ["teamvisitor", await withSignIn(await teamPage(v, "DET", now), false)]] as const) { let h = await pics(await r.text()); if (f === "teamvisitor") { const was = h; h = h.replace("<b>Cade</b>", "<b>Bartholomew Cunningham</b>").replace(/<b class="pl"[^>]*>#\d+<\/b>(?=<small>Neither)/, '<b class="nn">–</b>'); if (h === was) throw new Error("the team page has no trio to lengthen"); } fs.writeFileSync(`${dir}/${f}.html`, h); } // one long name and one place nobody can know, so the line-up check sees both
   }
   ok(beside("Shai Gilgeous-Alexander", "31 points a game") === '<span class="lg">31 points</span>' && beside("Alex Caruso", "9 points a game") === "<span>9 points a game</span>", "a long name is never cut in the bar", beside("Shai Gilgeous-Alexander", "31 points a game"));
   console.log(fails ? `${fails} of ${n} failed` : `pages: ${n} checks passed`); process.exit(fails ? 1 : 0);

@@ -100,7 +100,7 @@ import { bestPage } from "./bestpage";
 import { changedPage } from "./changedpage";
 import { youngTick } from "./young";
 import { youngPage } from "./youngpage";
-import { teamPage } from "./teampage";
+import { teamPage, whyPage } from "./teampage";
 import { bestTick } from "./bestfive";
 import { nightStoriesTick } from "./nightstories";
 import { gameNewsTick } from "./gamenews";
@@ -381,6 +381,7 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
     const pp = url.pathname.match(/^\/player\/(\d{1,12})$/); if (pp) return playerPage(env, pp[1]);
     const tp = url.pathname.match(/^\/team\/([a-z]{2,4})$/i); if (tp) return teamPage(env, tp[1]);
     const ts = url.pathname.match(/^\/team\/([a-z]{2,4})\/season$/i); if (ts) return seasonPage(env, ts[1]);
+    const ty = url.pathname.match(/^\/team\/([a-z]{2,4})\/why$/i); if (ty) return whyPage(env, ty[1]);
     const pr = url.pathname.match(/^\/pair\/(\d{1,12})-(\d{1,12})$/); if (pr) return pairPage(env, pr[1], pr[2]);
     if (url.pathname === "/stats/with") return withPage(env);
     if (url.pathname === "/stats/chapters") return chaptersPage(env);
