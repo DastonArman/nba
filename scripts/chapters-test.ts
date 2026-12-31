@@ -42,7 +42,9 @@ const d1 = (db: DatabaseSync): any => { const st = (q: string, a: any[] = []): a
       if (c !== s.ch[s.ch.length - 1]) ok(!/^Since|are doing|They are|have played/.test(c.title + c.text), `${s.nick}: a chapter that is over is told in the past`, c);
     }
   }
-  ok(r.league.length === 30 && r.league.every((x, i, l) => !i || l[i - 1].a >= x.a) && r.league.every((x) => x.title === last(x.abbr).title && x.w === last(x.abbr).w), "the list of thirty says what each season's page says, newest change first");
+  ok(r.league.length === 30 && r.league.every((x, i, l) => !i || l[i - 1].w / (l[i - 1].w + l[i - 1].l) >= x.w / (x.w + x.l)) && r.league.every((x) => x.kind === last(x.abbr).kind && x.w === last(x.abbr).w && x.w + +(x.was ?? "0-0").split("-")[0] === T[x.abbr].w), "the list of thirty says what each season's page says, best record since then first");
+  { const line = (t: string) => { const x = r.league.find((q) => q.abbr === t)!; return `${x.line} ${x.w}-${x.l} ${x.was}`; }, h = text(await leagueHtml(r.league).text()); ok(line("SA") === "Without Fox since Dec 13 9-1 20-6" && line("GS") === "Steph back since Dec 7 5-7 11-10" && line("NO") === "With MPJ since Dec 13 1-9 7-18" && line("OKC") === "Without Chet and J-Dub most of the season 19-14 null", "one line a team, the same shape in a group", ["SA", "GS", "NO", "OKC"].map(line));
+    ok(["Missing a star", "A star is back", "After a trade", "On a streak", "After a streak", "No injury or trade"].every((x, i, l) => h.indexOf(x) > (i ? h.indexOf(l[i - 1]) : 0)) && (h.match(/ before| all season/g) ?? []).length === 30, "six groups, every team in one of them"); }
   // the same games, the same chapters; and a swing isn't found in noise that never holds
   ok(JSON.stringify(chaptersOf(input())) === JSON.stringify(r), "the same every time");
   ok(swingOf([...Array(12).fill(0).map((_, i) => 9 + (i % 5)), ...Array(12).fill(0).map((_, i) => -9 - (i % 5))]) === 12 && swingOf(Array(30).fill(0).map((_, i) => ((i * 7) % 11) - 5)) === null, "a clear break is found where it is, and none in ups and downs");
@@ -74,7 +76,7 @@ const d1 = (db: DatabaseSync): any => { const st = (q: string, a: any[] = []): a
   const at = process.argv.indexOf("--html"); if (at > 0) {
     const dir = process.argv[at + 1], font = `data:font/woff2;base64,${Buffer.from(await fontFile().arrayBuffer()).toString("base64")}`; fs.mkdirSync(dir, { recursive: true });
     const x = input(); x.moves = [{ espn: "6583", from: "WSH", to: "GS", at: "2026-12-29T18:35Z" }]; const g = chaptersOf(x).teams;
-    for (const [f, p] of [["season", seasonHtml(g.GS, now)], ["seasonout", seasonHtml(g.DET, now)], ["seasontrade", seasonHtml(g.DEN, now)], ["seasonone", seasonHtml(g.OKC, now)], ["seasonmany", seasonHtml(g.CHI, now)], ["chapters", leagueHtml(r.league, now)]] as const) fs.writeFileSync(`${dir}/${f}.html`, (await p.text()).replaceAll(FONT_PATH, font));
+    for (const [f, p] of [["season", seasonHtml(g.GS, now)], ["seasonout", seasonHtml(g.DET, now)], ["seasontrade", seasonHtml(g.DEN, now)], ["seasonone", seasonHtml(g.OKC, now)], ["seasonmany", seasonHtml(g.CHI, now)], ["chapters", leagueHtml(r.league)]] as const) fs.writeFileSync(`${dir}/${f}.html`, (await p.text()).replaceAll(FONT_PATH, font));
   }
   if (process.argv.includes("--two")) { const x = input(); x.games = x.games.filter((g) => g.night <= "2026-12-27"); const t = chaptersOf(x).teams; console.log(JSON.stringify({ v: CHAPTERS_V, sig: "x", season: "2026-27", through: "2026-12-27", swings: {}, stars: {}, league: [], teams: { DET: t.DET, DAL: t.DAL } })); return; } // scripts/fixtures/chapters-two.json, for the drawn team pages
   console.log(`chapters: ${n} checks ${bad ? `, ${bad} FAILED` : "passed"}`); if (bad) process.exit(1);

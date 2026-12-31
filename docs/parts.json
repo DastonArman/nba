@@ -1721,7 +1721,7 @@
     "scripts/chapters-test.ts"
    ],
    "bar": 1,
-   "proof": "Dec 31: the rules ran on all 492 games played through Dec 30 and every team's chapters were read by eye. Season pages of the Warriors, Pistons, Nuggets, Thunder and Bulls, the list of thirty, the block on the Pistons' page and the tile were drawn at 390 or 320 px and looked at, with the games opened. Not yet seen on his phone.",
+   "proof": "Dec 31: the rules ran on all 492 games played through Dec 30 and every team's chapters were read by eye. Season pages of the Warriors, Pistons, Nuggets, Thunder and Bulls, the list of thirty, the block on the Pistons' page and the tile were drawn at 390 or 320 px and looked at, with the games opened. He tried a test copy on his phone, and what his recording showed was fixed.",
    "estimates": [
     {
      "what": "A swing with no known reason can be luck: shuffled seasons give about 1.5 to 2 for the league, the real one gave 3.",
@@ -1748,6 +1748,11 @@
      "day": "2026-12-31",
      "words": "2. Open under the poster",
      "about": "the card on what a tap on a chapter does, over the recommendation"
+    },
+    {
+     "day": "2026-12-31",
+     "words": "I do feel like we can improve still, especially ordering of that page into someone that is easier to understand and not as choppy",
+     "about": "the page of all 30 teams, after trying the test copy; he then picked groups by what is going on"
     }
    ]
   },

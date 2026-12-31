@@ -47,7 +47,7 @@ export interface Chapter {
 }
 export interface TeamSeason { id: string; abbr: string; nick: string; w: number; l: number; ch: Chapter[]; next: { pid: number; title: string; /** said by the page, the day it is read */ note?: Note; under?: string } | null }
 /** One team's line on the page of all thirty. */
-export interface LeagueRow { id: string; abbr: string; nick: string; a: string; title: string; w: number; l: number; pid: number; gray: boolean }
+export interface LeagueRow { id: string; abbr: string; nick: string; a: string; /** which group it is in */ kind: Chapter["kind"]; /** the chapter in one line, the same shape for all of a group */ line: string; w: number; l: number; /** the record before it, null when it is the whole season */ was: string | null; pid: number; gray: boolean }
 export interface Chapters { v: number; sig: string; season: string; through: string; swings: Record<string, string>; stars: Record<string, StarNow[]>; league: LeagueRow[]; teams: Record<string, TeamSeason> }
 
 const W = "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty".split(" "), num = (n: number) => W[n] ?? String(n), /** inside a sentence */ few = (n: number) => (n <= 10 ? W[n] : String(n)), cap = (s: string) => s[0].toUpperCase() + s.slice(1);
@@ -198,6 +198,11 @@ export function tell(d: Input, team: { id: string; abbr: string; name: string },
   return { id: team.id, abbr: t, nick: nicks.get(t)!, w: L.filter((x) => x.m > 0).length, l: L.filter((x) => x.m < 0).length, ch, next };
 }
 
+/** The newest chapter on the page of all thirty: "Steph back since Dec 7", "With Murphy since Dec 13". */
+function lineOf(c: Chapter, whole: boolean): string {
+  const m = /^Since (.+) (came back|arrived|left)$/.exec(c.title), since = ` since ${day(c.a)}`;
+  return m ? `${m[2] === "came back" ? `${m[1]} back` : m[2] === "left" ? `${m[1]} gone` : `With ${m[1]}`}${since}` : c.kind === "out" ? `${c.title}${whole ? " most of the season" : since}` : c.title;
+}
 /** Every team's season. `swings` comes back with the new ones in it. */
 export function chaptersOf(d: Input): Pick<Chapters, "teams" | "league" | "swings"> {
   const all = gamesOf(d), where: Where = new Map(); for (const [t, L] of all) for (const g of L) for (const e of g.men.keys()) (where.get(e) ?? where.set(e, []).get(e)!).push({ n: g.n, t }); for (const w of where.values()) w.sort((a, b) => a.n.localeCompare(b.n));
@@ -206,7 +211,7 @@ export function chaptersOf(d: Input): Pick<Chapters, "teams" | "league" | "swing
     const L = all.get(team.abbr); if (!L) continue; if (d.rating.size === 30) { const k = swingOf(L.map((g) => g.x)); if (k !== null) swings[team.abbr] = L[k].n; }
     const k = swings[team.abbr] ? L.findIndex((g) => g.n >= swings[team.abbr]) : -1, s = tell(d, team, all, where, k > 0 ? k : null); if (s) teams[team.abbr] = s;
   }
-  const league = Object.values(teams).map((s): LeagueRow => { const c = s.ch[s.ch.length - 1], gray = c.kind === "out", f = (gray ? c.off[0] : c.on[0]) ?? c.off[0]; return { id: s.id, abbr: s.abbr, nick: s.nick, a: c.a, title: c.title, w: c.w, l: c.l, pid: f?.pid ?? 0, gray }; }).sort((a, b) => b.a.localeCompare(a.a) || a.nick.localeCompare(b.nick));
+  const league = Object.values(teams).map((s): LeagueRow => { const c = s.ch[s.ch.length - 1], gray = c.kind === "out", f = (gray ? c.off[0] : c.on[0]) ?? c.off[0]; return { id: s.id, abbr: s.abbr, nick: s.nick, a: c.a, kind: c.kind, line: lineOf(c, s.ch.length === 1), w: c.w, l: c.l, was: s.ch.length === 1 ? null : `${s.w - c.w}-${s.l - c.l}`, pid: f?.pid ?? 0, gray }; }).sort((a, b) => b.w / (b.w + b.l) - a.w / (a.w + a.l) || b.w + b.l - a.w - a.l || a.nick.localeCompare(b.nick));
   return { teams, league, swings };
 }
 
