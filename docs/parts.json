@@ -1932,6 +1932,66 @@
    ]
   },
   {
+   "id": "coaches",
+   "name": "Coaches: all 30 side by side, each coach’s page, his row on the team page",
+   "kind": "page",
+   "state": "not checked",
+   "pages": [
+    "/stats/coaches",
+    "/coach"
+   ],
+   "files": [
+    "src/coaches.ts", "src/coachsigns.ts", "src/coachcase.ts", "src/coachsaid.ts",
+    "src/coachpage.ts"
+   ],
+   "tests": [
+    "scripts/coaches-test.ts"
+   ],
+   "bar": 1,
+   "proof": "Dec 31: all five habits repeat between odd and even games (.93 to .98 over 480 games, 30 teams); one game’s counts agree with counting it second by second. Signs of good coaching: the site’s code matches a separate count on all 484 games; only shots, opponents’ shots and opponents’ free throws hold up within a season (.47 to .83). The case: each of the 28 sentences was checked against the takes it stands on, and the pages of all 30 were read through on real numbers to Dec 30.",
+   "estimates": [
+    {
+     "what": "What each changed call was worth, for an average team; a lost timeout isn’t counted.",
+     "since": "2026-12-31"
+    }
+   ],
+   "next": "The experts’ sentences are written by hand from saved takes: a model should check them once a week (from January, when the credit renews). Whether Luka’s threes are open can’t be measured.",
+   "daston": [
+    {
+     "day": "2026-12-31",
+     "words": "But I do LOVE the idea of showing stats for coaches comparing them to each other on various attributes",
+     "about": "before the first drawing; he then picked \"1. Habits\" for a coach’s page and \"1. Stories, then one habit at a time\" for all 30"
+    },
+    {
+     "day": "2026-12-31",
+     "words": "These are all bad lol",
+     "about": "a play board, a whistle and arrows as the picture of the tile on Stats"
+    },
+    {
+     "day": "2026-12-31",
+     "words": "This formating and UI for sure need to be improved to get to level of polish as other pages",
+     "about": "the signs of good coaching as gray lines of text; redrawn like a player’s page"
+    },
+   {
+    "day": "2026-12-31",
+    "words": "But a lot of these these things are not a intuitive as they are for players!",
+    "about": "\"More shots #10\", \"Hard shots #26\"; now a sentence, with shots, free throws or points a game"
+   },
+   {
+    "day": "2026-12-31",
+    "words": "I want to be more nuanced and not duy attribute it to the coach like how we attribute play to a player, not AS clear a connection",
+    "about": "extra shots, hard shots and fouls; how his team plays is now a part of its own, without a rank"
+   },
+    {
+     "day": "2026-12-31",
+     "words": "Meh this kinda feels too weak and indirect now, what we had before was a lil.closer to what I wanted actually! Re think",
+     "about": "gray sentences about the team with a line on shared credit; he then picked \"2. A claim a row\": a big colored rank and a direct claim each, under \"His Lakers\""
+    }, { "day": "2026-12-31", "words": "the most important things we can tell them is, hey, here's what the expert's opinion generally is on that person", "about": "the page now opens with what experts think" }
+    , { "day": "2026-12-31", "words": "it doesn't really make sense to say, hey, JJ Redick is one of the best coaches, and what stands out is just, I don't know, his lineup choices", "about": "three stories that were all lineups; now the experts, then whether our numbers agree, the other side and the rest, picked as \"1. Yes, build it\"" }
+    , { "day": "2026-12-31", "words": "you should be able to tap on his name and go to his coach page", "about": "every coach’s full name is a link now, and his page leads on to the team’s season, the award race and all 30" }
+   ]
+  },
+  {
    "id": "weekidea",
    "name": "This week's idea: one basketball idea from real games, its page, the tile on News and the line on a game's page",
    "kind": "page",

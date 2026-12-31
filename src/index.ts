@@ -85,6 +85,9 @@ import { withPage } from "./withpage";
 import { chaptersTick } from "./chapters";
 import { chaptersPage, seasonPage } from "./chapterspage";
 import { rimTick } from "./rim";
+import { coachPage, coachesPage } from "./coachpage";
+import { coachTick } from "./coaches";
+import { signTick } from "./coachsigns";
 import { rimPage } from "./rimpage";
 import { stylesPage } from "./stylespage";
 import { ideaPage, ideaTick } from "./weekidea";
@@ -376,6 +379,8 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
     if (url.pathname === "/stats/with") return withPage(env);
     if (url.pathname === "/stats/chapters") return chaptersPage(env);
     if (url.pathname === "/stats/rim") return rimPage(env);
+    if (url.pathname === "/stats/coaches") return coachesPage(env);
+    const cp = url.pathname.match(/^\/coach\/(\d{1,12})$/); if (cp) return coachPage(env, cp[1]);
     const wk = url.pathname.match(/^\/idea(?:\/(\d{4}-\d{2}-\d{2}))?$/); if (wk) return ideaPage(env, wk[1]);
     if (url.pathname === "/stats/styles") return stylesPage(env);
     if (url.pathname === "/stats/changed") return changedPage(env);
@@ -437,6 +442,8 @@ async function scheduled(_e: ScheduledController, env: Env, ctx: ExecutionContex
     ctx.waitUntil(normsTick(env, seasonOf(new Date())).catch(caught("cron normsTick")));
     ctx.waitUntil(pairsTick(env).then(() => storiesTick(env)).catch(caught("cron pairsTick")));
     ctx.waitUntil(rimTick(env).catch(caught("cron rimTick")));
+    ctx.waitUntil(signTick(env).catch(caught("cron signTick")));
+    ctx.waitUntil(coachTick(env).catch(caught("cron coachTick")));
     ctx.waitUntil(ideaTick(env).catch(caught("cron ideaTick")));
     ctx.waitUntil(changedTick(env).catch(caught("cron changedTick")));
     ctx.waitUntil(chaptersTick(env).catch(caught("cron chaptersTick")));
