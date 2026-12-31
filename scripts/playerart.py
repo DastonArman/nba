@@ -26,6 +26,7 @@ file = lambda pid: f"v{-int(pid) - VOICE}" if int(pid) < -VOICE else f"c{-int(pi
 SMALL, LARGE = 288, 720  # as saved: 96 px on a phone with 3 dots a pixel, and 240 px
 LIGHT = {"jokic", "flagg", "luka", "kessler", "franz", "lauri", "clingan", "sengun", "chet", "grayson", "huerter", "jaku", "gillespie", "spencer", "svi", "sabonis", "buzelis", "wolf", "scheierman", "podz", "merrill", "laravia", "braun", "larsson", "drobinson", "poeltl", "hartenstein", "stirtz", "hauser", "kalkbrenner", "ajgreen", "wade", "kornet", "kennard", "mamu", "strus", "hugo", "dick", "mowagner", "kolek", "huff", "bogdan", "bradensmith", "landale", "gnelson", "filipowski", "mcconnell", "nurkic", "dix", "steinbach", "carlson", "jakobig", "matkovic", "potter", "post", "topic", "zcollins", "rsheppard", "knueppel", "divincenzo", "porzingis", "krejci", "veesaar", "saunders", "penda", "barnhizer"}  # brown or fair hair: a gap in it is less dark
 PALE = {"huerter", "spencer"}  # sky inside the hair drawn nearly white
+BROWN = {"mcbride"}  # a brown afro: the sky in its tips is found beside brown, not only beside black
 HOLES = {"derozan", "kpj", "bones", "dort", "oubre", "vassell"}  # the same between dark braids and curls
 CROP = {}  # for a man drawn from farther away, closer by hand: name: (x, y, size inside the tile)
 def tile(n):
@@ -58,7 +59,7 @@ def cut(job):
         for i in range(1, q + 1):
             m = l == i
             if 12 < m.sum() < 1500 and rim[m].mean() > .2: sky |= nd.binary_dilation(m, iterations=1)
-    mx = p.max(-1); lo, hi = (125, 150) if n in LIGHT else (70, 75)
+    mx = p.max(-1); lo, hi = (125, 150) if n in LIGHT else (100, 110) if n in BROWN else (70, 75)
     def big(m, least):
         l, q = nd.label(m); s = nd.sum(m, l, range(1, q + 1)); return np.isin(l, [i + 1 for i, v in enumerate(s) if v >= least])
     band = nd.binary_dilation(big(nd.binary_opening((p.min(-1) > 185) & (B - R < 14) & (row < H * .55), iterations=4), 2500), iterations=14)
