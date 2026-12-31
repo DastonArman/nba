@@ -85,6 +85,7 @@ import { withPage } from "./withpage";
 import { rimTick } from "./rim";
 import { coachPage, coachesPage } from "./coachpage";
 import { coachTick } from "./coaches";
+import { signTick } from "./coachsigns";
 import { rimPage } from "./rimpage";
 import { stylesPage } from "./stylespage";
 import { ideaPage, ideaTick } from "./weekidea";
@@ -437,6 +438,7 @@ async function scheduled(_e: ScheduledController, env: Env, ctx: ExecutionContex
     ctx.waitUntil(normsTick(env, seasonOf(new Date())).catch(caught("cron normsTick")));
     ctx.waitUntil(pairsTick(env).then(() => storiesTick(env)).catch(caught("cron pairsTick")));
     ctx.waitUntil(rimTick(env).catch(caught("cron rimTick")));
+    ctx.waitUntil(signTick(env).catch(caught("cron signTick")));
     ctx.waitUntil(coachTick(env).catch(caught("cron coachTick")));
     ctx.waitUntil(ideaTick(env).catch(caught("cron ideaTick")));
     ctx.waitUntil(changedTick(env).catch(caught("cron changedTick")));

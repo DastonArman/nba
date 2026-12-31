@@ -6,16 +6,17 @@
  * Everything is counted from who was on the floor in each saved game (`rot` in the game report, src/rotation.ts), and what came after a game was decided is left out. Rules, never a model.
  *   subs: men who come in, per 48 minutes. bench: the part of all minutes that goes to men who didn't start. five: minutes with all five starters on. all: minutes with no starter on. none: minutes with neither of his top two scorers on.
  * TESTED Dec 31 2026 on 480 games, odd against even games, 30 teams (1 = the same both times): subs .98, bench .97, five .94, all .95, none .93. A little of that is the roster and not the coach, so a page says what he does and never why.
- * Left out: how he handles early foul trouble (.56), and timeouts and challenges, which the play lists don't say clearly.
+ * Left out: how he handles early foul trouble (.56). Challenges, scoring after timeouts and the other signs of good coaching: src/coachsigns.ts, joined on here by `withSigns`.
  * The top two scorers are among the men on the team today, and `none` waits until both have played `BOTH` games together: before that it is one lineup's accident.
  */
+import { placeSigns, signGames, signsOf, type SignAvg, type RawSigns, type Signs } from "./coachsigns";
 import type { Env } from "./ingest";
 import { seasonOf } from "./live";
 import { teamNick } from "./rows";
 import { shortNames } from "./shortnames";
 
 /** Raise when the counting, the words or what is saved changes. */
-export const COACH_V = 1;
+export const COACH_V = 2;
 const KEY = "coaches:latest", MIN = 10, BOTH = 15, END = 2580, LAST = 10;
 /** ESPN's list of head coaches is saved from this day on; a man it names later starts then. */
 const LISTED = "2026-12-27";
@@ -35,9 +36,10 @@ export interface CoachView extends Coach {
   /** what he does most differently, then up to two more; none when nothing stands out or he has too few games */ habits: HabitRow[];
   /** who is on for the last five minutes of close games */ finish: { games: number; title: string; under: string; men: (Man & { pct: number })[] } | null;
   /** null: too few games to compare */ changed: (Man & { was: number; now: number; under: string })[] | null;
+  /** none before ten games, or while the plays are still being read */ signs?: Signs | null;
 }
 export interface CoachStory { id: string; does: string; under: string }
-export interface Coaches { v: number; sig: string; season: string; through: string; avg: Record<Habit, number>; coaches: CoachView[]; stories: CoachStory[] }
+export interface Coaches { v: number; sig: string; season: string; through: string; avg: Record<Habit, number>; coaches: CoachView[]; stories: CoachStory[]; /** the league's average for each sign */ signs?: SignAvg | null }
 
 const on = (st: [number, number][], from: number, to: number) => st.reduce((n, [a, b]) => n + Math.max(0, Math.min(b, to) - Math.max(a, from)), 0);
 /** Seconds between `from` and the end with the margin at `by` or less. */
@@ -119,21 +121,28 @@ export function coachesOf(list: (Coach & { since: string | null })[], men: Man[]
   });
   return { avg, coaches, stories };
 }
+/** Puts the signs of good coaching on each coach, and the one who gains the most from challenges on top of the stories, in place of the weakest. */
+export function withSigns<T extends Pick<Coaches, "coaches" | "stories">>(d: T, raw: Map<string, RawSigns>, avg: SignAvg): T & { signs: SignAvg } {
+  const placed = placeSigns(d.coaches, raw), coaches = d.coaches.map((c) => ({ ...c, signs: placed.get(c.id) ?? null })), top = coaches.filter((c) => c.signs?.place.ch === 1), s = top[0]?.signs;
+  const stories = top.length !== 1 || placed.size < 20 ? d.stories : [{ id: top[0].id, does: "gains the most from challenges", under: `He has won ${s!.won} of ${s!.of}, worth about ${r0(s!.v.ch!)} points. The average coach has gained ${r0(avg.ch)}.` }, ...d.stories.filter((x) => x.id !== top[0].id).slice(0, 4)];
+  return { ...d, coaches, stories, signs: avg };
+}
 export const lastName = (full: string) => full.split(" ").slice(1).join(" ") || full;
 
 const saved = async (env: Env): Promise<Coaches | null> => { const r = await env.DB.prepare("SELECT value FROM kb_report WHERE key = ?").bind(KEY).first<{ value: string }>(); return r ? JSON.parse(r.value) : null; };
 /** Cron, every ten minutes: counted again when a game has been saved, a man has moved or a team has a new coach. $0: database reads. */
 export async function coachTick(env: Env, now = new Date()): Promise<boolean> {
   const S = env.STATS_DB; if (!S || now.getUTCMinutes() % 10 !== 6) return false; const season = seasonOf(now);
-  const [seen, C, P] = await Promise.all([env.DB.prepare("SELECT COUNT(*) n, MAX(saved_at) at, MAX(night) night FROM game_reports WHERE status='ok' AND season=? AND phase='regular'").bind(season).first<{ n: number; at: number; night: string | null }>(),
+  const [seen, C, P, G] = await Promise.all([env.DB.prepare("SELECT COUNT(*) n, MAX(saved_at) at, MAX(night) night FROM game_reports WHERE status='ok' AND season=? AND phase='regular'").bind(season).first<{ n: number; at: number; night: string | null }>(),
     S.prepare("SELECT c.espn_id id, c.name, c.team_espn_id team, c.first_seen first, t.abbr, t.name club FROM coaches c JOIN teams t ON t.espn_id = c.team_espn_id WHERE c.last_seen = (SELECT MAX(last_seen) FROM coaches x WHERE x.team_espn_id = c.team_espn_id) ORDER BY c.first_seen").all<{ id: string; name: string; team: string; first: string; abbr: string; club: string }>(),
-    S.prepare("SELECT espn_id espn, player_id pid, name, team_espn_id team FROM players WHERE active = 1 AND espn_id IS NOT NULL AND team_espn_id IS NOT NULL ORDER BY player_id").all<Man>()]);
+    S.prepare("SELECT espn_id espn, player_id pid, name, team_espn_id team FROM players WHERE active = 1 AND espn_id IS NOT NULL AND team_espn_id IS NOT NULL ORDER BY player_id").all<Man>(), signGames(env, season)]);
   if (!seen?.night || !C.results.length) return false;
   const start = season.slice(0, 4), list = [...new Map(C.results.map((c) => [String(c.team), c])).values()].map((c) => ({ id: String(c.id), name: c.name, team: String(c.team), abbr: c.abbr, nick: teamNick(c.club), since: c.first > `${start}-10-31` && c.first > LISTED ? c.first : season === "2026-27" && c.first === LISTED ? TOOK_OVER[String(c.team)] ?? null : null }));
-  const men = P.results.map((m) => ({ ...m, espn: String(m.espn), team: String(m.team) })), hash = [...list.map((c) => +c.id * 7 + +c.team), ...men.map((m) => m.pid * 101 + +m.team)].reduce((h, x) => (Math.imul(h, 31) + x) | 0, 7), sig = `${COACH_V}:${season}:${seen.n}:${seen.at}:${hash}`; if ((await saved(env))?.sig === sig) return false;
+  const men = P.results.map((m) => ({ ...m, espn: String(m.espn), team: String(m.team) })), hash = [...list.map((c) => +c.id * 7 + +c.team), ...men.map((m) => m.pid * 101 + +m.team)].reduce((h, x) => (Math.imul(h, 31) + x) | 0, 7), sig = `${COACH_V}:${season}:${seen.n}:${seen.at}:${hash}:${G?.sig ?? ""}`; if ((await saved(env))?.sig === sig) return false;
   const rows = (await env.DB.prepare("SELECT night, home, away, json_extract(facts,'$.decided.t') decided, json_extract(facts,'$.rot') rot, json_extract(facts,'$.why.diff') diff, (SELECT json_group_array(json_array(json_extract(value,'$.id'), json_extract(value,'$.side'), json_extract(value,'$.pts'))) FROM json_each(facts,'$.players')) players FROM game_reports WHERE status='ok' AND season=? AND phase='regular'").bind(season).all<{ night: string; home: string; away: string; decided: number | null; rot: string | null; diff: string | null; players: string }>()).results;
   const games = rows.flatMap((g): GameIn[] => (g.rot && g.diff ? [{ ...g, rot: JSON.parse(g.rot), diff: JSON.parse(g.diff), players: JSON.parse(g.players) }] : []));
-  await env.DB.prepare("INSERT OR REPLACE INTO kb_report (key, value) VALUES (?, ?)").bind(KEY, JSON.stringify({ v: COACH_V, sig, season, through: seen.night, ...coachesOf(list, men, games) } satisfies Coaches)).run();
+  const base = coachesOf(list, men, games), S5 = G && signsOf(list, await G.load());
+  await env.DB.prepare("INSERT OR REPLACE INTO kb_report (key, value) VALUES (?, ?)").bind(KEY, JSON.stringify({ v: COACH_V, sig, season, through: seen.night, ...(S5 ? withSigns(base, S5.signs, S5.avg) : base) } satisfies Coaches)).run();
   return true;
 }
 /** Null until 20 coaches have the games: fewer is no ranking. */
