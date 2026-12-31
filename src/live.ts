@@ -5,6 +5,7 @@
  * Nothing here runs on a schedule: opening a page is the only trigger.
  * Pure parsers/renderers are exported for scripts/live-test.ts.
  */
+import { readable } from "./gameline";
 import { NAME } from "./appicon";
 import { playerHref, teamHref } from "./links";
 import { shortNames } from "./shortnames";
@@ -38,7 +39,7 @@ import { todaysStars } from "./stars";
 import { readPeople } from "./statspage";
 import { teamsTab, TEAMS_CSS } from "./gameteams";
 import { SPLIT_CSS, withSplit } from "./leadsplit";
-import { finalOf, finalPoster, markHtml, markSpots, momentRows } from "./finalgame";
+import { finalOf, finalPoster, markHtml, markSpots, momentRows, numInk } from "./finalgame";
 import { madeOf, type GameMoment, type Made } from "./moments";
 import { gameMen, MEN_CSS, MEN_JS, playersTab, type GameMen } from "./gamemen";
 import { reasonList } from "./gamereasons";
@@ -446,7 +447,7 @@ function chartBox(g: LiveGame, view: "margin" | "wp", bands: { from: number; to:
       if (n < best.n) best = { x, top, n };
     }
     put.push([best.x + wide / 2, best.top, wide / 2]);
-    return `<span class="an sd" style="left:${best.x}%;top:${best.top.toFixed(1)}px;color:${t === g.home ? ink.home : ink.away}">${esc(nick(t))}</span>`;
+    return `<span class="an sd" style="left:${best.x}%;top:${best.top.toFixed(1)}px;color:${readable(t === g.home ? ink.home : ink.away, 5.2)}">${esc(nick(t))}</span>`; // a name is text on pale gray: a pale team's line color is too faint for it
   };
   const sides = side(g.away, 1, mid - 1, 1) + side(g.home, mid + 1, H - 1, H - 17);
   const nums = tens.filter((v) => !marks.length && yOf(v) > 10 && !(M && Math.abs(yOf(v) - xy[xy.length - 1][1]) < 17 && xy[xy.length - 1][0] > 0.9 * W) && !put.some(([a, b, h]) => a - h < 8 && yOf(v) - 11 < b + 13 && yOf(v) > b)); // a gridline number never sits under a team name
@@ -466,7 +467,7 @@ function chartBox(g: LiveGame, view: "margin" | "wp", bands: { from: number; to:
   const half = (w: "u" | "d", col: string) => `<g clip-path="url(#${k}${w})"><polygon points="${area}" fill="${col}" opacity=".12"/><polyline fill="none" stroke="${col}" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke" points="${pts}"/></g>`;
   return `<div class="cv">${M && ((g.state === "in" && w!.edges) || g.state === "post") ? "" : M ? `<p class="ct">${esc(title)}</p>` : opens("ct", esc(title), "Win chance", "<p>How likely a team is to win at that moment. ESPN’s estimate. 50% is a coin flip.</p>", true)}<div class="wpb"><svg class="wp" style="height:${H}px" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="${M ? `Score margin over time, now ${g.home.score === g.away.score ? "tied" : `${esc((g.home.score > g.away.score ? g.home : g.away).abbr)} by ${Math.abs(g.home.score - g.away.score)}`}` : `Win chance: ${esc(lead.abbr)} ${p}%`}">
 <defs><clipPath id="${k}u"><rect width="${W}" height="${mid.toFixed(1)}"/></clipPath><clipPath id="${k}d"><rect y="${mid.toFixed(1)}" width="${W}" height="${(H - mid).toFixed(1)}"/></clipPath></defs>${ln ? bands.map((b) => `<rect x="${((b.from / end) * W).toFixed(1)}" width="${(((b.to - b.from) / end) * W).toFixed(1)}" y="0" height="${H}" fill="var(--fg)" opacity=".09"/>`).join("") : ""}
-${breaks.map((b) => `<line x1="${(b.x * W).toFixed(1)}" x2="${(b.x * W).toFixed(1)}" y1="0" y2="${H}" stroke="#fff" stroke-width="1.5" vector-effect="non-scaling-stroke"/>`).join("")}${tens.map((v) => hl(yOf(v), 0.08)).join("")}${hl(mid, 0.25)}${half("u", ink.away)}${half("d", ink.home)}</svg>${nums.map((v) => `<span class="tn" style="top:${yOf(v).toFixed(1)}px">${Math.abs(v)}</span>`).join("")}${sides}${labels}${marks.length ? markHtml(spots, marks.map((m) => ink[m.side])) : M || g.state === "in" ? lionBall(((100 * tail[0]) / W).toFixed(2), tail[1].toFixed(1)) : ""}<div class="cur"><span></span></div></div>
+${breaks.map((b) => `<line x1="${(b.x * W).toFixed(1)}" x2="${(b.x * W).toFixed(1)}" y1="0" y2="${H}" stroke="#fff" stroke-width="1.5" vector-effect="non-scaling-stroke"/>`).join("")}${tens.map((v) => hl(yOf(v), 0.08)).join("")}${hl(mid, 0.25)}${half("u", ink.away)}${half("d", ink.home)}</svg>${nums.map((v) => `<span class="tn" style="top:${yOf(v).toFixed(1)}px">${Math.abs(v)}</span>`).join("")}${sides}${labels}${marks.length ? markHtml(spots, marks.map((m) => numInk(ink[m.side]))) : M || g.state === "in" ? lionBall(((100 * tail[0]) / W).toFixed(2), tail[1].toFixed(1)) : ""}<div class="cur"><span></span></div></div>
 ${qs.length && !second ? `<div class="qt4">${qs.map((t, i) => `<span style="left:${((100 * (t + (i < 4 ? 360 : 150))) / end).toFixed(1)}%">${i < 4 ? ["1st", "2nd", "3rd", "4th"][i] : i === 4 ? "OT" : `${i - 3}OT`}</span>`).join("")}</div>` : ""}</div>`;
 }
 /** Win chances in game order. ESPN appends late corrections to its own list, so that list's last entry can be a quarter old. */
