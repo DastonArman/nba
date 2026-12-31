@@ -71,13 +71,13 @@ const OFFER_S = 600;
 const FRIEND_PLACES = 20; // a friend's newest sign-ins that are kept
 /** Signs this browser in. Returns every cookie to set: the new one, and the ones that forget who was signed in before.
  *  With `proof`, only if it still counts at that very moment, checked in the statement that saves it: null when it was changed or removed meanwhile.
- *  After Google or a one-time code, this one sign-in may set up Face ID without anything more, once, for 10 minutes (`offerOf`). */
+ *  After Google (by way of Cloudflare too) or a one-time code, this one sign-in may set up Face ID without anything more, once, for 10 minutes (`offerOf`). */
 export async function startSession(req: Request, env: Secrets, kind: Kind, who: string): Promise<string[]>;
 export async function startSession(req: Request, env: Secrets, kind: Kind, who: string, proof: Proof): Promise<string[] | null>;
 export async function startSession(req: Request, env: Secrets, kind: Kind, who: string, proof?: Proof): Promise<string[] | null> {
   if (kind === "home" && !userById(who)) throw new Error("unknown user");
   const forget = await endSession(req, env, now()), token = randomToken(), t = now(); await table(env);
-  const id = await sha256Hex(token), so = still(proof, "?3", 7), offer = !!proof && ("google" in proof || "code" in proof); if (offer) await passkeyTables(env);
+  const id = await sha256Hex(token), so = still(proof, "?3", 7), offer = !!proof && ("google" in proof || "access" in proof || "code" in proof); if (offer) await passkeyTables(env);
   const [made] = await env.DB.batch([
     env.DB.prepare(`INSERT INTO sessions (id, kind, who, made_at, seen_at, expires_at, device) SELECT ?1,?2,?3,?4,?4,?5,?6 WHERE ${so.sql}`).bind(id, kind, who, t, t + MAX_AGE, deviceOf(req), ...so.args),
     env.DB.prepare("DELETE FROM sessions WHERE expires_at < ?").bind(t),
@@ -236,10 +236,10 @@ const STOPPED = "stopped";
 export const passwordOn = async (env: Db, uid: string) => { await ensureUsers(env); return !!(await env.DB.prepare("SELECT 1 x FROM chat_users WHERE id = ? AND hash != ?").bind(uid, STOPPED).first()); };
 /** The ones of the two who still have a password: a sign-in page offers one only to them. */
 export const withPassword = async (env: Db) => { const on = await Promise.all(USERS.map((u) => passwordOn(env, u.id))); return USERS.filter((_, i) => on[i]); };
-/** Ends one person's password for good, only when they can come in without it: a linked Google account that has signed them in, and `key`, the Face ID they just used. Their sign-ins and keys stay; whatever the password had begun does not. False = not yet. */
-export async function stopPassword(env: Db, uid: string, key: string): Promise<boolean> {
+/** Ends one person's password for good, only when they can come in without it: a linked Google account that has signed them in, or `cf`, Cloudflare having let them in (`cameThrough` in src/access.ts), and `key`, the Face ID they just used. Their sign-ins and keys stay; whatever the password had begun does not. False = not yet. */
+export async function stopPassword(env: Db, uid: string, key: string, cf = false): Promise<boolean> {
   await passkeyTables(env); await ensureUsers(env);
-  const [r] = await env.DB.batch([env.DB.prepare("UPDATE chat_users SET salt = '', hash = ?2 WHERE id = ?1 AND hash != ?2 AND EXISTS (SELECT 1 FROM passkeys WHERE who = ?1 AND id = ?3) AND EXISTS (SELECT 1 FROM home_links WHERE who = ?1 AND used_at IS NOT NULL)").bind(uid, STOPPED, key),
+  const [r] = await env.DB.batch([env.DB.prepare("UPDATE chat_users SET salt = '', hash = ?2 WHERE id = ?1 AND hash != ?2 AND EXISTS (SELECT 1 FROM passkeys WHERE who = ?1 AND id = ?3) AND (?4 = 1 OR EXISTS (SELECT 1 FROM home_links WHERE who = ?1 AND used_at IS NOT NULL))").bind(uid, STOPPED, key, cf ? 1 : 0),
     ...HALFWAY.map((q) => env.DB.prepare(`${q} AND EXISTS (SELECT 1 FROM chat_users WHERE id = ?1 AND hash = ?2)`).bind(uid, STOPPED))]);
   return r.meta.changes > 0;
 }
