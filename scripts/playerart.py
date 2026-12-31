@@ -24,9 +24,9 @@ REDRAWN = dict(re.findall(r"(\d+): (\d+)", re.search(r"REDRAWN[^=]*= \{(.*?)\}",
 VOICE = 10 ** 9  # a head coach is minus his ESPN id (coachPid), a voice from the shows is below minus this (voicePid)
 file = lambda pid: f"v{-int(pid) - VOICE}" if int(pid) < -VOICE else f"c{-int(pid)}" if int(pid) < 0 else pid
 SMALL, LARGE = 288, 720  # as saved: 96 px on a phone with 3 dots a pixel, and 240 px
-LIGHT = {"jokic", "flagg", "luka", "kessler", "franz", "lauri", "clingan", "sengun", "chet", "grayson", "huerter", "jaku", "gillespie", "spencer", "svi", "sabonis", "buzelis", "wolf", "scheierman", "podz", "merrill", "laravia", "braun", "larsson", "drobinson", "poeltl", "hartenstein", "stirtz", "hauser", "kalkbrenner", "ajgreen", "wade", "kornet", "kennard", "mamu", "strus", "hugo", "dick", "mowagner", "kolek", "huff", "bogdan", "bradensmith", "landale", "gnelson", "filipowski", "mcconnell", "nurkic", "dix", "steinbach", "carlson", "jakobig", "matkovic", "potter", "post", "topic", "zcollins", "rsheppard", "knueppel", "divincenzo", "porzingis", "krejci", "veesaar", "saunders", "penda", "barnhizer"}  # brown or fair hair: a gap in it is less dark
-PALE = {"huerter", "spencer"}  # sky inside the hair drawn nearly white
-BROWN = {"mcbride"}  # a brown afro: the sky in its tips is found beside brown, not only beside black
+LIGHT = {"jokic", "flagg", "luka", "kessler", "franz", "lauri", "clingan", "sengun", "chet", "grayson", "huerter", "jaku", "gillespie", "spencer", "svi", "sabonis", "buzelis", "wolf", "scheierman", "podz", "merrill", "laravia", "braun", "larsson", "drobinson", "poeltl", "hartenstein", "stirtz", "hauser", "kalkbrenner", "ajgreen", "wade", "kornet", "kennard", "mamu", "strus", "hugo", "dick", "mowagner", "kolek", "huff", "bogdan", "bradensmith", "landale", "gnelson", "filipowski", "mcconnell", "nurkic", "dix", "steinbach", "carlson", "matkovic", "potter", "post", "topic", "zcollins", "rsheppard", "knueppel", "divincenzo", "porzingis", "krejci", "veesaar", "saunders", "penda", "barnhizer"}  # brown or fair hair: a gap in it is less dark
+PALE = {"huerter", "spencer", "saunders", "steinbach"}  # sky inside the hair drawn nearly white
+BROWN = {"mcbride", "jakobig"}  # a brown afro: the sky in its tips is found beside brown, not only beside black
 HOLES = {"derozan", "kpj", "bones", "dort", "oubre", "vassell"}  # the same between dark braids and curls
 CROP = {}  # for a man drawn from farther away, closer by hand: name: (x, y, size inside the tile)
 def tile(n):
