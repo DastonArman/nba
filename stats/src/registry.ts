@@ -13,13 +13,15 @@ export async function upsertRoster(db: D1Database, teamEspnId: string, ps: EspnP
   const stmts: D1PreparedStatement[] = [];
   for (const p of ps) {
     stmts.push(db.prepare(
-      `INSERT INTO players(name,name_norm,espn_id,birth_date,position,team_espn_id,active,updated_at) VALUES(?,?,?,?,?,?,1,?)
+      `INSERT INTO players(name,name_norm,espn_id,birth_date,position,height,birth_city,birth_state,birth_country,team_espn_id,active,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,1,?)
        ON CONFLICT(espn_id) DO UPDATE SET name=excluded.name,name_norm=excluded.name_norm,
-         birth_date=COALESCE(excluded.birth_date,birth_date),position=excluded.position,
+         birth_date=COALESCE(excluded.birth_date,birth_date),position=excluded.position,height=COALESCE(excluded.height,height),
+         birth_city=COALESCE(excluded.birth_city,birth_city),birth_state=COALESCE(excluded.birth_state,birth_state),birth_country=COALESCE(excluded.birth_country,birth_country),
          team_espn_id=excluded.team_espn_id,active=1,updated_at=excluded.updated_at
        WHERE team_espn_id IS NOT excluded.team_espn_id OR active<>1 OR name<>excluded.name
-          OR position IS NOT excluded.position OR birth_date IS NOT COALESCE(excluded.birth_date,birth_date)`)
-      .bind(p.name, normName(p.name), p.espn_id, p.birth_date, p.position, teamEspnId, now));
+          OR position IS NOT excluded.position OR birth_date IS NOT COALESCE(excluded.birth_date,birth_date)
+          OR height IS NOT COALESCE(excluded.height,height) OR birth_city IS NOT COALESCE(excluded.birth_city,birth_city)`)
+      .bind(p.name, normName(p.name), p.espn_id, p.birth_date, p.position, p.height, p.city, p.state, p.country, teamEspnId, now));
   }
   // anyone previously on this team and absent from today's roster loses the team (ESPN is truth)
   const ids = ps.map(p => p.espn_id);
