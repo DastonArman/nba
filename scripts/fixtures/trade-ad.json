@@ -1,0 +1,607 @@
+{
+ "facts": {
+  "text": "",
+  "refs": {
+   "N1": {
+    "text": "The Warriors get Anthony Davis. The Wizards get Draymond Green, Moses Moody, Kristaps Porzingis and the Warriors' unprotected 2032 first-round pick. Stephen Curry and Jimmy Butler stay. Green may ask for a buyout. Porzingis is considering retirement because of his health. AJ Dybantsa is the Wizards' young star.",
+    "sec": 0,
+    "standing": "reported"
+   },
+   "N2": {
+    "text": "The Warriors keep Stephen Curry, who has missed 15 of 34 games, beside Anthony Davis and Jimmy Butler. The deal is not official yet.",
+    "sec": 0,
+    "standing": "reported"
+   },
+   "N3": {
+    "text": "One scout said the 2032 pick decides what the trade was worth for the Wizards. Draymond Green may ask for a buyout. Kristaps Porzingis is considering retirement because of his health.",
+    "sec": 0,
+    "standing": "reported"
+   },
+   "S1": {
+    "text": "Washington Wizards, 34 games. Points scored per 100 110.4 (26 of 30, average 114.3); Points allowed per 100 116.9 (22 of 30, average 114.3); Net points per 100 -6.5 (26 of 30, average 0.0); Three-point percentage 34.9 (17 of 30, average 35.1); Share of shots from three 39.5 (23 of 30, average 43.3); Share of shots at the rim 26.7 (18 of 30, average 27.3); Offensive rebound rate 26.5 (28 of 30, average 30.5); Defensive rebound rate 68.3 (24 of 30, average 69.4); Turnover rate 13.2 (16 of 30, average 13.2); Turnover rate forced 11.7 (29 of 30, average 13.2); Opponents three-point percentage 35.6 (20 of 30, average 35.2); Opponents share of shots from three 41.8 (9 of 30, average 43.3); Opponents share of shots at the rim 28.0 (20 of 30, average 27.4); Opponents makes at the rim 64.2 (8 of 30, average 65.7). Rank 1 is always the best or highest, and for things a defense wants low, the lowest.",
+    "ranks": {
+     "off": 26,
+     "def": 22,
+     "net": 26,
+     "threepct": 17,
+     "threerate": 23,
+     "rimrate": 18,
+     "orb": 28,
+     "drb": 24,
+     "tov": 16,
+     "otov": 29,
+     "opp3": 20,
+     "opp3rate": 9,
+     "opprim": 20,
+     "opprimpct": 8
+    },
+    "sec": 0
+   },
+   "S2": {
+    "text": "Golden State Warriors, 34 games. Points scored per 100 114.6 (14 of 30, average 114.3); Points allowed per 100 115.1 (19 of 30, average 114.3); Net points per 100 -0.4 (18 of 30, average 0.0); Three-point percentage 35.2 (16 of 30, average 35.1); Share of shots from three 47.6 (6 of 30, average 43.3); Share of shots at the rim 22.0 (29 of 30, average 27.3); Offensive rebound rate 33.3 (6 of 30, average 30.5); Defensive rebound rate 69.1 (19 of 30, average 69.4); Turnover rate 14.4 (27 of 30, average 13.2); Turnover rate forced 13.6 (12 of 30, average 13.2); Opponents three-point percentage 34.7 (11 of 30, average 35.2); Opponents share of shots from three 44.1 (22 of 30, average 43.3); Opponents share of shots at the rim 23.4 (4 of 30, average 27.4); Opponents makes at the rim 68.9 (28 of 30, average 65.7). Rank 1 is always the best or highest, and for things a defense wants low, the lowest.",
+    "ranks": {
+     "off": 14,
+     "def": 19,
+     "net": 18,
+     "threepct": 16,
+     "threerate": 6,
+     "rimrate": 29,
+     "orb": 6,
+     "drb": 19,
+     "tov": 27,
+     "otov": 12,
+     "opp3": 11,
+     "opp3rate": 22,
+     "opprim": 4,
+     "opprimpct": 28
+    },
+    "sec": 0
+   },
+   "P1": {
+    "text": "Anthony Davis, Golden State Warriors. Joined during the season: 0 of the Golden State Warriors' 34 games. This season: 27 games, 35 min and 24.2 points a game, 25.6 points per 75 possessions (the one to use when comparing him with another season or player), true shooting 59.9%, threes 18/54 (33.3%), twos 55.2%, shots by area: rim 37.8% (makes 75.4%), short midrange 32.9% (makes 41%), long midrange 17.9% (makes 38.8%), threes 11.4%; per game: 2.4 assists, 1.9 turnovers, 11.3 rebounds, 17.6 shots, 6.1 free throws; team -5.4 per 100 with him on. Last season: 20 games, 31 min and 20.4 points a game, 23.4 points per 75 possessions (the one to use when comparing him with another season or player), true shooting 55.1%, threes 10/37 (27%), twos 53.5%, shots by area: rim 41.6% (makes 66.2%), short midrange 30.2% (makes 46.5%), long midrange 17.1% (makes 35.1%), threes 11.1%; per game: 2.8 assists, 2.0 turnovers, 11.1 rebounds, 16.7 shots, 4.0 free throws; team -3.9 per 100 with him on. On the injury report now (Day-To-Day). Among regulars, higher than this percent of players in scoring 92, TS% 68, finishing at the rim 95, rebounding 93, assists 26, blocks 91, offensive load 74. EPM: 53 of 257 overall, 90 of 257 on offense, 30 of 257 on defense. Injury report (2026-12-31): Davis (trade pending) will not play in Wednesday's game against the Rockets, Anthony Slater of ESPN.com reports."
+   },
+   "P2": {
+    "text": "Draymond Green, Washington Wizards. Joined during the season: 0 of the Washington Wizards' 34 games. This season: 24 games, 26 min and 4.3 points a game, 6.1 points per 75 possessions (the one to use when comparing him with another season or player), true shooting 47.1%, threes 14/51 (27.5%), twos 50%, shots by area: rim 27.3% (makes 63%), short midrange 17.2% (makes 29.4%), long midrange 4% (makes 50%), threes 51.5%; per game: 5.7 assists, 2.6 turnovers, 4.5 rebounds, 4.1 shots, 0.9 free throws; team -6.2 per 100 with him on. Last season: 68 games, 27 min and 8.4 points a game, 11.1 points per 75 possessions (the one to use when comparing him with another season or player), true shooting 54%, threes 101/310 (32.6%), twos 57.5%, shots by area: rim 24.4% (makes 70%), short midrange 11% (makes 35.2%), long midrange 1.4% (makes 14.3%), threes 63.1%; per game: 5.5 assists, 2.7 turnovers, 5.5 rebounds, 7.2 shots, 1.2 free throws; team -3.5 per 100 with him on. On the injury report now (Out). Among regulars, higher than this percent of players in scoring 1, TS% 2, finishing at the rim null, rebounding 59, assists 96, blocks 77, offensive load 34. EPM: 233 of 257 overall, 255 of 257 on offense, 46 of 257 on defense. Injury report (2026-12-30): Green was traded to the Wizards on Tuesday as part of a deal that sends Anthony Davis to the Warriors, per Shams Charania of ESPN."
+   },
+   "P7": {
+    "text": "Stephen Curry, Golden State Warriors. This season: 19 games, 28 min and 28.4 points a game, 36.1 points per 75 possessions (the one to use when comparing him with another season or player), true shooting 70.8%, threes 91/200 (45.5%), twos 55.4%, shots by area: rim 11.8% (makes 68.4%), short midrange 17.1% (makes 52.7%), long midrange 8.7% (makes 42.9%), threes 62.3%; per game: 3.9 assists, 2.1 turnovers, 4.1 rebounds, 16.9 shots, 7.2 free throws; team 12.2 per 100 with him on. Last season: 43 games, 31 min and 26.6 points a game, 30.3 points per 75 possessions (the one to use when comparing him with another season or player), true shooting 63.7%, threes 190/484 (39.3%), twos 58.4%, shots by area: rim 15.1% (makes 69.4%), short midrange 15% (makes 55%), long midrange 9.3% (makes 45.9%), threes 60.6%; per game: 4.7 assists, 2.8 turnovers, 3.6 rebounds, 18.6 shots, 5.1 free throws; team 3.2 per 100 with him on. On the injury report now (Day-To-Day). Among regulars, higher than this percent of players in scoring 99, TS% 99, finishing at the rim null, rebounding 42, assists 73, blocks 41, offensive load 98. EPM: 3 of 257 overall, 1 of 257 on offense, 107 of 257 on defense. Injury report (2026-12-31): Head coach Steve Kerr said that Curry (knee) is day-to-day and it's a \"possibility\" that he could return for Saturday's game versus the Nets, Marc J. Spears of ESPN.com reports."
+   },
+   "P8": {
+    "text": "Jimmy Butler III, Golden State Warriors. No games this season. Last season: 38 games, 31 min and 20.0 points a game, 23.3 points per 75 possessions (the one to use when comparing him with another season or player), true shooting 64.7%, threes 32/85 (37.6%), twos 55.3%, shots by area: rim 42.1% (makes 70.1%), short midrange 31.2% (makes 45.1%), long midrange 8.2% (makes 18.4%), threes 18.4%; per game: 4.9 assists, 1.6 turnovers, 5.6 rebounds, 12.1 shots, 7.6 free throws; team 7.6 per 100 with him on. On the injury report now (Out). Injury report (2026-12-11): Butler (knee) has been gradually increasing the intensity of his on-court workouts and could be cleared for certain periods of team practice within the next few weeks."
+   },
+   "P9": {
+    "text": "(young, someone they may build around) AJ Dybantsa, Washington Wizards. This season: 30 games, 34 min and 17.3 points a game, 18.6 points per 75 possessions (the one to use when comparing him with another season or player), true shooting 51.6%, threes 30/111 (27%), twos 47.3%, shots by area: rim 32.8% (makes 58.9%), short midrange 30.5% (makes 35.1%), long midrange 10.9% (makes 46.8%), threes 25.8%; per game: 3.2 assists, 2.5 turnovers, 7.0 rebounds, 14.3 shots, 5.4 free throws; team -7.8 per 100 with him on. Among regulars, higher than this percent of players in scoring 65, TS% 12, finishing at the rim 18, rebounding 70, assists 50, blocks 43, offensive load 67. EPM: 206 of 257 overall, 223 of 257 on offense, 123 of 257 on defense."
+   },
+   "A3": {
+    "text": "2032: Anthony Davis 39, Draymond Green 42, Moses Moody 30, Kristaps Porzingis 36, Trae Young 33, Kyshawn George 28, Stephen Curry 44, Jimmy Butler III 42, AJ Dybantsa 25, Alex Sarr 27, Brandin Podziemski 29"
+   },
+   "K9": {
+    "text": "Share of shots at the rim, Golden State Warriors, place of 30: 29"
+   },
+   "K15": {
+    "text": "Our rating of the team with everyone in, Golden State Warriors, place of 30: 8, and 20 with the players it has today"
+   },
+   "K17": {
+    "text": "Off. EPM, Draymond Green, place of 257: 255"
+   },
+   "G2": {
+    "text": "Warriors, next games: 2027-01-02 (Jan 2) vs the Nets, 2027-01-06 (Jan 6) vs the Knicks, 2027-01-07 (Jan 7) vs the Pistons."
+   },
+   "V8": {
+    "text": "Danny Leroux (Dunc'd On Prime, Dec 30): Leroux says he would have preferred the Warriors keep their current group rather than give up an unprotected pick, because he doesn't think this group will be good enough to justify it. "
+   },
+   "V9": {
+    "text": "Nate Duncan (Dunc'd On Prime, Dec 30): Duncan disagrees that the Warriors shouldn't have made the trade, arguing that making the playoffs and giving Curry a real chance is worth one unprotected pick. Stephen Curry"
+   },
+   "V15": {
+    "text": "Danny Leroux (Dunc'd On Prime, Dec 30): Danny Leroux says the trade is a really good piece of business for the Wizards, especially given the Ted Leonsis angle and the Porziņģis savings. Kristaps Porzingis"
+   },
+   "V18": {
+    "text": "Ben Taylor (Thinking Basketball, Dec 29): Ben Taylor argues Davis cannot replace what Draymond Green does for the Warriors, especially in spacing, because Davis is a worse outside shooter over their careers. Anthony Davis Draymond Green"
+   },
+   "V47": {
+    "text": "Tim Legler (The ALL NBA Podcast, Dec 21): Legler says the proposed Warriors package, with Porzingis, Draymond Green and Moses Moody for one pick, does not make sense for Washington because the Wizards keep stockpiling lottery picks and need more than that. Draymond Green Moses Moody Kristaps Porzingis"
+   },
+   "V48": {
+    "text": "Tim Legler (The ALL NBA Podcast, Dec 21): Legler says Davis could put the Warriors into contention mode, since pairing him with Steph Curry would make Golden State a team to take seriously. Anthony Davis Stephen Curry"
+   },
+   "V49": {
+    "text": "Zach Lowe (The Zach Lowe Show, Dec 10): Lowe says Golden State is the team that makes the most sense for an Anthony Davis trade, since it has the picks and salary, but it would require moving Draymond Green, which he calls a Rubicon. Anthony Davis Draymond Green"
+   }
+  },
+  "sources": {
+   "N1": {
+    "title": "Wizards To Trade Anthony Davis To Warriors",
+    "show": "Hoops Rumors",
+    "date": "2026-12-29",
+    "url": "https://www.hoopsrumors.com/2026/12/wizards-to-trade-anthony-davis-to-warriors.html"
+   },
+   "N2": {
+    "title": "Wizards Ship Anthony Davis to Warriors for Package Involving Draymond Green",
+    "show": "Front Office Sports",
+    "date": "2026-12-29",
+    "url": "https://frontofficesports.com/article/wizards-warriors-anthony-davis-draymond-green-first-round-pick/"
+   },
+   "N3": {
+    "title": "More On AD Blockbuster: Green, Reactions, Grades",
+    "show": "Hoops Rumors",
+    "date": "2026-12-29",
+    "url": "https://www.hoopsrumors.com/2026/12/more-on-ad-blockbuster-green-reactions-grades.html"
+   }
+  },
+  "nums": {
+   "K9": {
+    "num": "#29",
+    "unit": "Warriors in shots at the rim",
+    "means": "How many of their shots are layups, dunks and others right at the basket. Out of 30 teams, this season, before the trade."
+   },
+   "K15": {
+    "num": "#8",
+    "unit": "Warriors if healthy, #20 today",
+    "means": "Where our rating of all 30 teams puts them with everyone in, the men they just got included, and with the players they have today."
+   },
+   "K17": {
+    "num": "#255",
+    "unit": "Draymond, of 257 in Off. EPM",
+    "means": "Points his team gains on offense over a whole game with him in place of an average player. It counts what he does himself and how his team does with him on the floor. Short for Estimated Plus-Minus, from Dunks & Threes."
+   }
+  },
+  "takes": {
+   "V8": {
+    "id": 73800,
+    "speaker": "Danny Leroux",
+    "show": "Dunc'd On Prime",
+    "day": "2026-12-30",
+    "after": true,
+    "summary": "Leroux says he would have preferred the Warriors keep their current group rather than give up an unprotected pick, because he doesn't think this group will be good enough to justify it."
+   },
+   "V9": {
+    "id": 73805,
+    "speaker": "Nate Duncan",
+    "show": "Dunc'd On Prime",
+    "day": "2026-12-30",
+    "after": true,
+    "summary": "Duncan disagrees that the Warriors shouldn't have made the trade, arguing that making the playoffs and giving Curry a real chance is worth one unprotected pick."
+   },
+   "V15": {
+    "id": 73860,
+    "speaker": "Danny Leroux",
+    "show": "Dunc'd On Prime",
+    "day": "2026-12-30",
+    "after": true,
+    "summary": "Danny Leroux says the trade is a really good piece of business for the Wizards, especially given the Ted Leonsis angle and the Porziņģis savings."
+   },
+   "V18": {
+    "id": 73883,
+    "speaker": "Ben Taylor",
+    "show": "Thinking Basketball",
+    "day": "2026-12-29",
+    "after": true,
+    "summary": "Ben Taylor argues Davis cannot replace what Draymond Green does for the Warriors, especially in spacing, because Davis is a worse outside shooter over their careers."
+   },
+   "V47": {
+    "id": 58311,
+    "speaker": "Tim Legler",
+    "show": "The ALL NBA Podcast",
+    "day": "2026-12-21",
+    "after": false,
+    "summary": "Legler says the proposed Warriors package, with Porzingis, Draymond Green and Moses Moody for one pick, does not make sense for Washington because the Wizards keep stockpiling lottery picks and need more than that."
+   },
+   "V48": {
+    "id": 58310,
+    "speaker": "Tim Legler",
+    "show": "The ALL NBA Podcast",
+    "day": "2026-12-21",
+    "after": false,
+    "summary": "Legler says Davis could put the Warriors into contention mode, since pairing him with Steph Curry would make Golden State a team to take seriously."
+   },
+   "V49": {
+    "id": 62392,
+    "speaker": "Zach Lowe",
+    "show": "The Zach Lowe Show",
+    "day": "2026-12-10",
+    "after": false,
+    "summary": "Lowe says Golden State is the team that makes the most sense for an Anthony Davis trade, since it has the picks and salary, but it would require moving Draymond Green, which he calls a Rubicon."
+   }
+  },
+  "people": [
+   [
+    "anthony davis",
+    {
+     "id": 516,
+     "espn": "6583",
+     "name": "Anthony Davis",
+     "joined": 0,
+     "cur": true,
+     "team": {
+      "id": 10,
+      "espn": "9",
+      "name": "Golden State Warriors",
+      "nick": "Warriors"
+     }
+    }
+   ],
+   [
+    "draymond green",
+    {
+     "id": 164,
+     "espn": "6589",
+     "name": "Draymond Green",
+     "joined": 0,
+     "cur": true,
+     "team": {
+      "id": 30,
+      "espn": "27",
+      "name": "Washington Wizards",
+      "nick": "Wizards"
+     }
+    }
+   ],
+   [
+    "moses moody",
+    {
+     "id": 170,
+     "espn": "4432171",
+     "name": "Moses Moody",
+     "joined": null,
+     "cur": null,
+     "team": {
+      "id": 30,
+      "espn": "27",
+      "name": "Washington Wizards",
+      "nick": "Wizards"
+     }
+    }
+   ],
+   [
+    "kristaps porzingis",
+    {
+     "id": 174,
+     "espn": "3102531",
+     "name": "Kristaps Porzingis",
+     "joined": null,
+     "cur": null,
+     "team": {
+      "id": 30,
+      "espn": "27",
+      "name": "Washington Wizards",
+      "nick": "Wizards"
+     }
+    }
+   ],
+   [
+    "trae young",
+    {
+     "id": 529,
+     "espn": "4277905",
+     "name": "Trae Young",
+     "joined": null,
+     "cur": true,
+     "team": {
+      "id": 30,
+      "espn": "27",
+      "name": "Washington Wizards",
+      "nick": "Wizards"
+     }
+    }
+   ],
+   [
+    "kyshawn george",
+    {
+     "id": 518,
+     "espn": "5174563",
+     "name": "Kyshawn George",
+     "joined": null,
+     "cur": true,
+     "team": {
+      "id": 30,
+      "espn": "27",
+      "name": "Washington Wizards",
+      "nick": "Wizards"
+     }
+    }
+   ],
+   [
+    "stephen curry",
+    {
+     "id": 163,
+     "espn": "3975",
+     "name": "Stephen Curry",
+     "joined": null,
+     "cur": true,
+     "team": {
+      "id": 10,
+      "espn": "9",
+      "name": "Golden State Warriors",
+      "nick": "Warriors"
+     }
+    }
+   ],
+   [
+    "jimmy butler iii",
+    {
+     "id": 161,
+     "espn": "6430",
+     "name": "Jimmy Butler III",
+     "joined": null,
+     "cur": null,
+     "team": {
+      "id": 10,
+      "espn": "9",
+      "name": "Golden State Warriors",
+      "nick": "Warriors"
+     }
+    }
+   ],
+   [
+    "aj dybantsa",
+    {
+     "id": 517,
+     "espn": "5142718",
+     "name": "AJ Dybantsa",
+     "joined": null,
+     "cur": true,
+     "team": {
+      "id": 30,
+      "espn": "27",
+      "name": "Washington Wizards",
+      "nick": "Wizards"
+     }
+    }
+   ],
+   [
+    "alex sarr",
+    {
+     "id": 525,
+     "espn": "5160992",
+     "name": "Alex Sarr",
+     "joined": null,
+     "cur": true,
+     "team": {
+      "id": 30,
+      "espn": "27",
+      "name": "Washington Wizards",
+      "nick": "Wizards"
+     }
+    }
+   ],
+   [
+    "brandin podziemski",
+    {
+     "id": 173,
+     "espn": "4709138",
+     "name": "Brandin Podziemski",
+     "joined": null,
+     "cur": true,
+     "team": {
+      "id": 10,
+      "espn": "9",
+      "name": "Golden State Warriors",
+      "nick": "Warriors"
+     }
+    }
+   ]
+  ],
+  "must": [
+   516,
+   164,
+   170,
+   174
+  ],
+  "teams": [
+   {
+    "id": 30,
+    "espn": "27",
+    "name": "Washington Wizards",
+    "nick": "Wizards"
+   },
+   {
+    "id": 10,
+    "espn": "9",
+    "name": "Golden State Warriors",
+    "nick": "Warriors"
+   }
+  ],
+  "stars": [
+   529,
+   518,
+   163,
+   161,
+   517,
+   525,
+   173
+  ],
+  "agreed": "2026-12-29T18:25:55.000Z",
+  "today": "2026-12-31",
+  "heard": 11
+ },
+ "draft": {
+  "headline": "Warriors go for it now, Wizards wait for 2032",
+  "question": "They see one thing differently: how long can Stephen Curry's Warriors last?",
+  "used": [
+   "N1",
+   "N2",
+   "P7"
+  ],
+  "moves": [
+   {
+    "who": "Anthony Davis",
+    "to": "Warriors"
+   },
+   {
+    "who": "Draymond Green",
+    "to": "Wizards"
+   },
+   {
+    "who": "Moses Moody",
+    "to": "Wizards"
+   },
+   {
+    "who": "Kristaps Porzingis",
+    "to": "Wizards"
+   }
+  ],
+  "picks": [
+   {
+    "year": "2032",
+    "what": "1st round",
+    "to": "Wizards"
+   }
+  ],
+  "sides": [
+   {
+    "team": "Warriors",
+    "when": "now",
+    "poster": "One more real shot for Stephen Curry",
+    "star": "Anthony Davis",
+    "used": [
+     "N2"
+    ],
+    "gain": [
+     {
+      "who": "Stephen Curry",
+      "head": "Stephen Curry gets a big man who scores",
+      "text": "Anthony Davis makes 75% of his shots at the rim. Only one team goes there less than the Warriors.",
+      "num": "K9",
+      "used": [
+       "P1",
+       "P7",
+       "S2",
+       "S1"
+      ]
+     },
+     {
+      "who": "Draymond Green",
+      "head": "They lose little offense",
+      "text": "Draymond Green scored 4 points a game, and few players helped their offense less.",
+      "num": "K17",
+      "used": [
+       "P2"
+      ]
+     }
+    ],
+    "risk": [
+     {
+      "who": "Jimmy Butler III",
+      "head": "Three older stars have to stay healthy",
+      "text": "Jimmy Butler hasn't played this season after a knee injury, and Stephen Curry has missed 15 of 34 games.",
+      "num": "K15",
+      "used": [
+       "P8",
+       "P7",
+       "N1",
+       "S2"
+      ]
+     },
+     {
+      "who": "Anthony Davis",
+      "head": "Anthony Davis isn't Draymond Green",
+      "text": "Ben Taylor argues he can't replace what Green does for the Warriors, because he is a worse outside shooter.",
+      "num": "",
+      "used": [
+       "V18"
+      ]
+     },
+     {
+      "who": "pick 2032",
+      "head": "It costs their 2032 first-round pick",
+      "text": "Stephen Curry will be 44 by then. If this team is long gone, the pick could be very high.",
+      "num": "",
+      "used": [
+       "A3",
+       "N1"
+      ]
+     }
+    ]
+   },
+   {
+    "team": "Wizards",
+    "when": "2032",
+    "poster": "Help for AJ Dybantsa's best years",
+    "star": "AJ Dybantsa",
+    "used": [
+     "P9"
+    ],
+    "gain": [
+     {
+      "who": "pick 2032",
+      "head": "The pick is the prize",
+      "text": "It is the Warriors' first-round pick in 2032, wherever it lands. One scout said it decides what this trade was worth.",
+      "num": "",
+      "used": [
+       "N1",
+       "N3"
+      ]
+     },
+     {
+      "who": "AJ Dybantsa",
+      "head": "AJ Dybantsa will be 25 by then",
+      "text": "He is their young star, and that is about when a player is at his best.",
+      "num": "",
+      "used": [
+       "A3",
+       "P9"
+      ]
+     }
+    ],
+    "risk": [
+     {
+      "who": "Kristaps Porzingis",
+      "head": "The players may not matter",
+      "text": "Draymond Green may ask for a buyout, and Kristaps Porzingis is considering retirement because of his health.",
+      "num": "",
+      "used": [
+       "N1",
+       "N3"
+      ]
+     }
+    ]
+   }
+  ],
+  "verdict": {
+   "say": "For the Wizards, experts mostly say yes. For the Warriors they split on whether this team can win enough to be worth the pick.",
+   "used": [
+    "V9",
+    "V8",
+    "V15"
+   ]
+  },
+  "takes": [
+   {
+    "team": "Warriors",
+    "take": "V9",
+    "yes": "yes",
+    "text": "A real playoff chance for Curry is worth one first-round pick."
+   },
+   {
+    "team": "Warriors",
+    "take": "V8",
+    "yes": "no",
+    "text": "This group won't be good enough to justify giving up that pick."
+   },
+   {
+    "team": "Wizards",
+    "take": "V15",
+    "yes": "yes",
+    "text": "A good piece of business, and they save the money owed to Porzingis."
+   }
+  ],
+  "next": [
+   {
+    "text": "Anthony Davis could play his first Warriors game on Jan 2, against the Nets.",
+    "until": "2027-01-02",
+    "used": [
+     "G2",
+     "P1"
+    ]
+   },
+   {
+    "text": "The bigger question is when Jimmy Butler can play.",
+    "until": "",
+    "used": [
+     "P8"
+    ]
+   }
+  ]
+ }
+}

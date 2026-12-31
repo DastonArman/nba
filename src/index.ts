@@ -21,6 +21,8 @@ import { crossSite, seal, tooFast, wrongDoor } from "./door";
 import { calibrateTick, tasteTick } from "./answerrun";
 import { briefPage, briefTick } from "./brief";
 import { offTick } from "./briefoff";
+import { tradeTick } from "./tradepage";
+import { tradePage } from "./tradeview";
 import { chatSelftestTick, closeStuck, oldAnswer, chatBudget, ensureChat, readsOk, recentQuestions, runsOf } from "./chat";
 export { ChatRun } from "./chatrun";
 import { alertRoute, alertTick, sawGame } from "./alerts";
@@ -390,6 +392,7 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
     if (url.pathname === "/with") return Response.redirect(new URL("/stats/with", url).href, 302); // the address he was given before the page had its tile
     if (url.pathname === "/news") return newsPage(env, false);
     const np = partOf(url.pathname); if (np) return newsPage(env, false, np);
+    const td = url.pathname.match(/^\/trade\/(\d{1,9})$/); if (td) return tradePage(env, td[1], false);
     if (url.pathname === "/hurt") return hurtPage(env, false);
     if (url.pathname === "/games") return gamesPage(env, user.id, liveOpts.peek);
     const gn = url.pathname.match(/^\/games\/(\d{4}-\d{2}-\d{2})$/);
@@ -481,6 +484,7 @@ async function scheduled(_e: ScheduledController, env: Env, ctx: ExecutionContex
     ctx.waitUntil(hurtTick(env).catch(caught("cron hurtTick")));
     ctx.waitUntil(newsTick(env).catch(caught("cron newsTick")));
     ctx.waitUntil(offNewsTick(env).catch(caught("cron offNewsTick")));
+    ctx.waitUntil(tradeTick(env).catch(caught("cron tradeTick")));
     ctx.waitUntil(coverTick(env).catch(caught("cron coverTick")));
     ctx.waitUntil(askTick(env).catch(caught("cron askTick")));
     ctx.waitUntil(welcomeTick(env).catch(caught("cron welcomeTick")));
