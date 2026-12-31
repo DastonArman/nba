@@ -12,6 +12,8 @@
  * The map puts every team at its real points per 100 possessions, a point the same distance both ways, so the dots never move: only the letters beside them do (`mapSpots`).
  * Nothing is worked out when the page opens: the teams are the saved rankings (src/rankings.ts), the names and the best players are saved once an hour (`peopleTick`). $0: database reads.
  */
+import { readLeague, type LeagueRow } from "./chapters";
+import { CHAPTERS } from "./chapterspage";
 import { AWARD_CSS, awardList, readAwards, type Awards } from "./awards";
 import { readTeams, teamPosters } from "./awardteams";
 import { MARK_CSS, placeMark, STRIP_WIDTHS, textWidth, valueMark } from "./charts";
@@ -212,6 +214,8 @@ export const youngTile = (d: Young | null): Tile[] => { const pid = d && (d.led[
 /** Coaches: Steve Kerr on Warriors gold, the picture Daston said yes to (Dec 31 2026). Without him, the coach the page opens with. */
 export const coachTile = (d: Coaches | null): Tile[] => { if (!d?.stories.length) return []; const c = d.coaches.find((x) => x.name === "Steve Kerr") ?? d.coaches.find((x) => x.id === d.stories[0].id)!; return [{ title: "Coaches", href: "/stats/coaches", ...starOf({ pid: coachPid(c.id), team: c.team }) }]; };
 
+/** Season in chapters: the man of the newest chapter, never one who is out (gray). */
+export const chaptersTile = (d: { rows: LeagueRow[] } | null): Tile[] => { const m = d && ([...d.rows].sort((a, b) => b.a.localeCompare(a.a) || a.nick.localeCompare(b.nick)).find((r) => !r.gray && r.pid) ?? d.rows[0]); return m ? [{ title: CHAPTERS, href: "/stats/chapters", ...starOf({ pid: m.pid, team: m.id }) }] : []; };
 /** How teams play: the best player after the three on Best players whose team has one clear way to play (Shai and the one on one Thunder on Dec 31 2026, the man in the picture Daston said yes to). */
 export const stylesTile = (s: Styles | null, best: Best[] = []): Tile[] => { if (!s) return []; const m = best.slice(3).find((b) => s.teams[b.abbr] && kindOf(s.teams[b.abbr]).habit); return [{ title: STYLES, href: "/stats/styles", picture: "", ...(m && starOf(m)) }]; };
 
@@ -243,7 +247,7 @@ export function statsHtml(d: Ranked, p: People | null, awards: Awards | null = n
   return page("Stats", `${nav("stats")}${topLine("<h1>Stats</h1>")}${findBox("fq", "Player or team", "Find a player or team")}<div class="fr" id="fr" hidden></div>
 <div id="sb">${big}${small ? `<div class="gd">${small}</div>` : ""}</div>`, { css: FRONT_CSS, script: findJs(find), about: "Every team and player, and how the league stands" });
 }
-export const statsPage = async (env: Env, now = new Date()): Promise<Response> => { const [d, p, awards, st, ch, rim, co, how, yg] = await Promise.all([readRankings(env, now), readPeople(env, now), readAwards(env, now), readStories(env, now), readChanged(env, now), readRim(env, now), readCoaches(env, now), readStyles(env, now), readYoung(env, now)]); return statsHtml(d, p, awards, withTile(st), [...changedTile(ch), ...rimTile(rim), ...coachTile(co), ...stylesTile(how, p?.best), ...youngTile(yg)]); };
+export const statsPage = async (env: Env, now = new Date()): Promise<Response> => { const [d, p, awards, st, ch, rim, co, how, yg, seasons] = await Promise.all([readRankings(env, now), readPeople(env, now), readAwards(env, now), readStories(env, now), readChanged(env, now), readRim(env, now), readCoaches(env, now), readStyles(env, now), readYoung(env, now), readLeague(env, now)]); return statsHtml(d, p, awards, withTile(st), [...changedTile(ch), ...rimTile(rim), ...coachTile(co), ...stylesTile(how, p?.best), ...youngTile(yg), ...chaptersTile(seasons)]); };
 
 // ---------- the views ----------
 const view = (v: View, inner: string, css: string, script: string, about: string) => page(VIEWS[v], `${nav("stats")}${back("/stats", "Stats")}<h1>${VIEWS[v]}</h1>${inner}`, { css, script, about });

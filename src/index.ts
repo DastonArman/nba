@@ -82,6 +82,8 @@ import { pairPage } from "./pairpage";
 import { pairsTick } from "./pairs";
 import { storiesTick } from "./pairstories";
 import { withPage } from "./withpage";
+import { chaptersTick } from "./chapters";
+import { chaptersPage, seasonPage } from "./chapterspage";
 import { rimTick } from "./rim";
 import { coachPage, coachesPage } from "./coachpage";
 import { coachTick } from "./coaches";
@@ -372,8 +374,10 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
     if (url.pathname === "/rankings") return Response.redirect(new URL("/stats/teams", url).href, 302); // where the rankings were until Dec 29 2026
     const pp = url.pathname.match(/^\/player\/(\d{1,12})$/); if (pp) return playerPage(env, pp[1]);
     const tp = url.pathname.match(/^\/team\/([a-z]{2,4})$/i); if (tp) return teamPage(env, tp[1]);
+    const ts = url.pathname.match(/^\/team\/([a-z]{2,4})\/season$/i); if (ts) return seasonPage(env, ts[1]);
     const pr = url.pathname.match(/^\/pair\/(\d{1,12})-(\d{1,12})$/); if (pr) return pairPage(env, pr[1], pr[2]);
     if (url.pathname === "/stats/with") return withPage(env);
+    if (url.pathname === "/stats/chapters") return chaptersPage(env);
     if (url.pathname === "/stats/rim") return rimPage(env);
     if (url.pathname === "/stats/coaches") return coachesPage(env);
     const cp = url.pathname.match(/^\/coach\/(\d{1,12})$/); if (cp) return coachPage(env, cp[1]);
@@ -442,6 +446,7 @@ async function scheduled(_e: ScheduledController, env: Env, ctx: ExecutionContex
     ctx.waitUntil(coachTick(env).catch(caught("cron coachTick")));
     ctx.waitUntil(ideaTick(env).catch(caught("cron ideaTick")));
     ctx.waitUntil(changedTick(env).catch(caught("cron changedTick")));
+    ctx.waitUntil(chaptersTick(env).catch(caught("cron chaptersTick")));
     ctx.waitUntil(youngTick(env).catch(caught("cron youngTick")));
     ctx.waitUntil(insightsTick(env).catch(caught("cron insightsTick")));
     ctx.waitUntil(nextTick(env).catch(caught("cron nextTick")));
