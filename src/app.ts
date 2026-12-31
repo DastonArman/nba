@@ -15,7 +15,7 @@ import { WAIT_CSS, WAIT_JS } from "./askwait";
 import { LION_CSS, lionAsleep } from "./lion";
 
 /** Pages this can swap in. The rest (sign in, admin, shared answers) load normally. */
-export const INSIDE = /^\/(?:games(?:\/[\d-]+)?|game\/\d+|news(?:\/(?:happened|hurt|said))?|hurt|brief(?:\/off)?(?:\/[\d-]+)?|stats(?:\/(?:teams|players|awards|with|changed|rim|coaches))?|award\/\w{3,6}|player\/\d+|team\/[a-z]+|pair\/\d+-\d+|coach\/\d+|ask|history|q\/\d+|privacy|account(?:\/(?:alerts|stars|password|face|devices|friends(?:\/[\w-]{16})?))?)?$/;
+export const INSIDE = /^\/(?:games(?:\/[\d-]+)?|game\/\d+|news(?:\/(?:happened|hurt|said))?|hurt|idea(?:\/[\d-]+)?|brief(?:\/off)?(?:\/[\d-]+)?|stats(?:\/(?:teams|players|awards|with|changed|rim|coaches))?|award\/\w{3,6}|player\/\d+|team\/[a-z]+|pair\/\d+-\d+|coach\/\d+|ask|history|q\/\d+|privacy|account(?:\/(?:alerts|stars|password|face|devices|friends(?:\/[\w-]{16})?))?)?$/;
 /** How long a kept page may stand in for its tab, in minutes. Home refreshes itself, the news is saved every five minutes, and Ask holds a question or an answer.
  * An older one, up to `OLD` times as long, still opens at once and is renewed behind it as soon as nothing is moving. A tab waited 1 to 1.5 s on a thin line before (his recording, Dec 29 2026: "navigating between screens smoothly"). Never Ask: that would be a new, empty page over what he typed. */
 const KEEP = { "/": 10, "/news": 5, "/ask": 30, "/stats": 30 }, OLD = 6;

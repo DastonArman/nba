@@ -28,6 +28,7 @@ import { pairPage } from "./pairpage";
 import { withPage } from "./withpage";
 import { rimPage } from "./rimpage";
 import { coachPage, coachesPage } from "./coachpage";
+import { ideaPage } from "./weekidea";
 import { changedPage } from "./changedpage";
 import { teamPage } from "./teampage";
 import { friendAnswers } from "./friendask";
@@ -228,6 +229,7 @@ export async function visitorRoutes(req: Request, env: VEnv, ctx: ExecutionConte
   if (path === "/stats/rim") return asVisitor(await rimPage(env));
   if (path === "/stats/coaches") return asVisitor(await coachesPage(env));
   const cp = path.match(/^\/coach\/(\d{1,12})$/); if (cp) return asVisitor(await coachPage(env, cp[1]));
+  const wk = path.match(/^\/idea(?:\/(\d{4}-\d{2}-\d{2}))?$/); if (wk) return asVisitor(await ideaPage(env, wk[1]));
   if (path === "/stats/changed") return asVisitor(await changedPage(env));
   if (path === "/with") return Response.redirect(new URL("/stats/with", url).href, 302);
   if (path === "/news") return asVisitor(await newsPage(env, true));

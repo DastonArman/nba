@@ -1825,6 +1825,45 @@
    ]
   },
   {
+   "id": "weekidea",
+   "name": "This week's idea: one basketball idea from real games, its page, the tile on News and the line on a game's page",
+   "kind": "page",
+   "state": "not checked",
+   "pages": [
+    "/idea",
+    "/news",
+    "/game/ID"
+   ],
+   "files": [
+    "src/weekidea.ts",
+    "src/ideas.data.ts"
+   ],
+   "tests": [
+    "scripts/weekidea-test.ts"
+   ],
+   "bar": 1,
+   "proof": "Dec 31: the shares and the 82 of 90 games agree with a separate count on the live database; one real game counted by hand from its shots.",
+   "estimates": [],
+   "next": "After Knicks at Nuggets (Jan 2): did the line say yes or no within 20 minutes of the final? On Monday Jan 4: did the new idea come by itself?",
+   "daston": [
+    {
+     "day": "2026-12-31",
+     "words": "Yes, start with mocks (card)",
+     "about": "one basketball idea a week"
+    },
+    {
+     "day": "2026-12-31",
+     "words": "Small table (card)",
+     "about": "how an idea looks, over a court of dots and four screens to tap through"
+    },
+    {
+     "day": "2026-12-31",
+     "words": "All go live by themselves (card)",
+     "about": "new ideas, over seeing each one first; he also picked Monday morning, the games they'll likely watch, News and the game's page, and a line after the game"
+    }
+   ]
+  },
+  {
    "id": "with",
    "name": "With and without: the league's teammate stories",
    "kind": "page",
