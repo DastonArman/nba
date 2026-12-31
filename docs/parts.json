@@ -729,7 +729,7 @@
    "name": "Sign in and account",
    "kind": "page",
    "state": "meets",
-   "next": "Daston and Deanna each link Google on their own iPhone, from the home screen app, and turn the password off: only a pretend Google has been used for that so far.",
+   "next": "Both have come in through Cloudflare on their own iPhone and have Face ID (Dec 30). Left: Deanna turns the password off from the card on home; then the sign-in page has no password, and the Google row on Account can say less.",
    "files": ["src/auth.ts", "src/account.ts", "src/passkey.ts", "src/homelink.ts", "src/access.ts", "src/signed.ts", "src/nopass.ts", "src/ui.ts"],
    "pages": ["/login", "/logout", "/account"],
    "tests": ["scripts/accounts-test.ts", "scripts/friends-check.mjs", "scripts/security-test.mjs", "scripts/passkey-test.ts", "scripts/homelink-test.ts", "scripts/access-test.ts", "scripts/passkey-check.mjs", "scripts/nopass-check.mjs"],

@@ -2,7 +2,7 @@
  * The Account pages: Daston's and Deanna's, and a friend's. His pick "Build the rest as drawn" (Dec 29 2026): one short list, each row a page of its own.
  * Every change is a POST and asks who is signed in, never the form. Nothing here is reachable without a sign-in: src/index.ts sends the two of them, src/visitor.ts a friend.
  */
-import { accessMode, DOOR } from "./access";
+import { accessMode, cameThrough, DOOR } from "./access";
 import { ALERT_CSS, alertPanel } from "./alerts";
 import { checkLogin, endEverything, endOne, endOthers, endSession, offerOf, passwordOn, setPassword, signIns, startSession, stopPassword, TOO_MANY, USERS, userById, type SignIn } from "./auth";
 import { googleReady, start } from "./google";
@@ -136,11 +136,11 @@ export async function accountRoutes(req: Request, env: Env, url: URL, me: { id: 
     const s = await start(req, env, url, { back: "/account" }, { who: me.id, proof: p.proof }); if (!s) return no("Too many tries. Wait 10 minutes.", 429);
     return Response.json({ to: s.to }, { headers: [["cache-control", "no-store"], ["set-cookie", s.cookie]] });
   }
-  if (path === "/account/password/stop" && posting) { const p = await faceCheck(req, env, url, (await bodyOf(req)).face, me.id, "nopw"), ok = !!p && (await stopPassword(env, me.id, p.proof.key)); return Response.json(ok ? { ok } : { error: "Not yet. Sign in once with Google and once with Face ID first." }, { status: ok ? 200 : 403, headers: { "cache-control": "no-store" } }); }
+  if (path === "/account/password/stop" && posting) { const p = await faceCheck(req, env, url, (await bodyOf(req)).face, me.id, "nopw"), ok = !!p && (await stopPassword(env, me.id, p.proof.key, await cameThrough(env, me.id))); return Response.json(ok ? { ok } : { error: "Not yet. Sign in once with Google and once with Face ID first." }, { status: ok ? 200 : 403, headers: { "cache-control": "no-store" } }); }
   if (path === "/account/everywhere" && posting) { const cookies = await endSession(req, env); await endEverything(env, me.id); return to("/login", cookies); } // asks for no proof: whoever does it only ends things
   if (path === "/account/password") {
-    const [mineOn, theirs, l, keys] = await Promise.all([passwordOn(env, me.id), boss ? passwordOn(env, USERS.find((u) => u.id !== me.id)!.id) : false, linkOf(env, me.id), facesOf(env, me.id)]), other = theirs ? USERS.find((u) => u.id !== me.id) ?? null : null; if (!mineOn && !posting) return NOT();
-    if (!posting) { const t = url.searchParams.get("for") === other?.id && other ? other : me; return passwordHtml(me.id, t, t === me ? other : null, null, t === me && !!l?.used && keys.length > 0); }
+    const [mineOn, theirs, l, keys, came] = await Promise.all([passwordOn(env, me.id), boss ? passwordOn(env, USERS.find((u) => u.id !== me.id)!.id) : false, linkOf(env, me.id), facesOf(env, me.id), cameThrough(env, me.id)]), other = theirs ? USERS.find((u) => u.id !== me.id) ?? null : null; if (!mineOn && !posting) return NOT();
+    if (!posting) { const t = url.searchParams.get("for") === other?.id && other ? other : me; return passwordHtml(me.id, t, t === me ? other : null, null, t === me && (!!l?.used || came) && keys.length > 0); }
     const f = await formOf(req), target = userById(f.get("for") ?? ""), pw = f.get("pw") ?? "", json = (req.headers.get("accept") ?? "").includes("application/json");
     if (!target || (target.id !== me.id && !boss)) return new Response("forbidden", { status: 403 });
     if (!(await passwordOn(env, target.id))) return new Response("forbidden", { status: 403 }); // stopped for good: a new one would be a way in nobody needs

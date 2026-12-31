@@ -34,6 +34,11 @@ export async function googleMode(env: Env): Promise<"off" | "try" | "on"> {
   const s = await getSetting(env, "access_google"); return s === "try" || s === "on" ? s : "off";
 }
 
+/** Whether this person has come in through Cloudflare and still can by the Google button, which is all they need instead of a password. */
+export async function cameThrough(env: Env, who: UserId | string): Promise<boolean> {
+  const [door, button, used] = await Promise.all([accessMode(env), googleMode(env), getSetting(env, `access_used:${who}`)]); return door !== "off" && button === "on" && Number(used) > 0;
+}
+
 /** Cloudflare's note on this request, checked in full: signature, our team, this door, its age, and that it is about a person. Throws on anything that isn't right. */
 export async function readPass(req: Request, env: Env, aud: string | undefined, fetcher: typeof fetch = fetch, t = now()): Promise<{ email: string; at: number }> {
   const from = team(env), note = req.headers.get("cf-access-jwt-assertion"); if (!from || !AUD.test(aud ?? "")) throw new Error("not set up"); if (!note) throw new Error("no note");
