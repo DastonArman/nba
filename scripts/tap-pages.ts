@@ -40,6 +40,7 @@ import { doneFixture, welcomeFixture } from "./welcome-fixture";
 import { starsFar, type Week } from "../src/week";
 import { dayLine } from "../src/hometop";
 import { SHOT_CSS, shotSub, STRIP_CSS } from "../src/charts";
+import { voicePoints } from "../src/voiceface";
 
 const dir = process.argv[2]; fs.mkdirSync(dir, { recursive: true });
 const side = (id: string, short: string, color: string, record: string) => ({ id, abbr: short.slice(0, 3).toUpperCase(), name: short, short, color, score: 0, record });
@@ -145,6 +146,8 @@ const line = (tag: string) => ({ tag, bold: "One thing to know", rest: words, co
   { const x = JSON.parse(fs.readFileSync("scripts/fixtures/stories-dec28.json", "utf8")), all = { ...duos, pairs: [...duos.pairs, ...x.pairs], help: [...duos.help, ...x.help] }; pages.with = withHtml({ v: 3, sig: "", season: duos.season, through: duos.through, ...storiesOf(all, x.rates, x.cuts) }); }
   // a friend's first time on home, as it stood on Dec 29 2026
   { const f = { ...welcomeFixture(), ask: askPoster(doneFixture()) }; pages.askfriend = askPage({ id: "v:x", name: "You", team: "" }, { ...budget, deeper_ok: false }, true, startFrom(askFixture()), [], doneFixture()); const guest = () => homeHtml(renderBoard(f.games, "20261229", +f.now, f.today!), "", "2026-12-29"); pages.welcomeinvited = await invited(await withWelcome(await withSignIn(await guest(), false), postersOf(f), true), "invited"); pages.welcome = await withWelcome(await withSignIn(await guest(), false), postersOf(f), false, true); }
+  // what experts think, with the face of the one whose view a point is (Dec 30 2026)
+  { const r = answered("What do experts say about the Nuggets?", fs.readFileSync("scripts/fixtures/answer-nuggets-dec30.md", "utf8"), null); Object.assign(r, { chart: null }); r.top = { ...r.top, voices: voicePoints(r.answer, ["Kris Dunn", "Derrick Jones Jr."]) }; pages.answervoices = questionPage([r], { ...budget, follow: true, haiku_ok: true }, "Daston"); }
   // the page a texted answer opens: with experts, with a chart instead, and one that has no short version yet
   { const x = JSON.parse(fs.readFileSync("scripts/fixtures/shared-dec29.json", "utf8")); Object.assign(pages, { shared: sharedPage(x.davis.run, true, x.davis.card), sharedchart: sharedPage(x.rockets.run, true, x.rockets.card), sharedplain: sharedPage({ ...x.davis.run, question: "who won the trade and what should the warriors do next with their bench, because i keep hearing different things about it" }) }); }
   // a night in March, opened from the calendar
