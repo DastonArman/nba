@@ -118,7 +118,7 @@ const find=()=>{for(const el of cats.keys())if(!el.isConnected){io.unobserve(el)
 const now=[...root.querySelectorAll("svg.lion:not(.alt)")],poses=new Set(now.filter(shown).map(x=>x.dataset.pose));let i=0;
 for(const el of now){if(cats.has(el))continue;const a=el.nextElementSibling,c=new Cat(el,a&&a.classList.contains("alt")?new Cat(a):null);cats.set(el,c);io.observe(el);
 // the line draws her the first time the site is opened each day, and when her group of games is new on a page already open
-if(shown(el)&&(had?!had.has(c.pose):first)){const n=i++;c.busy=true;c.el.style.visibility="hidden";setTimeout(()=>{c.el.style.visibility="";c.drawOn().then(()=>{if(!n&&!big++)setTimeout(()=>c.stretch(),700)})},n*140)}}
+if(shown(el)&&(had?!had.has(c.pose):first)&&!(Date.now()-document.getElementById("live")?.dataset.hop<300)/* she jumps there instead: src/hometop.ts */){const n=i++;c.busy=true;c.el.style.visibility="hidden";setTimeout(()=>{c.el.style.visibility="";c.drawOn().then(()=>{if(!n&&!big++)setTimeout(()=>c.stretch(),700)})},n*140)}}
 had=poses};
 new MutationObserver(find).observe(root,{childList:true,subtree:true});find();
 // one stretch by herself in a visit, if she didn't have one on arriving

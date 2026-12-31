@@ -10,7 +10,7 @@ import { facesOf, gameScore, HUGE, type Faces } from "./bestfive";
 import { findReports } from "./gamereport";
 import type { Env } from "./ingest";
 import { nightOf, seasonOf, type LiveGame, type PlayerLine } from "./live";
-import { lionHead } from "./lion";
+import { heroHead } from "./hometop";
 import { bigFact } from "./livewhy";
 import { cutout, hasPoster, heroColors, poster, standing } from "./playerart";
 import { nick } from "./rows";
@@ -74,8 +74,8 @@ const drawAll = (l: Drawn[]) => (l.length === 1 ? row(l[0]) : `<div class="t3">$
 /** On top of home once every game is over. A night with games and no story says so; "" when a game's facts are missing, because silence beats a wrong "quiet". */
 export function storiesTonight(games: G[], all: number, expected: Map<string, number>, faces: Faces): string {
   const l = draw(nightStories(games, expected), games, faces);
-  if (!l.length) return games.length === all && games.every((g) => g.why?.diff.length && expected.has(g.id)) ? lionHead("Nothing unexpected tonight", "nap") : "";
-  return `${lionHead(l.length > 1 ? "Tonight’s stories" : "Tonight’s story", "sniff")}${drawAll(l)}`;
+  if (!l.length) return games.length === all && games.every((g) => g.why?.diff.length && expected.has(g.id)) ? heroHead("Nothing unexpected tonight", "nap") : "";
+  return `${heroHead(l.length > 1 ? "Tonight’s biggest stories" : "Tonight’s biggest story", "sniff")}${drawAll(l)}`;
 }
 
 /* ---------- the morning after ---------- */
@@ -95,7 +95,7 @@ const TILL = 16;
 export async function storiesMorning(env: Env, now = new Date()): Promise<string> {
   const h = +new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hour: "numeric", hourCycle: "h23" }).format(now); if (h < 6 || h >= TILL) return "";
   const r = await env.DB.prepare("SELECT value FROM kb_report WHERE key = ?").bind(KEY).first<{ value: string }>(), d = r && (JSON.parse(r.value) as { night: string; l: Drawn[] }); if (!d?.l.length || d.night !== before(now)) return "";
-  return `${lionHead("Last night", "sniff")}${drawAll(d.l)}`;
+  return `${heroHead(d.l.length > 1 ? "Last night’s biggest stories" : "Last night’s biggest story", "sniff")}${drawAll(d.l)}`;
 }
 export const STORIES_CSS = `.s3{display:grid;grid-template-columns:72px minmax(0,1fr);gap:14px;align-items:center;padding:13px 0;border-top:1px solid var(--line);text-decoration:none;color:inherit}.s3:active{opacity:.55}.lh+.s3{border-top-color:transparent}.s3 b{display:block;font-size:22px;line-height:1.18;letter-spacing:-.02em;text-wrap:balance}.s3 small{display:block;margin-top:3px;font-size:16px;line-height:1.35;color:var(--body)}
 .t3{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:7px;margin:12px 0 8px}.t3 a{position:relative;display:block;overflow:hidden;height:196px;padding:12px 7px 12px 9px;border-radius:16px;text-decoration:none;touch-action:manipulation;-webkit-tap-highlight-color:transparent;transition:transform .18s}.t3 a:active{transform:scale(.96);filter:brightness(.93);opacity:1}.t3 b{position:relative;z-index:1;display:block;font-size:16px;line-height:1.2;font-weight:700;letter-spacing:-.035em;text-wrap:balance}.t3 svg{position:absolute;left:50%;bottom:-6px;transform:translateX(-50%)}

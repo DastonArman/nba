@@ -16,8 +16,7 @@ import { readNow, type TeamsNow } from "./teamsnow";
 import { esc } from "./ui";
 
 const dashed = (night: string) => `${night.slice(0, 4)}-${night.slice(4, 6)}-${night.slice(6)}`, ymd = (d: Date) => d.toISOString().slice(0, 10).replace(/-/g, "");
-const SHOWN = 7;
-/** What the row of days needs: small, because home reads it every 20 seconds. */
+/** What the top line needs: small, because home reads it every 20 seconds. */
 export interface Strip { at: string; nights: { night: string; ids: string[] }[]; /** Nights with a finished game saved, newest first: what the calendar opens */ past?: string[]; /** nights with games to come, to the end of the season, the week's own included */ next?: string[] }
 /** The nights after today, ready to draw. */
 export interface Ahead { at: string; report: string | null; stars: Record<string, Star[]>; nights: { night: string; games: GameRow[]; picks: [string, Pick][] }[] }
@@ -56,7 +55,7 @@ async function read<T extends { at: string }>(env: Env, key: string, now: Date):
   return d && +now - Date.parse(d.at) < OLD ? d : null;
 }
 export interface Week { strip: Strip; taps: Today["taps"] }
-/** Null when it stopped being renewed: home then has no row of days, as before. */
+/** Null when it stopped being renewed: home then shows a plain date. */
 export async function readWeek(env: Env, now: Date, owner: string): Promise<Week | null> {
   const [strip, taps] = await Promise.all([read<Strip>(env, STRIP, now), tapsFrom(env, nightOf(now), owner)]); return strip && { strip, taps };
 }
@@ -79,9 +78,6 @@ export function aheadOf(a: Ahead, w: Week, night: string): { games: GameRow[]; t
   const n = a.nights.find((x) => x.night === night); if (!n) return null;
   return { games: n.games, today: { picks: new Map(n.picks), stars: a.stars, report: a.report, taps: w.taps, margins: new Map(), ahead: true } };
 }
-/** Whether a night has its own place in the row of days. */
-export const inRow = (w: Week, from: string, night: string) => w.strip.nights.filter((n) => n.night >= from).slice(0, SHOWN).some((n) => n.night === night);
-
 const at12 = (night: string) => new Date(`${dashed(night)}T12:00:00Z`);
 const day = (night: string, o: Intl.DateTimeFormatOptions) => at12(night).toLocaleDateString("en-US", { ...o, timeZone: "UTC" });
 /** The nights gone by this season with games, oldest first, up to the one before `from`. A month without any (the summer) ends the list. */
@@ -90,23 +86,11 @@ export function pastNights(w: Week | null, from: string): string[] {
   for (const n of had) { if (+at12(out.at(-1) ?? from) - +at12(n) > 30 * 86400_000) break; out.push(n); }
   return out.reverse();
 }
-/**
- * The row of days: today and the six after it, and one night before them, the last one with games. Older nights are only on the calendar (Daston, Dec 30 2026: "I also don't want people scrolling beyond like 1 night ago", "I wanna enforce a simple ish UI at the top", "98% of people want just today's games").
- * The day before today is named "Last night" (his ask, Dec 30 2026); after a day off the last night with games keeps its weekday. The row rests with an edge of that night showing, so it is plain that it slides; LIST_JS (src/gamelist.ts) puts it there, and until it has run that night is left out. `from` = the night home is about, `on` = the one shown, which an older night isn't in the row. Nothing else stands on a day: no balls (his words, Dec 30 2026: "If I wanted to know if there were good games on a day, I would tap on that day and look, I don't like these basketballs on the dates").
- */
-export function weekStrip(w: Week | null, from: string, on: string): string {
-  const l = w?.strip.nights.filter((n) => n.night >= from).slice(0, SHOWN) ?? []; if (l.length < 2 || l[0].night !== from) return "";
-  const words = (n: string) => `<span aria-hidden="true">${n === from ? "Today" : +at12(from) - +at12(n) === 86400_000 ? "Last night" : esc(day(n, { weekday: "short" }))}</span><b aria-hidden="true">${esc(day(n, n.endsWith("01") ? { month: "short", day: "numeric" } : { day: "numeric" }))}</b><span class="vh">${esc(day(n, { weekday: "long", month: "long", day: "numeric" }))}</span>`, here = (n: string) => (n === on ? ' aria-current="true"' : "");
-  const eve = pastNights(w, from).at(-1), before = eve ? `<button type="button" data-day="${eve}"${here(eve)} class="p">${words(eve)}</button>` : "";
-  return `<div class="ds" role="group" aria-label="Days">${before}${l.map((n) => `<button type="button" data-day="${n.night}"${here(n.night)}${n.night === from ? " data-now" : ""}>${words(n.night)}</button>`).join("")}</div>`;
-}
 const CAL = `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M3.5 10h17M8 2.8v4M16 2.8v4"/></svg>`;
-/** The calendar beside the name of the site: any night of the season, gone by or to come, in two taps. Its card is drawn when it is opened (CAL_JS), from the nights it carries and the row of days. */
+/** The calendar on the line that opens (src/hometop.ts): any night of the season, gone by or to come, in two taps. Its card is drawn when it is opened (CAL_JS), from the nights it carries. Older nights are only here (Daston, Dec 30 2026: "I also don't want people scrolling beyond like 1 night ago", "98% of people want just today's games"). */
 export const calButton = (w: Week | null, from: string) => `<button type="button" class="rb" data-cal="${[...pastNights(w, from), ...(w?.strip.next ?? []).filter((n) => n > from)].join()}" data-sheet aria-haspopup="dialog" aria-label="Pick a date">${CAL}</button><template></template>`;
-/** Inside LIST_JS: `L` = #live. */
-export const CAL_JS = `const calendar=past=>{const by=new Map([...past.split(",").filter(Boolean).map(d=>[d,null]),...[...L.querySelectorAll(".ds button")].map(b=>[b.dataset.day,b])]),k=[...by.keys()].sort(),cur=day(),end=+k.at(-1).slice(0,6);let h='<h3 class="vh">Pick a date</h3><div class="cw" aria-hidden="true">'+[..."SMTWTFS"].map(x=>"<span>"+x+"</span>").join("")+"</div>";
-for(let y=+k[0].slice(0,4),m=+k[0].slice(4,6);y*100+m<=end;m===12?(y++,m=1):m++){const first=new Date(y,m-1,1);h+="<h4>"+first.toLocaleDateString("en-US",{month:"long",year:"numeric"})+'</h4><div class="cm">'+"<s></s>".repeat(first.getDay());for(let i=1,n=new Date(y,m,0).getDate();i<=n;i++){const d=String((y*100+m)*100+i),b=by.get(d);h+='<button type="button" data-day="'+d+'"'+(by.has(d)?"":" disabled")+(b?.dataset.now===undefined?"":' class="td"')+(d===cur?' aria-current="true"':"")+' aria-label="'+first.toLocaleDateString("en-US",{month:"long"})+" "+i+'">'+i+"</button>"}h+="</div>"}return h};`;
-export const WEEK_CSS = `.ds{position:relative;display:flex;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:none;margin:2px -18px 0;padding-left:39px}.ds::-webkit-scrollbar{display:none}.ds.go{padding-left:0}.ds:not(.go) .p{display:none}.ds button{flex:0 0 calc((100% - 39px)/7);min-width:0;position:relative;min-height:54px;padding:6px 0;background:none;color:var(--mut);border-radius:14px;display:grid;justify-items:center;align-content:start;gap:0;font-size:14px;line-height:1.35;font-weight:500}.ds .p{flex-basis:76px;white-space:nowrap}.ds [data-now]{color:var(--fg);font-weight:700}.ds b{font-size:18px;line-height:1.3;color:var(--fg);font-weight:600;white-space:nowrap}.ds [aria-current]{background:var(--pale);color:var(--fg)}.ds [aria-current] b{font-weight:800}.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}#live:has([data-ahead])~.last{display:none}@media(max-width:350px){.ds:not(.go){padding-left:6.667%}.ds button:not(.p){flex-basis:13.3333%}.cm .td{margin:0}.corner span{display:none}.ds b{font-size:16px;line-height:1.46}}
-.corner{display:flex;align-items:center;gap:8px}#name .corner{pointer-events:auto}#days[data-ask] .me1:after{content:"";position:absolute;right:1px;top:1px;width:11px;height:11px;border-radius:50%;background:var(--fg);border:2px solid var(--bg);box-sizing:content-box}
-.dl{margin-top:14px;min-height:44px}.dl h2{margin:0}.dl button{flex:none;min-height:44px;padding:0 0 0 12px;background:none;color:var(--fg);font-size:16px;font-weight:600}
+/** Inside LIST_JS, after DAYS_JS. */
+export const CAL_JS = `const calendar=past=>{const now=nowDay(),by=new Set([...past.split(",").filter(Boolean),now]),k=[...by].sort(),cur=day(),end=+k.at(-1).slice(0,6);let h='<h3 class="vh">Pick a date</h3><div class="cw" aria-hidden="true">'+[..."SMTWTFS"].map(x=>"<span>"+x+"</span>").join("")+"</div>";
+for(let y=+k[0].slice(0,4),m=+k[0].slice(4,6);y*100+m<=end;m===12?(y++,m=1):m++){const first=new Date(y,m-1,1);h+="<h4>"+first.toLocaleDateString("en-US",{month:"long",year:"numeric"})+'</h4><div class="cm">'+"<s></s>".repeat(first.getDay());for(let i=1,n=new Date(y,m,0).getDate();i<=n;i++){const d=String((y*100+m)*100+i);h+='<button type="button" data-day="'+d+'"'+(by.has(d)?"":" disabled")+(d===now?' class="td"':"")+(d===cur?' aria-current="true"':"")+' aria-label="'+first.toLocaleDateString("en-US",{month:"long"})+" "+i+'">'+i+"</button>"}h+="</div>"}return h};`;
+export const WEEK_CSS = `.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}@media(max-width:350px){.cm .td{margin:0}}
 #sheet:has(.cw) .grab{position:sticky;top:-10px;z-index:1;background:var(--bg)}.cw,.cm{display:grid;grid-template-columns:repeat(7,1fr);text-align:center}.cw{position:sticky;top:20px;z-index:1;background:var(--bg);font-size:14px;color:var(--mut);padding-bottom:6px;border-bottom:1px solid var(--line)}#sheet h4{font-size:18px;font-weight:700;margin:18px 0 4px 12px}.cm button{height:44px;min-height:0;padding:0;border-radius:0;background:none;color:var(--fg);font-size:18px;font-weight:500}.cm button:disabled{opacity:1;color:#a9b1bd;font-weight:400}.cm [aria-current]{font-weight:700;background:radial-gradient(circle,var(--pale) 20px,transparent 20.5px)}.cm .td{align-self:center;height:42px;margin:0 2px;border-radius:12px;background:var(--fg);color:#fff;font-weight:700;line-height:19px}.cm .td:after{content:"Today";display:block;font-size:14px;line-height:16px;font-weight:600;letter-spacing:-.02em}`;
