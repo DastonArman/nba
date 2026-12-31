@@ -22,7 +22,7 @@ import { readPairs, stepsUp } from "./pairs";
 import { readNow } from "./teamsnow";
 import { type Costs, BUILD_S, buildRead, freshenTick, whosOut, queuedReads, unwritten, queueRead, readParts, renderRead, storedRead, READ_CSS } from "./livepre";
 import { readReport } from "./gamereport";
-import { readStory, type GameStory } from "./gamestory";
+import { pageStory, type GameStory } from "./gamestory";
 import { BEST_CSS, bestTonight, earlier } from "./bestfive";
 import { STORIES_CSS, storiesMorning, storiesTonight, storyOf } from "./nightstories";
 import { lastNight, nightResults, nightTitle, carryOver, storyRows, reasonRows, storyLast, storyNames, storyPlayers, storySources, STORY_CSS } from "./gamestoryview";
@@ -42,6 +42,7 @@ import { madeOf, type GameMoment, type Made } from "./moments";
 import { gameMen, MEN_CSS, MEN_JS, playersTab, type GameMen } from "./gamemen";
 import { reasonList } from "./gamereasons";
 import { FINAL_CSS, headSpace, SHEET_CSS, tabBar, tabPart, TABS_JS } from "./gametabs";
+import { foulsSaid, halftime } from "./halftime";
 import { readNorms, type Norms } from "./norms";
 import { BREAKS_CSS, howOf, matchup, readBreaks, type GameHow, type SeasonBreaks } from "./breaks";
 import { HURT_CARD_CSS, hurtTap, type HurtTap } from "./hurtcard";
@@ -528,13 +529,13 @@ export function renderGame(g: LiveGame, /** before tip, its three parts; after, 
   let part: Record<"game" | "teams" | "players", string>;
   if (g.state === "pre") part = typeof pre === "string" ? { game: pre, teams: "", players: "" } : pre;
   else {
-    const w = g.why, st = g.state === "post" ? story : null, end = finalOf(g, expected), said = headline(g, st, expected), head = said.head, under = end && st ? `<p class="dk">${esc(st.verdict)}</p>` : said.under;
+    const w = g.why, st = g.state === "post" ? story : null, end = finalOf(g, expected), said = headline(g, st, expected), head = said.head, under = end && st ? `<p class="dk">${esc(st.verdict)}</p>` : said.under, foul = foulsSaid(g, men);
     // the written explanation takes the place of the automatic reasons, which it was written from
     const rows = !!st?.reasons.some((x) => x.side), before = plan + (typeof pre === "string" ? pre : ""), over = g.state === "post"; // a story written before Dec 31 2026 has no rows
-    const why = st && rows ? storyRows(st, g, men, norms) : st ? `<div class="sec">${end && w ? esc(w.heads[g.home.score > g.away.score ? "home" : "away"]) : "How it was won"}</div>${under}${reasonRows(st)}` : w ? `${reasonList(w, g, men, norms) || `<div class="sec">${g.state === "in" ? "What matters right now" : "What mattered"}</div><p class="none">Nothing is standing out yet.</p>`}${under}`
+    const why = st && rows ? storyRows(st, g, men, norms) : st ? `<div class="sec">${end && w ? esc(w.heads[g.home.score > g.away.score ? "home" : "away"]) : "How it was won"}</div>${under}${reasonRows(st)}` : w ? `${reasonList(foul.size ? { ...w, rows: w.rows.filter((r) => r.tag !== "Fouls" || !foul.has(r.key.split(":")[1]!)) } : w, g, men, norms) || `<div class="sec">${g.state === "in" ? "What matters right now" : "What mattered"}</div><p class="none">Nothing is standing out yet.</p>`}${under}`
       : `<div class="sec">${g.state === "in" ? "What matters right now" : "What mattered"}</div><div class="why"><table>${g.moments.length ? g.moments.map(whyRow).join("") : `<tr><td class="none" colspan="2">Nothing unusual yet.</td></tr>`}</table></div>`;
     part = {
-      game: `${end ? finalPoster(end, g, men) : headSpace(head, whole)}${gameChart(g, st?.shade?.bands ?? [], end?.moments)}${st?.shade ? `<p class="shc">${esc(st.shade.caption)}</p>` : ""}${end ? momentRows(end, g, men) : ""}${withSplit(g, why)}${over ? "" : plan}${st ? (rows ? carryOver(st) : storyLast(st, g)) : ""}${over ? (before ? opens("hr fold", "What we said before tip", "What we said before tip", before) : "") : typeof pre === "string" && pre ? opens("hr fold", "What we said before tip", "What we said before tip", pre) : ""}${st ? storySources(st) : ""}`,
+      game: `${end ? finalPoster(end, g, men) : headSpace(head, whole)}${gameChart(g, st?.shade?.bands ?? [], end?.moments)}${st?.shade ? `<p class="shc">${esc(st.shade.caption)}</p>` : ""}${end ? momentRows(end, g, men) : ""}${halftime(g, men)}${withSplit(g, why)}${over ? "" : plan}${st ? (rows ? carryOver(st) : storyLast(st, g)) : ""}${over ? (before ? opens("hr fold", "What we said before tip", "What we said before tip", before) : "") : typeof pre === "string" && pre ? opens("hr fold", "What we said before tip", "What we said before tip", pre) : ""}${st ? storySources(st) : ""}`,
       teams: teamsTab(g, norms, season),
       players: playersTab(g, men, rotationChart(g), st ? storyPlayers(st, g) : ""),
     };
@@ -571,9 +572,11 @@ const mine=document.querySelector('meta[name=build]')?.content;let busy=false,se
 if(el.dataset.home!==undefined){let down=0;const hand=()=>{touched=Date.now()};when(window,"scroll",hand);when(document,"pointerdown",()=>{down=Date.now()});el.addEventListener("scroll",()=>{if(Date.now()-down<3000)hand()},true);when(document,"pointerdown",hand)}
 const bar=()=>{if(document.getElementById("newv"))return;const d=document.createElement("div");d.id="newv";d.style.cssText="position:fixed;left:12px;right:12px;top:calc(12px + env(safe-area-inset-top));z-index:9;background:#0c1220;color:#fff;border-radius:22px;padding:12px 16px;font-size:16px;text-align:center;cursor:pointer";d.innerHTML="New version ready. <b style='text-decoration:underline'>Tap to refresh</b>";d.onclick=()=>location.reload();document.body.appendChild(d)};
 const fresh=v=>{if(!mine||!v||v===mine||mine==="dev"||!el.isConnected)return;if(app.busy())bar();else location.reload()};
+// what comes or goes at halftime never moves the reasons someone is reading
+const spot=()=>{const c=el.querySelector(".gc"),s=el.querySelector(".sp");return c&&s&&c.getBoundingClientRect().bottom<0?s.getBoundingClientRect().top:null};
 // the ask box is never replaced: someone may be typing in it or reading an answer. Everything above it is, and the page is moved by as much as that grew, so the box stays under the thumb
-const put=html=>{const b=el.querySelector("#box");if(!b){el.innerHTML=html;return}const t=document.createElement("template");t.innerHTML=html;const n=t.content.querySelector(".gm"),o=b.parentNode;if(!n)return;const nb=n.querySelector("#box"),y=b.getBoundingClientRect().top;
-[...o.childNodes].forEach(c=>{if(c!==b)c.remove()});o.dataset.state=n.dataset.state;[...n.childNodes].forEach(c=>{if(c!==nb)o.insertBefore(c,b)});const y2=b.getBoundingClientRect().top;if(y<innerHeight){if(y2!==y)scrollBy(0,y2-y)}};
+const put=html=>{const z=spot(),b=el.querySelector("#box");if(!b){el.innerHTML=html;return}const t=document.createElement("template");t.innerHTML=html;const n=t.content.querySelector(".gm"),o=b.parentNode;if(!n)return;const nb=n.querySelector("#box"),y=b.getBoundingClientRect().top;
+[...o.childNodes].forEach(c=>{if(c!==b)c.remove()});o.dataset.state=n.dataset.state;[...n.childNodes].forEach(c=>{if(c!==nb)o.insertBefore(c,b)});const y2=b.getBoundingClientRect().top;if(y<innerHeight){if(y2!==y)scrollBy(0,y2-y)}else if(z!==null){const s=el.querySelector(".sp"),d=s?s.getBoundingClientRect().top-z:0;if(d)scrollBy(0,d)}};
 let again=false,miss=0,ac;const tick=async(force)=>{if(busy&&force==="day")again=true;if(busy&&force==="online"){again=true;ac.abort()}/* a try from before the signal came back is given up */if(busy||held||rot||(document.hidden&&!force))return;const day=el.dataset.day||"";const fin=el.firstElementChild?.dataset.state==="post";if(!force&&fin&&seen&&el.dataset.home===undefined&&Date.now()-t0>900000)return;/* home goes on: the next day starts at 6 AM */if(!force&&fin&&Date.now()-seen<300000)return;busy=true;ac=new AbortController();const to=setTimeout((a=>()=>a.abort())(ac),10000);try{const r=await fetch(src+(day?"?day="+day:""),{cache:"no-store",signal:ac.signal});if(r.ok){const html=await r.text();while(Date.now()-touched<1500||Date.now()-(el.dataset.hop||0)<750)await new Promise(k=>setTimeout(k,50));if(held||rot||day!==(el.dataset.day||""))return;const open=[...el.querySelectorAll("details[open] > summary")].map(x=>x.textContent);const was=motion.before(el);miss=0;app.line(el.closest("main"),0);put(html);tabs();motion.after(el,was);seen=Date.now();if(open.length)el.querySelectorAll("details > summary").forEach(x=>{if(open.includes(x.textContent))x.parentElement.open=true});fresh(r.headers.get("x-build"))}}catch(e){/* one miss can be a phone waking up; two in a row, or a phone that knows it has no signal, is said on the page */if(++miss>1||!navigator.onLine)app.line(el.closest("main"),seen||t0)}finally{clearTimeout(to);busy=false;if(again){again=false;tick(true)}}};
 // another night was tapped on home: LIST_JS has already shown what it had, this gets the newest
 el.addEventListener("day",()=>{touched=0;tick("day")});
@@ -672,7 +675,7 @@ async function gameView(env: Env, id: string, opts: GameOpts): Promise<{ html: s
   const now = opts.now ?? new Date();
   // A finished game is worked out once and saved (gamereport.ts): no fetch, and the numbers never drift with the season averages.
   // Asked for together, because every wait for the database is time the tapped page isn't there.
-  const read = storedRead(env, id).catch(() => null), story = readStory(env, id, opts.peek).catch(() => null), done = await readReport(env, id).catch(() => null);
+  const read = storedRead(env, id).catch(() => null), story = pageStory(env, id, opts.peek).catch(() => null), done = await readReport(env, id).catch(() => null);
   const asks = readPlan(env.DB, id).catch(caught("game plan")), looked = outlooks(env.DB, [id]).catch(caught("game page margin"));
   const men = (g: LiveGame) => gameMen(env, g, done?.season ?? seasonOf(now)).catch((e) => { console.warn("players on a game page:", e); return {}; });
   const norms = readNorms(env, done?.season ?? seasonOf(now)).catch(caught("game norms"));

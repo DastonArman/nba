@@ -326,6 +326,11 @@ export async function readStory(env: Env, id: string, peek = false): Promise<Gam
   if (m === "off" || (m === "preview" && !peek)) return null;
   return r ? JSON.parse(r.story) : null;
 }
+/** The explanation as a game's page shows it. Rows of version 2 are written every morning but stay hidden until someone has read real ones (`jobs_settings` `story_rows` = `on`): without them the page keeps the night's own rows. `peek` (?story=1) shows them anyway. */
+export async function pageStory(env: Env, id: string, peek = false): Promise<GameStory | null> {
+  const [s, on] = await Promise.all([readStory(env, id, peek), getSetting(env, "story_rows").catch(() => "")]);
+  return s && s.v >= 2 && !peek && on !== "on" ? null : s;
+}
 /** The first morning after a night: 5:45 AM ET, once box scores are corrected and the coaches' quotes are in. */
 export const readyAt = (night: string) => Date.parse(`${night}T10:45:00Z`) + 86400_000;
 const report = async (env: Env, id: string) => { const r = await env.DB.prepare("SELECT facts FROM game_reports WHERE event_id = ? AND status = 'ok'").bind(id).first<{ facts: string }>(); return r ? (JSON.parse(r.facts) as GameReport) : null; };

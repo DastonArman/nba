@@ -100,7 +100,7 @@ import { build, emptyPage, goRows, loginPage, nav } from "./ui";
 import { FONT_EXT_PATH, FONT_PATH, fontFile } from "./font";
 import { appFile } from "./appicon";
 import { reportTick } from "./gamereport";
-import { buildStory, storyTick } from "./gamestory";
+import { storyTick } from "./gamestory";
 import { CALLBACK, callback, callbackCf, standIn, standInPage } from "./google";
 import { codePage } from "./homelink";
 import { hasNames, loadMen, withNames } from "./nametap";
@@ -321,8 +321,6 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
       if (r) { const [open, card] = await Promise.all([visitorsOpen(env, url), cardOf(env, r)]); return pic ? sharedPicture(env, ctx, url, card) : sharedPage(r, open, card, url); }
     }
 
-    // test copies only: writes a finished game's explanation now, from the copy's own small budget, so a changed writer can be read before it goes live. It needs no sign-in: only games named in the test database's own setting are written
-    if (env.TEST_COPY === "1" && url.pathname === "/api/story-try") { const id = url.searchParams.get("id") ?? "", l = ((await getSetting(env, "story_try")) ?? "").split(","); return Response.json({ written: /^\d+$/.test(id) && l.includes(id) && (await buildStory(env, id, new Date())) }, { headers: { "cache-control": "no-store" } }); }
     const user = await sessionUser(req, env);
     if (!user) { const wait = await tooFast(env, "STRANGERS", await network(req, env.SESSION_SECRET)); if (wait) return (req.headers.get("accept") ?? "").includes("text/html") ? emptyPage("One moment", `<h1>One moment</h1><p class="sub">That was a lot of pages at once. Try again in a minute.</p>`, 429) : wait; }
     if (url.pathname === "/api/phone") return phoneRoute(req, env, user?.id ?? null); // before the visitor rules: a sign-in page can break too

@@ -4,7 +4,7 @@ import { gunzipSync } from "node:zlib";
 import { DatabaseSync } from "node:sqlite";
 import { buildReport, REPORT_DDL } from "../src/gamereport";
 import { gameText } from "../src/gamenotes";
-import { buildStory, draftTrouble, finish, flowLines, pickClips, playerLines, readStory, readyAt, numberFor, STORY_CAP_USD, STORY_DDL, storySchema, storyTick, writeStory, type Draft, type DraftReason, type GameStory, type Notes } from "../src/gamestory";
+import { buildStory, draftTrouble, finish, flowLines, pickClips, pageStory, playerLines, readStory, readyAt, numberFor, STORY_CAP_USD, STORY_DDL, storySchema, storyTick, writeStory, type Draft, type DraftReason, type GameStory, type Notes } from "../src/gamestory";
 import { lastNight, nightResults, plainKey, rankWords } from "../src/gamestoryview";
 import { parsePlays, stints } from "../src/livewhy";
 import { gamePage, nightPage, renderGame } from "../src/live";
@@ -76,7 +76,7 @@ const copy = <T>(x: T): T => JSON.parse(JSON.stringify(x)), broke = (f: (d: Draf
   ok(readyAt("2026-12-23") === Date.parse("2026-12-24T10:45:00Z"), "ready the next morning"); ok((await storyTick(env, new Date("2026-12-24T09:00:00Z"), { ask })) === null && !row(), "not before the morning");
   good.reasons.push(copy(good.reasons[0])); ok(await buildStory(env, r.id, now, { ask, notes }), "written"); ok(row().status === "ok" && Math.abs(row().usd - 0.013) < 1e-9, "the real cost replaces the hold");
   ok((await readStory(env, r.id)) === null && (await readStory(env, r.id, true)) !== null, "preview shows only when asked for");
-  ok(!/fell apart/.test(await nightResults(env, r.night)) && /fell apart/.test(await nightResults(env, r.night, true)), "the night's list follows the same switch"); set("game_story", "on"); ok((await readStory(env, r.id)) !== null, "on shows everyone");
+  ok(!/fell apart/.test(await nightResults(env, r.night)) && /fell apart/.test(await nightResults(env, r.night, true)), "the night's list follows the same switch"); set("game_story", "on"); ok((await readStory(env, r.id)) !== null, "on shows everyone"); ok((await pageStory(env, r.id)) === null && (await pageStory(env, r.id, true)) !== null, "new rows stay off the page until somebody has read real ones"); set("story_rows", "on"); ok((await pageStory(env, r.id)) !== null, "then they show");
   { const k = (key: string, side: "home" | "away" = "away") => { const x = plainKey({ id: "", side, effect: "helped", key, detail: "" }, r, "Jaren Jackson"); return [`${x.big} ${x.unit}`.trim(), x.line].filter(Boolean).join(" | "); };
     ok(k("+10") === "Jazz +10 | Outscored the Knicks by 10 while Jaren Jackson played." && k("-31", "home") === "Knicks \u221231 | The Jazz outscored them by 31 while Jaren Jackson played." && k("0") === "Jazz 0 | The score was even while Jaren Jackson played.", "a bare plus-minus says whose score it is and when");
     ok(plainKey({ id: "", side: "away", effect: "helped", key: "+18", detail: "" }, r, "Nickeil Alexander-Walker").big === "UTAH +18", "a long name gets the team's short code, so the row stays on one line on a phone");

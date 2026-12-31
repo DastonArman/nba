@@ -9,7 +9,6 @@ Every pull request gets its own copy of the site, at a stable address that Cloud
 - **No schedule:** Cloudflare runs no cron in a copy. Background work has to be tried locally (`wrangler dev --test-scheduled`).
 - **No meaning search:** the two test Vectorize indexes start empty, so search finds words, not meanings.
 - **No paid model keys:** a chat question ends in "ANTHROPIC_API_KEY not set" until a key is added to the Previews base settings.
-- **Trying the morning writer:** put event ids (with commas) in `jobs_settings` `story_try` of `nba-kb-preview`, then open `/api/story-try?id=<event id>` on the copy: it writes that explanation (`src/gamestory.ts`) from the copy's own $2 a month. Read it in `game_stories` there, and empty the setting afterwards.
 - **Its own chat objects:** Cloudflare makes and deletes them with the copy.
 
 A copy takes its secrets (session, ingest) from the Previews base settings once, when it is first made. After changing one there, delete the copy on Cloudflare and push again. A sign-in that answers 500 means the secrets are missing.

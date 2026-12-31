@@ -1,6 +1,8 @@
 /** Every account screen, drawn from made-up people, for the browser checks and the pictures. */
 import { faceBox } from "../src/passkey";
 import { accountHtml, devicesHtml, faceHtml, friendAccountHtml, googleHtml, friendHtml, friendsHtml, passwordHtml } from "../src/account";
+import { readFileSync } from "node:fs";
+import { starsHtml } from "../src/mystars";
 import { ALERT_CSS } from "../src/alerts";
 import { withStep, type StepName } from "../src/nopass";
 import type { Friend } from "../src/people";
@@ -13,6 +15,7 @@ export async function accountPages(home: () => Response | Promise<Response>, ask
   return {
     account: accountHtml("Daston", { friends: "2 waiting", alerts: true, places: 2, face: { name: "Face ID", n: 1 }, google: { made: t - 9 * day, used: t }, pw: false, other: "Deanna" }), accountcf: accountHtml("Deanna", { friends: null, alerts: true, places: 1, face: { name: "Face ID", n: 1 }, pw: true, other: "Daston" }), accountdeanna: accountHtml("Deanna", { friends: null, alerts: true, places: 1, face: { name: "Face ID", n: 0 }, google: "none", pw: true, other: "Daston" }), accountfriend: friendAccountHtml("Sam Lee", 12),
     accountalerts: page("Alerts", `${nav("none")}${back("/account", "Back")}<h1>Alerts on this phone</h1>${alerts?.html ?? ""}`, { css: ALERT_CSS, script: alerts?.script }),
+    accountstars: starsHtml(JSON.parse(readFileSync("scripts/fixtures/stars-dec31.json", "utf8"))),
     accountfriends: friendsHtml(all, link), accountempty: friendsHtml([], []), accountone: friendHtml(all[2], [{ question: "Is Wemby the best player in the league?", at: t - 3600 }, { question: "Why are the Thunder losing so much?", at: t - day }]),
     accountpassword: passwordHtml("daston", me, { id: "deanna", name: "Deanna" }), accountother: passwordHtml("daston", { id: "deanna", name: "Deanna" }, null, { ok: false, text: "That’s not the password you use now. Nothing was changed." }),
     accountdevices: devicesHtml([{ ref: "a".repeat(16), device: "iPhone", made: t, seen: t, here: true }, { ref: "b".repeat(16), device: "Mac", made: t - 9 * day, seen: t - day, here: false }, { ref: "c".repeat(16), device: null, made: t - 99 * day, seen: t - 40 * day, here: false }], [{ ref: "d".repeat(16), name: "Claude", at: t - 3 * day, used: t }], "Google"),
