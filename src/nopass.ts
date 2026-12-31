@@ -1,8 +1,8 @@
 /**
  * Leaving the password behind, one card at a time on home, for Daston and Deanna only (his card "Yes, build it", Dec 29 2026: "Google the first time, Face ID after that"; the screens are the mocks he picked).
- * The order is by itself: link a Google account, sign in with it once, turn on Face ID, turn the password off. Each card names the one next thing and can wait. Nothing here decides who gets in: every tap is checked in src/homelink.ts, src/passkey.ts and src/auth.ts.
+ * The order is by itself: link a Google account, sign in with it once (once is enough by way of Cloudflare, with nothing to link), turn on Face ID, turn the password off. Each card names the one next thing and can wait. Nothing here decides who gets in: every tap is checked in src/homelink.ts, src/passkey.ts and src/auth.ts.
  */
-import { googleMode } from "./access";
+import { cameThrough, googleMode } from "./access";
 import { deviceOf, offerOf, passwordOn } from "./auth";
 import { googleReady } from "./google";
 import { linkOf } from "./homelink";
@@ -20,8 +20,8 @@ export interface Step { step: StepName | null; here: boolean; keys: boolean }
 export async function stepOf(req: Request, env: Env, url: URL, who: string): Promise<Step | null> {
   if (!googleReady(env, url) || !faceSite(env, url)) return null;
   try {
-    const [on, link, keys, pw, offer, cf] = await Promise.all([accountsOn(env), linkOf(env, who), facesOf(env, who), passwordOn(env, who), offerOf(req, env, who), googleMode(env)]), here = keys.some((k) => k.device === deviceOf(req));
-    const step = !on ? null : offer && !here ? "offer" : !link && (pw || keys.length) ? (cf === "on" ? null : "link") : link?.used && pw && here ? "stop" : null; // without accounts switched on nobody can come back in with Google; by way of Cloudflare there is nothing to link
+    const [on, link, keys, pw, offer, cf, came] = await Promise.all([accountsOn(env), linkOf(env, who), facesOf(env, who), passwordOn(env, who), offerOf(req, env, who), googleMode(env), cameThrough(env, who)]), here = keys.some((k) => k.device === deviceOf(req));
+    const step = !on ? null : offer && !here ? "offer" : !link && cf !== "on" && (pw || keys.length) ? "link" : (link?.used || came) && pw && here ? "stop" : null; // without accounts switched on nobody can come back in with Google; by way of Cloudflare there is nothing to link
     return { step, here, keys: keys.length > 0 };
   } catch (e) { caught("sign-in card")(e); return null; }
 }
