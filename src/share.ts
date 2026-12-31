@@ -1,5 +1,6 @@
 import type { Env } from "./ingest";
 import { safeEqual, shareSig } from "./auth";
+import { COVER_SQL, dressRuns } from "./answertop";
 import type { RunRow } from "./chat";
 import { getSetting } from "./jobs";
 
@@ -12,7 +13,7 @@ export type SharedRun = RunRow & { asked?: string | null };
 
 export const readRun = (env: Env, id: number) => env.DB.prepare(`SELECT id, qid, user_id, team, question, model, deeper, at, status, answer, sources, usd, error,
   CASE WHEN json_valid(trace) THEN (SELECT json_extract(value,'$.chart') FROM json_each(trace) WHERE json_extract(value,'$.step') = 'chart') END chart,
-  CASE WHEN json_valid(trace) THEN (SELECT json_extract(value,'$.asked') FROM json_each(trace) WHERE json_extract(value,'$.step') = 'follow') END asked
+  CASE WHEN json_valid(trace) THEN (SELECT json_extract(value,'$.asked') FROM json_each(trace) WHERE json_extract(value,'$.step') = 'follow') END asked, ${COVER_SQL}
   FROM chat_runs WHERE id = ? AND status = 'ok'`).bind(id).first<SharedRun>();
 
 /** The link the share button hands out, or null when there is no finished answer to share. */
@@ -26,5 +27,5 @@ export async function shareLink(env: Env, id: number): Promise<string | null> {
 export async function sharedRun(env: Env, path: string): Promise<SharedRun | null> {
   const m = path.match(/^\/s\/(\d{1,12})-([0-9a-f]{32})$/);
   if (!m || !safeEqual(m[2], await shareSig(env.SESSION_SECRET, Number(m[1]))) || !(await isPublic(env))) return null;
-  return readRun(env, Number(m[1]));
+  const r = await readRun(env, Number(m[1])); return r && (await dressRuns(env, [r]))[0];
 }

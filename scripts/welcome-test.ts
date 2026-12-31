@@ -2,7 +2,8 @@
 import { DatabaseSync } from "node:sqlite";
 import { askPage } from "../src/chatui";
 import { askPoster, friendAnswers, type FriendAnswer } from "../src/friendask";
-import { experts, faceFor, friendTick, nextAsk, talkAsks, noteOf, readShort, type Man } from "../src/friendfill";
+import { faceFor, type Man } from "../src/answertop";
+import { experts, friendTick, nextAsk, talkAsks, noteOf, readShort } from "../src/friendfill";
 import { ratingsFrom } from "../src/answerpack";
 import { CORNER, nav, page } from "../src/ui";
 import { FEWEST, postersOf, readWelcome, sawWelcome, welcomeHtml, withWelcome, WELCOME_JS } from "../src/welcome";
