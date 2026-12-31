@@ -4,6 +4,7 @@
  * A picture holds no team: its background and jersey are clear, and the two colors are drawn behind it from `team`, so a trade needs no new drawing. Pass the team from `players.team_espn_id`.
  * Since Dec 29 2026 these are the second set (his "Yes, all 65 live"): the same look, redrawn richer from each man's current photo.
  * No drawing yet: a small picture is his team's jersey, drawn here (his pick "Team jersey" over initials, a blank figure and an empty spot, Dec 29 2026, after "I hate missing photos"). Large ones (`standing`) and a News story's stay empty. Who still needs drawing is src/facegaps.ts. Never a league or team logo, a number, a grin or a frown: the same picture stands beside an injury.
+ * Head coaches are drawn the same way (his ask, Dec 31 2026: "I want to add coaches, any NBA figures"), in a zip top in the team's color where a player has a jersey: `coachPid`.
  * A new player: look at his current ESPN photo (never copy or trace one), draw him with the words in the project notes (player-art), then run scripts/playerart.py.
  */
 import { onWhite } from "./gameline";
@@ -14,7 +15,9 @@ import { FACING } from "./playerfacing.data";
 const ART_V = 2;
 /** One man drawn again on his own: his player_id and a number no earlier picture of his had. Raise ART_V instead when the whole set changes. */
 const REDRAWN: Record<number, number> = { 4: 3, 8: 3, 12: 3, 17: 3, 28: 3, 42: 3, 48: 3, 52: 3, 61: 3, 62: 3, 64: 3, 95: 3, 100: 3, 123: 3, 126: 3, 135: 3, 145: 3, 147: 3, 152: 3, 155: 3, 158: 3, 166: 3, 173: 3, 177: 3, 186: 3, 187: 3, 207: 3, 210: 3, 213: 3, 223: 3, 224: 3, 227: 3, 229: 3, 239: 3, 253: 3, 254: 3, 259: 3, 274: 3, 283: 3, 286: 3, 294: 3, 298: 3, 317: 3, 350: 3, 356: 3, 358: 3, 366: 3, 368: 3, 378: 3, 384: 3, 388: 3, 392: 3, 393: 3, 397: 3, 404: 3, 413: 3, 415: 3, 416: 3, 417: 3, 433: 3, 434: 3, 437: 3, 446: 3, 457: 3, 475: 3, 484: 3, 489: 3, 501: 3, 507: 3, 524: 3 };
-export const artPath = (pid: number, big = false) => `/f/player-${pid}${big ? "-big" : ""}-${REDRAWN[pid] ?? ART_V}.webp`;
+/** A head coach, by ESPN's coach id, as a number to pass wherever a player_id goes in this file. Below zero, so it is never a player's and never opens a player's page. */
+export const coachPid = (espn: string | number): number => -Number(espn);
+export const artPath = (pid: number, big = false) => `/f/player-${pid < 0 ? `c${-pid}` : pid}${big ? "-big" : ""}-${REDRAWN[pid] ?? ART_V}.webp`;
 
 /** [behind him, his jersey] by ESPN team id. Picked by eye from each team's own colors: light enough behind black hair, and the two far enough apart. No white jersey: on a white page it eats the bottom of the circle. */
 export const POSTER_COLORS: Record<string, [back: string, jersey: string]> = {
