@@ -29,7 +29,7 @@ const CSS = `
 main{max-width:640px;margin:0 auto;padding:calc(16px + env(safe-area-inset-top)) 18px calc(var(--dock) + 24px + env(safe-area-inset-bottom))}
 h1,h2,h3{line-height:1.18;letter-spacing:-.02em;text-wrap:balance}h1{font-size:28px;font-weight:700;letter-spacing:-.03em;margin:0 0 6px}h2{font-size:22px;font-weight:700;margin:32px 0 8px}h3{font-size:18px;font-weight:600;margin:22px 0 6px}
 .sub,.meta,footer,.src{color:var(--mut);font-size:16px}.src{font-size:14px;margin-top:24px}
-a{color:inherit;text-underline-offset:3px}:focus-visible{outline:3px solid #2f6bff;outline-offset:2px}
+a{color:inherit;text-underline-offset:3px}:focus-visible{outline:3px solid #2f6bff;outline-offset:2px}/* the box is for a keyboard: an iPhone drew it around what was tapped once its card closed (his recording, Dec 30 2026) */.thumb :focus-visible:not(input,textarea,select){outline:0!important}
 table{width:100%;border-collapse:collapse;font-size:16px}th{text-align:left;font-weight:400;color:var(--mut);font-size:14px}
 td,th{padding:8px 8px 8px 0;border-bottom:1px solid var(--line)}td.n,th.n{text-align:right}td,.n,strong,b{font-variant-numeric:tabular-nums}
 form.s{display:flex;gap:8px;margin:18px 0 0}
@@ -90,7 +90,8 @@ export const ME = `<a class="rb me1" href="/account" aria-label="Account">${icon
 /** A main page's heading with the corner beside it. */
 export const topLine = (heading: string) => `<div class="cinr">${heading}${ME}</div>`;
 /** The slide-up card, one per page, outside anything that refreshes itself. Any button with data-sheet opens the <template> right after it. A tap elsewhere in a `data-row` opens the card of the name in that row, and a tap on a number in a `data-cols` table the one of its heading, so the numbers open too and not only the names (his ask, Dec 30 2026: "Deanna was def trying to tap all numbers and elements"). */
-const SHEET = `{const s=document.getElementById("sheet"),body=s.lastElementChild;let y=null,bye=0;
+const SHEET = `{const s=document.getElementById("sheet"),body=s.lastElementChild,hand=document.documentElement.classList;let y=null,bye=0;
+document.addEventListener("pointerdown",()=>hand.add("thumb"),true);document.addEventListener("keyup",()=>hand.remove("thumb"),true);
 // it slides away first and closes after: an iPhone takes a closed dialog off the screen at once, whatever the styles say
 const shut=()=>{if(bye||!s.open)return;if(matchMedia("(prefers-reduced-motion:reduce)").matches)return s.close();s.classList.add("bye");bye=setTimeout(()=>s.close(),220)};
 s.addEventListener("close",()=>{clearTimeout(bye);bye=0;s.classList.remove("bye")});s.addEventListener("cancel",e=>{e.preventDefault();shut()});

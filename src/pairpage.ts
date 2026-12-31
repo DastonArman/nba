@@ -34,9 +34,9 @@ export function pairStrip(p: Pair | null, team: string): string {
   return `<a class="lu" href="${pairHref(p.a.espn, p.b.espn)}"><h2>With and without ${typo(a)} and ${typo(b)}${go}</h2><span class="g">${p.cells.map((c, i) => { const A = pic(p.a, p.team, 38), B = pic(p.b, p.team, 38); return `<span><span class="fs">${i > 1 ? off(A) : A}${i % 2 ? off(B) : B}</span>${c.place ? placeMark(c.place[0]) : '<b class="nn">–</b>'}<small>${typo(said[i])}</small></span>`; }).join("")}</span><small>Where the ${typo(team)} would rank${p.cells.some((c) => !c.place) ? ". –: too few minutes" : ""}</small></a>`;
 }
 /** On a player's page: his points with and without each big teammate. The whole row is the way in. */
-export function matesTable(l: Beside[], cuts: Cuts = {}): string {
+export function matesTable(l: Beside[], cuts: Cuts = {}, season = ""): string {
   if (!l.length) return ""; const called = shortNames([l[0].me.name, ...l.map((x) => x.mate.name)]), num = (x: number) => { const at = standsAt(cuts, "pts", x); return `<u${tint(at === null ? null : stepOf(at))}>${Math.round(x)}</u>`; };
-  return `<section class="wt"><div class="wh"><h2>With and without</h2><p>His points per 75 possessions</p><span>With</span><span class="x">Without</span></div>${l.map(({ me, mate, pair }) => `<a href="${pairHref(pair.a.espn, pair.b.espn)}">${pic(mate, pair.team, 40)}<b>${typo(called.get(mate.name) ?? mate.name)}</b><span><i class="vh">with: </i>${num(me.on.pts)}</span><span class="x"><i class="vh">without: </i>${num(me.off.pts)}</span>${go}</a>`).join("")}</section>`;
+  return `<section class="wt"><div class="wh"><h2>With and without</h2><p>His points per 75 possessions${season ? `, ${spanOf([...new Set(l.flatMap((x) => x.pair.seasons))], season).toLowerCase()}` : ""}</p><span>With</span><span class="x">Without</span></div>${l.map(({ me, mate, pair }) => `<a href="${pairHref(pair.a.espn, pair.b.espn)}">${pic(mate, pair.team, 40)}<b>${typo(called.get(mate.name) ?? mate.name)}</b><span><i class="vh">with: </i>${num(me.on.pts)}</span><span class="x"><i class="vh">without: </i>${num(me.off.pts)}</span>${go}</a>`).join("")}</section>`;
 }
 /**
  * On a player's page, under that table: where his teammates shoot from with and without him (his pick "A table" over bars and a court, Dec 29 2026). Every number is a share, so it has a % ("so it's easier to interpret than
