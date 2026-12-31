@@ -43,7 +43,7 @@ Check a new screen, picture or sentence against this before showing it. Quotes a
 | Ink `#0c1220` on white | everything we say |
 | Lion's orange | Lion and her ball, nothing else |
 | A team's color | that team, nothing else |
-| Soft gray `#eef1f5`, black words | our own judgment in a word or two ("likely to cool", "just talk"), and quiet buttons |
+| Soft gray `#eef1f5`, black words | our own judgment in a word or two ("above his usual", "just talk"), and quiet buttons |
 | Red | something is broken |
 | Light blue `#bfe1f6` | behind the logo, outside the site only |
 

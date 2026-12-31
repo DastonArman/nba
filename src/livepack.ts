@@ -8,7 +8,7 @@ import { isFeed, saidSummary } from "./kbnames";
 import { applyGlossary } from "./kbglossary";
 /**
  * Evidence pack for the pregame read (v3). Code does the analysis: which side is better on paper, which absences are news, where one team's strength meets
- * the other's weakness, whose shooting is running hot, and which 3 or 4 players are worth a line. Every fact gets an id ([T-HOU] team, [I-HOU-1] absence,
+ * the other's weakness, whose shooting is far from the usual, and which 3 or 4 players are worth a line. Every fact gets an id ([T-HOU] team, [I-HOU-1] absence,
  * [M1] matchup, [S1] shooting luck, [P3] player, [L5] library take), so the model only writes the sentences and the checker can hold each one to its evidence.
  * On/off numbers are left out on purpose: they never carry a point alone (Daston, Dec 22 2026).
  * No Worker bindings on purpose: the same code runs in the Worker and, bundled, in offline sample runs.
@@ -261,7 +261,7 @@ export async function buildPack(qs: Q, qk: Q, g: { away: PackSide; home: PackSid
       : `${g[s].name}: record ${g[s].record || "n/a"} (ESPN). No PBPStats team data stored.`) + form + (b2b(s) ? " Played last night, so this is the second game in two nights." : "") + trade });
     const [won, lostN] = (g[s].record.match(/\d+/g) ?? []).map(Number), gpAll = (won ?? 0) + (lostN ?? 0);
     if (n && gpAll >= 15) { const fair = gpAll * Math.min(0.95, Math.max(0.05, 0.5 + n.net / 31)), extra = won - fair; // one point of margin per 100 possessions is worth about 2.6 wins over 82 games
-      if (Math.abs(extra) >= 3.5) items.push({ id: `R-${g[s].abbr}`, side: s, kind: "luck", chip: "Record", call: extra > 0 ? "likely to fade" : "likely to improve", text: `${g[s].abbr}'s ${g[s].record} record is about ${whole(Math.abs(extra))} wins ${extra > 0 ? "better" : "worse"} than its point margin normally produces. That usually comes from close games, which even out. The margin is the better guide to how good the team is.` }); }
+      if (Math.abs(extra) >= 3.5) items.push({ id: `R-${g[s].abbr}`, side: s, kind: "luck", chip: "Record", call: extra > 0 ? "flatters them" : "undersells them", text: `${g[s].abbr}'s ${g[s].record} record is about ${whole(Math.abs(extra))} wins ${extra > 0 ? "better" : "worse"} than its point margin normally produces. That usually comes from close games, which even out. The margin is the better guide to how good the team is.` }); }
   }
   // ---- on paper: team ratings + home court + rest + what the absences take away. A label, never a predicted score. ----
   const rated = await teamRatings(qs, qk, season, undefined, now), R = { away: rated.teams.get(g.away.espn_id), home: rated.teams.get(g.home.espn_id) };
@@ -305,12 +305,12 @@ export async function buildPack(qs: Q, qk: Q, g: { away: PackSide; home: PackSid
     const shaky = pls.filter((p) => p.side === fav && !fine(p.pid) && p.avail && p.avail !== "probable" && (p.v.GamesPlayed ?? 0) >= 3 && p.v.Minutes / p.v.GamesPlayed >= 28 && (p.epm ?? 0) >= 1 && p.v.GamesPlayed / N[fav]!.games >= 0.4).sort((x, y) => (y.epm ?? 0) - (x.epm ?? 0))[0];
     if (a >= 3) paper.text += attack >= stop ? ` Where the gap is widest: ${g[fav].abbr}'s offense (${ord(rk(fav, "off"))}) against ${g[dog].abbr}'s defense (${ord(rk(dog, "def"))}).` : ` Where the gap is widest: ${g[fav].abbr}'s defense (${ord(rk(fav, "def"))}) against ${g[dog].abbr}'s offense (${ord(rk(dog, "off"))}).`;
     if (a >= 3) paper.text += ` ${g[dog].abbr}'s best route to an upset: ${[mine && `its edge in ${mine.it.chip === "Threes" ? "how many threes it gets" : mine.it.chip === "Paint" ? "shots at the rim" : mine.it.chip!.toLowerCase()} (${edgeWords(mine.it.text)})`, shaky && `${g[fav].abbr} ${shaky.avail === "out" || shaky.avail === "doubtful" ? "playing without" : "possibly playing without"} ${shaky.name}`].filter(Boolean).join(", and ") || `none stands out in the numbers. Do not name one: say what the favorite would have to get wrong`}.`;
-    // ---- three-point luck: a season's opponents mostly decide their own three-point percentage, so a big gap from average tends to fade ----
+    // ---- three-point luck: a season's opponents mostly decide their own three-point percentage, so a big gap from average says little about the defense. Never a forecast (FORECAST below) ----
     let sn = 0; const lg3 = mean("otp");
     for (const s of SIDES) {
       const n = N[s]!, onD = ((lg3 - n.otp) / 100) * n.otpa100 * 3, onO = ((n.tp - lg3) / 100) * n.tpa100 * 3;
-      if (Math.abs(onD) >= 1.5) items.push({ id: `S${++sn}`, side: s, kind: "luck", chip: "Shooting", call: onD > 0 ? "likely to fade" : "likely to improve", text: `Opponents have made ${whole(n.otp)}% of their threes against ${g[s].abbr} (${ord(rk(s, "otp"))} of ${nT}, 1st = lowest; league average ${whole(lg3)}%), worth about ${whole(Math.abs(onD))} points per 100 possessions ${onD > 0 ? "in its favor" : "against it"}. Mostly luck: ${g[s].abbr}'s defense is likely ${onD > 0 ? "a bit worse than its numbers" : "a bit better than its numbers"}.` });
-      if (Math.abs(onO) >= 2.5) items.push({ id: `S${++sn}`, side: s, kind: "luck", chip: "Shooting", call: onO > 0 ? "may cool" : "may warm up", text: `${g[s].abbr} has made ${whole(n.tp)}% of its own threes (${ord(rk(s, "tp"))}; league average ${whole(lg3)}%), worth about ${whole(Math.abs(onO))} points per 100 possessions ${onO > 0 ? "above" : "below"} an average shooting team. Part skill, part luck this early.` });
+      if (Math.abs(onD) >= 1.5) items.push({ id: `S${++sn}`, side: s, kind: "luck", chip: "Shooting", call: "mostly luck", text: `Opponents have made ${whole(n.otp)}% of their threes against ${g[s].abbr} (${ord(rk(s, "otp"))} of ${nT}, 1st = lowest; league average ${whole(lg3)}%), worth about ${whole(Math.abs(onD))} points per 100 possessions ${onD > 0 ? "in its favor" : "against it"}. Mostly luck: ${g[s].abbr}'s defense is likely ${onD > 0 ? "a bit worse than its numbers" : "a bit better than its numbers"}.` });
+      if (Math.abs(onO) >= 2.5) items.push({ id: `S${++sn}`, side: s, kind: "luck", chip: "Shooting", call: onO > 0 ? "above average" : "below average", text: `${g[s].abbr} has made ${whole(n.tp)}% of its own threes (${ord(rk(s, "tp"))}; league average ${whole(lg3)}%), worth about ${whole(Math.abs(onO))} points per 100 possessions ${onO > 0 ? "above" : "below"} an average shooting team. Part skill, part luck this early.` });
     }
   }
   // ---- library takes: what the best-rated voices say about these teams and players, last two weeks first ----
@@ -371,7 +371,8 @@ export async function buildPack(qs: Q, qk: Q, g: { away: PackSide; home: PackSid
   }
   picked.forEach((p, i) => {
     const v = p.v, ts = tsPct(v), p75 = per75(v), pv = p.pv && (p.pv.GamesPlayed ?? 0) >= 10 ? p.pv : null, pts = pv ? tsPct(pv) : null, pp = pv ? per75(pv) : null, t = threes(v), pt = pv ? threes(pv) : null;
-    const base3 = pt && pt.a >= 150 ? pt.p : league3, hot = t.a >= 40 && t.a <= 300 && Math.abs(t.p - base3) >= 4;
+    const base3 = pt && pt.a >= 150 ? pt.p : league3, offNorm = t.a >= 40 && t.a <= 300 && Math.abs(t.p - base3) >= 4,
+      level = `${t.p > base3 ? "above" : "below"} ${pt && pt.a >= 150 ? "his usual" : "the league average"}`; // what went in beside what usually does, never what will
     const o = other(p.side), rimShare = (100 * (v.AtRimFGA ?? 0)) / (fga(v) || 1), ftr = (100 * (v.FTA ?? 0)) / (fga(v) || 1), edge = (k: K) => (N[o] ? rk(o, k) : 15), soft = (k: K) => edge(k) >= 23, hard = (k: K) => edge(k) <= 8;
     const mate = pls.filter((x) => x.side === p.side && x !== p && (x.avail === "out" || x.avail === "doubtful") && (x.v.GamesPlayed ?? 0) / (N[p.side]?.games || 1) >= 0.4 && usage(x.v) >= 22 && x.v.Minutes / x.v.GamesPlayed >= 24).sort((x, y) => usage(y.v) - usage(x.v))[0];
     const tonight = [p.avail ? `he is ${p.avail === "unclear" ? "a question mark himself" : p.avail}` : "", mate && usage(v) >= 18 ? moreShots(mate.name, mate.avail) : "",
@@ -381,10 +382,10 @@ export async function buildPack(qs: Q, qk: Q, g: { away: PackSide; home: PackSid
     const parts = [`${p.name} (${g[p.side].abbr}): ${p.why.length ? `WHY HIM: ${p.why.join("; ")}. ` : ""}${v.GamesPlayed} games, ${whole(v.Minutes / v.GamesPlayed)} min a game, uses ${whole(usage(v))}% of possessions${pv && Math.abs(usage(v) - usage(pv)) >= 3 ? `, ${moved(usage(v), usage(pv))} ${whole(usage(pv))}% last season` : ""}`,
       p75 != null ? `per 75 possessions (about a star's full night): ${whole(p75)} points${pp != null ? `, ${moved(p75, pp)} ${whole(pp)} last season` : ""}, ${whole((75 * (v.Rebounds ?? 0)) / v.OffPoss)} rebounds and ${whole((75 * (v.Assists ?? 0)) / v.OffPoss)} assists` : "",
       ts != null ? `true shooting ${whole(ts)}%${leagueTs != null ? ` (${sgn(ts - leagueTs)} against the league)` : ""}${pts != null ? `, ${moved(ts, pts)} ${whole(pts)}% last season` : ""}` : "",
-      t.a >= 40 ? `${whole(t.p)}% from three on ${t.a} attempts${pt && pt.a >= 40 ? `, ${moved(t.p, pt.p)} ${whole(pt.p)}% last season` : ""}${hot ? `, ${t.p > base3 ? "above" : "below"} his usual level and ${t.p > base3 ? "likely to cool" : "likely to warm up"}` : ""}` : "",
+      t.a >= 40 ? `${whole(t.p)}% from three on ${t.a} attempts${pt && pt.a >= 40 ? `, ${moved(t.p, pt.p)} ${whole(pt.p)}% last season` : ""}${offNorm ? `, ${level}` : ""}` : "",
       pv ? "" : `no full ${prev} season to compare with`, p.epm != null ? `EPM ${sgn(p.epm)} (${dOf("dunksandthrees")})` : "", p.dpm != null ? `DARKO ${sgn(p.dpm)} (${dOf("darko")})` : "",
       pv ? whyShooting(v, pv) : "", v.Minutes < 500 ? "small sample" : "", tonight.length ? `TONIGHT: ${tonight.join("; ")}` : ""].filter(Boolean);
-    items.push({ id: `P${i + 1}`, side: p.side, kind: "player", name: p.name, call: hot ? (t.p > base3 ? "likely to cool" : "likely to warm up") : undefined, text: parts.join("; ") + "." });
+    items.push({ id: `P${i + 1}`, side: p.side, kind: "player", name: p.name, call: offNorm ? level : undefined, text: parts.join("; ") + "." });
   });
   out.sort((a, b) => Number(b.regular) - Number(a.regular) || ORDER.indexOf(a.avail) - ORDER.indexOf(b.avail));
   return done(SIDES.flatMap((s) => reg(s).map((p) => ({ side: s, name: p.name }))));
@@ -395,7 +396,7 @@ export function packText(p: Pack, g: { away: PackSide; home: PackSide }): string
   const sec = (title: string, f: (i: PackItem) => boolean) => { const xs = p.items.filter(f); return xs.length ? `## ${title}\n${xs.map((i) => `[${i.id}] ${i.text}`).join("\n")}` : ""; };
   return [`Game: ${g.away.name} at ${g.home.name}. Season ${p.season}. Team stats run through ${mon(p.stats_as_of ?? "")}, player stats through ${mon(p.players_as_of ?? "")}.`,
     sec("On paper", (i) => i.kind === "paper"), sec("Teams", (i) => i.kind === "team"), sec("Absences (regulars only, biggest first)", (i) => i.kind === "injury"),
-    sec("Matchups where one side has an edge (team habits, so they tend to hold from game to game)", (i) => i.kind === "matchup"), sec("Luck: records and shooting that should drift back", (i) => i.kind === "luck"),
+    sec("Matchups where one side has an edge (team habits, so they tend to hold from game to game)", (i) => i.kind === "matchup"), sec("Luck: records and shooting that say more or less than the team is", (i) => i.kind === "luck"),
     sec("Players to write about", (i) => i.kind === "player"), ...(["away", "home"] as const).map((s) => sec(`What analysts say about ${g[s].abbr}`, (i) => i.kind === "take" && i.side === s))].filter(Boolean).join("\n\n");
 }
 
@@ -417,8 +418,8 @@ Everything you may use is in the evidence, each piece with an id like [T-HOU], [
 
 1. verdict: one or two short sentences, 34 words at most. The first says which side should win and how clear that is, following [PAPER]. The reason is a basketball reason (what one team does that the other cannot handle), never "a better net rating". If [PAPER] says close to even, call it a toss-up and say what tips it. The rest says what decides it, or what the underdog would need, which must be the route named in [PAPER] or something stronger in the evidence. If [PAPER] names no route, give none. A team's weakness is never its route, nor is its own missing player, nor the thing the other side is best at stopping. One number at most.
 2. season: exactly two lines, one "away" and one "home", 26 words at most each. What kind of team this is and why, led by the most telling thing: a real strength or weakness with its rank, a record that is better or worse than the team, a roster change, or recent form. The record is already printed next to the line, so do not repeat it.
-3. watch: two or three points that could swing tonight, the biggest first. "lead" is the point itself in 3 to 8 words. "text" is the reason and what it changes tonight, 28 words at most. For an absence, say what goes with him (scoring, rebounding, passing, spacing) and who picks it up, not his share of possessions. Choose from: a fresh absence and what it takes away; a matchup edge; luck that should drift back; something the analysts see on film that bears on tonight. Join two pieces of evidence whenever they belong together, such as what is seen on film and the number that shows it. Each point must be about something different, and never only about one healthy player: he has his own line below.
-4. players: one line for each [P..] item, 22 words at most, "ref" is that id and "refs" lists every id you used. What a fan should understand about him tonight. Lead with the main reason his season looks the way it does, then either whether it holds or, better, what it means tonight (his TONIGHT evidence). In "What changed", the last word in each bracket is a note to you: "lasts" (choices, skill, fouls drawn), "luck" (tends to swing back), "part luck", "noise" (too few shots to say). Turn it into a plain judgment in your own words, and only when it adds something: a fan does not need "that should last" four times. At most one pair of numbers. If nothing changed, say what makes him hard to deal with. Never use the words "habit", "lasting" or "for real". No two lines may be built the same way. The name is already printed in front, so do not start with it.
+3. watch: two or three points that could swing tonight, the biggest first. "lead" is the point itself in 3 to 8 words. "text" is the reason and what it changes tonight, 28 words at most. For an absence, say what goes with him (scoring, rebounding, passing, spacing) and who picks it up, not his share of possessions. Choose from: a fresh absence and what it takes away; a matchup edge; a record or shooting that makes a team look better or worse than it is; something the analysts see on film that bears on tonight. Join two pieces of evidence whenever they belong together, such as what is seen on film and the number that shows it. Each point must be about something different, and never only about one healthy player: he has his own line below.
+4. players: one line for each [P..] item, 22 words at most, "ref" is that id and "refs" lists every id you used. What a fan should understand about him tonight. Lead with the main reason his season looks the way it does, then what it means tonight (his TONIGHT evidence). In "What changed", the last word in each bracket is a note to you: "lasts" (choices, skill, fouls drawn), "luck" (says little about how good he is), "part luck", "noise" (too few shots to say). Turn it into a plain judgment in your own words, and only when it adds something: a fan does not need "that should last" four times. At most one pair of numbers. If nothing changed, say what makes him hard to deal with. Never use the words "habit", "lasting" or "for real". No two lines may be built the same way. The name is already printed in front, so do not start with it.
 
 How to think
 - Before you finish, read each line as a fan would: does the reason actually lead to the conclusion, and does it agree with your other lines? If a team rarely gets to the line and the opponent rarely fouls, the line is closed to them, not their hope.
@@ -428,7 +429,8 @@ How to think
 - An absence is news only if the team was built with him until recently. If the evidence says the season numbers already show the team without him, do not sell it as a loss tonight.
 - "Questionable" and "unclear" are not "out". Say what changes if he sits.
 - Who is out and who is in doubt is printed right above your points, so never write that a status is unknown or that ESPN has not said. Write only what his absence changes on the court. At most one injury point for each team, and put two absences on one team into the same point.
-- Separate luck from what lasts. Records from close games and three-point shooting drift back. Rebounding, turnovers, shots at the rim and free throws are habits.
+- Separate luck from what lasts. Records from close games and three-point shooting say less about a team than its margin does. Rebounding, turnovers, shots at the rim and free throws are habits.
+- Never forecast shooting from makes and misses, tonight or later, and never call anyone hot, cold or due. Nobody "should cool off", "will warm up" or "comes back to earth". Say what has gone in and what usually does: "40% from three, up from 35% last season".
 - If the season numbers mostly describe a roster that has since changed, say so.
 - Labels like WHY HIM, TONIGHT and ROSTER CHANGE are notes to you, and so is the wording around them. Say the thing itself.
 - When the evidence points both ways, say that plainly and say which way you lean.
@@ -461,6 +463,9 @@ Above is the evidence and a finished draft. You are the editor who didn't write 
 5. Would a fan understand it on first reading? Spell out squeezed phrases: "3rd at its own misses" is "3rd at rebounding its own misses".
 Fix only the lines that fail, with facts from the evidence and the ids they come from. Copy every other line and its refs unchanged. If nothing fails, return the draft as it is: finding nothing is a fine result. Return the whole JSON.`;
 
+/** Daston, Dec 31 2026: "I don't want to fall into hot hand fallacy". Nobody is hot, cold or due, and makes forecast nothing. The checker drops such a line, and the page leaves it out of a read saved before the rule (src/livepre.ts). */
+export const FORECAST = /\b(?:red|white|ice)?[- ]?(?:hot|cold)\b|\b(?:over)?due\b(?! to (?!cool|warm|fall|drop|rise|improve|fade|regress))|\b(?:cool|warm)(?:s|ed|ing)?(?: (?:off|down|up)|(?= *$|[.,;]))|\b(?:likely|should|will|may|might|could|bound|tends?) (?:to )?(?:cool|warm|fade|regress|(?:drift|swing|bounce|come|fall) back)\b|\bregress(?:es|ion)?\b|\bback (?:down )?to earth\b|\b(?:drift|swing)(?:s|ing)? back\b/i;
+
 /* ---------- the checker: drops any line the evidence does not support ---------- */
 const NUM = /[−+-]?\d+(?:\.\d+)?/g, ORD = /\b\d+(?:st|nd|rd|th)\b/gi;
 const numsIn = (s: string) => new Set((s.replace(/,(?=\d{3})/g, "").replace(/76ers/gi, "Sixers").match(NUM) ?? []).map((x) => x.replace(/^[−+-]/, "")));
@@ -469,6 +474,7 @@ const RULES: [RegExp, string][] = [
   [/\bno[:,] (?:it's|that's|\d)|\.\.\.|…|\b(?:wait|correction|scratch that|let me|to be precise|or rather|i mean)\b/i, "thinks out loud"],
   [/\bfair but not clear\b|\bremains to be seen\b|\bwill look to\b|\bcould go either way\b|\bshould be (?:a )?(?:fun|interesting|good)\b|\bkey (?:factor|matchup|storyline)\b|\bworth watching\b|\ball eyes\b|\bX-factor\b/i, "filler"],
   [/\bon[- ]off\b|\bon\/off\b|\bwith (?:him|her) (?:on|off) the (?:floor|court)\b|\bwhen he(?:'s| is) (?:on|off)\b/i, "on/off number"],
+  [FORECAST, "calls someone hot, cold or due, or forecasts shooting from makes"],
   [/\bnoise on (?:a )?(?:few|small)|\bthrees weighted\b|\bseason numbers (?:do not|don't|miss)|\bpaper case\b|\bpossessions (?:have to )?go elsewhere\b|\bWHY HIM\b|\bfresh loss\b|\bon net rating\b|\breal choice\b|\bsame kind of thing\b/i, "copies a note"],
   [/\b[Ee]vidence\b|\b\p{Lu}\p{L}+ credits (?:him|them|her)\b|\brefs?\b|\b[Ll]ibrary\b|\b[Pp]odcasts?\b|\b(?:Gold|Expert)[- ]rated\b|\b[Aa]nalysts? (?:say|think|see|believe|are)\b|\[[A-Z]/u, "talks about its sources"],
   [/\b\d+(?:st|nd|rd|th)[- ](?:worst|lowest|weakest|poorest|from (?:the )?bottom)\b/i, "turned a rank around"],
