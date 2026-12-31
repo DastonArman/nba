@@ -575,6 +575,44 @@
    "tests": ["scripts/livepre-test.ts"]
   },
   {
+   "id": "preview-page",
+   "name": "The full preview of a game: both stars, who should win and why, the questions that decide it, who is out",
+   "kind": "page",
+   "state": "meets",
+   "bar": 1,
+   "checked": "2026-12-31",
+   "proof": "Every word read on the 15 real games of Dec 29 and 30. Drawn at 390 and 320 px: a big favorite, a coin flip with five men out, and after the game. A fresh reader read two rounds of mocks; fixed after it: the stars carry their names, a question about the Heat shows a man of the Heat, places say out of 30.",
+   "estimates": [
+    {
+     "what": "When an end counts as better: 1.5 points per 100 possessions and four places; a missing man is named from two points a night",
+     "since": "2026-12-31",
+     "ends": "Read the pages of 20 more games and move what reads wrong"
+    }
+   ],
+   "next": "A question about something the favorite does well nearly answers itself: say what it is worth tonight, or ask about the other team first.",
+   "daston": [
+    {
+     "day": "2026-12-31",
+     "words": "But I also want to improve that full preview page that opens for pre game whatever. It's ugly",
+     "about": "the long read behind Full preview; then picked one page to read, with questions"
+    },
+    {
+     "day": "2026-12-31",
+     "words": "the 3 posters design seemed like forcing it a bit to do posters since we do those a lot in the app but here it didn't work",
+     "about": "the first round's recommended mock"
+    }
+   ],
+   "files": [
+    "src/previewpage.ts"
+   ],
+   "pages": [
+    "/game/ID/preview"
+   ],
+   "tests": [
+    "scripts/previewpage-test.ts"
+   ]
+  },
+  {
    "id": "game-before",
    "name": "Game page before tip: the headline, the picture with stars and chances, the reasons",
    "kind": "page",

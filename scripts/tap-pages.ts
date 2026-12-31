@@ -33,6 +33,8 @@ import { linkNames, namesIn, setMen, withNames, type Man } from "../src/nametap"
 import { FONT_PATH, fontFile } from "../src/font";
 import { emptyPage, goRows, nav, page } from "../src/ui";
 import { beforeTip, perGame } from "../src/gamebefore";
+import { PREVIEW_CSS, previewHtml } from "../src/previewpage";
+import { back } from "../src/ui";
 import { invited, withSignIn } from "../src/signin";
 import { postersOf, withWelcome } from "../src/welcome";
 import { askPoster } from "../src/friendask";
@@ -85,6 +87,13 @@ const MEN = JSON.parse(fs.readFileSync("scripts/fixtures/gamemen-dec30.json", "u
 { const men = new Map<string, Man>(); for (const m of JSON.parse(fs.readFileSync("scripts/fixtures/hurt-dec29.json", "utf8")).men) men.set(m.espn, { espn: m.espn, pid: m.pid, name: m.name }); for (const p of [...done.players, ...xmas.players]) men.set(p.id, { espn: p.id, pid: MEN[p.id]?.pid ?? -Number(p.id), name: p.full }); CAST.men.filter((m) => ![...men.values(), ...Object.values(STARS).map((x) => ({ name: x[1] }))].some((x) => x.name === m.name)).forEach((m) => men.set(String(7e6 + m.pid), { espn: String(7e6 + m.pid), name: m.name, pid: m.pid })); Object.values(STARS).forEach(([espn, name], i) => men.set(espn, { espn, name, pid: 90001 + i })); setMen([...men.values()]); }
 const NO_NAMES = /^(?:account|ask|answer|shared|history|signin|welcome|guest|gone)/;
 const game = (g: typeof done, pre: Before | string = "", box = "", plan = "", men = MEN) => page("Game", `${nav("games")}<div id="live" data-src="x">${renderGame(g, pre, null, box, null, plan, normsNow, men)}</div>`, { css: LIVE_CSS + READ_CSS + HURT_CARD_CSS + COST_CSS + STEP_CSS + PLAN_CSS + STORY_CSS + ASK_BOX_CSS, script: GAME_JS });
+/** The full preview of one of those games, with a real quote and, for `over`, as it reads once the game is done. */
+const preview = (away: string, home: string, records: [string, string], over = false) => {
+  const x = EVE.games.find((q: any) => q.away === away && q.home === home), side = (abbr: string, record: string) => ({ ...EVE.teams.find((q: any) => q.abbr === abbr), color: "#000", score: 0, record }), g = { away: side(away, records[0]), home: side(home, records[1]), state: over ? "post" : "pre", period: 0, clock: "", players: [], teams: null } as any;
+  const said = { ...read, out: [], regulars: [], players: [], watch: [], verdict: "The Thunder should win, with their offense against the league’s worst defense.", stats_as_of: "2026-12-29", takes: [{ speaker: "Nekias Duncan", show: "The Dunker Spot", episode: "Anthony Davis traded", date: "Dec 29", quote: "I don't think McCain does this for the rest of the year, because this is just insane efficiency.", link: null }] } as any;
+  const html = previewHtml(g, { margin: x.margin, b2b: over ? null : x.b2b, asks: x.asks, pids: EVE.pids, stars: EVE.stars, best: EVE.best, now: over ? null : EVE.now, men: EVE_MEN }, home === "OKC" ? said : null, over ? `${g.away.short} at ${g.home.short}` : `${g.away.short} vs ${g.home.short}, 8:00 tonight`, over ? { out: [{ pid: 362, name: "Chet Holmgren", side: "home", what: "knee", out: true, worth: 0 }] } : {});
+  return page("Preview", `${nav("games")}${back("/game/1", "The game")}<div class="pv1">${html}</div>`, { css: PREVIEW_CSS });
+};
 /** Heat at Mavs of Dec 29 2026 at halftime. */
 const HALF = JSON.parse(fs.readFileSync("scripts/fixtures/halftime-dec29.json", "utf8"))["401910214"];
 const duos = JSON.parse(fs.readFileSync("scripts/fixtures/pairs-dec28.json", "utf8")), TEAM_ID: Record<string, string> = { SA: "24", MEM: "29", GS: "9", PHX: "21", BOS: "2", MIN: "16" };
@@ -136,6 +145,7 @@ const line = (tag: string) => ({ tag, bold: "One thing to know", rest: words, co
     homemorning: await homeHtml(renderBoard(games, "20261227", Date.now(), news, new Map(), "daston", "", days(NIGHTS[0]), morning), last, "2026-12-27"),
     homeoff: await homeHtml(renderBoard([], "20261224", Date.now()), last, "2026-12-24"),
     home: await homeHtml(renderBoard(games, "20261227", Date.now(), today, new Map(), "daston", "", days(NIGHTS[0])), last, "2026-12-27"), homevisitor: await homeHtml(renderBoard(games, "20261227", Date.now(), today, new Map(), null, "", days(NIGHTS[0])), last, "2026-12-27"), homeday: await homeHtml(aheadDay(2), last, "2026-12-27"), homequiet: await homeHtml(aheadDay(4), last, "2026-12-27"), homepast: await homeHtml((await pastBoard(env, week, "20261226", NIGHTS[0], "daston"))!, last, "2026-12-27", "Sam wants to join"), homeolder: await homeHtml((await pastBoard(env, week, "20261121", NIGHTS[0], "daston"))!, last, "2026-12-27"),
+    preview: preview("MIL", "OKC", ["12-20", "25-7"]), previewout: preview("HOU", "GS", ["20-11", "17-15"]), previewover: preview("MIL", "OKC", ["12-20", "25-7"], true),
     pre: before("HOU", "GS", ["20-11", "17-15"]), predoubt: before("MIA", "DAL", ["20-12", "19-11"]), prenone: before("BOS", "CHI", ["24-8", "13-19"]), prewait: before("PHI", "SAC", ["18-14", "7-25"], "unread"), preunread: before("MIL", "OKC", ["12-20", "25-7"], "bare"),
     finished: game(done, renderRead(read, done), "", planHtml(PLAN.jazz, done)), live: game(live, renderRead(read, done), askBox(factsOf(inputs.espn, live, new Map())), planHtml(PLAN.jazz, live)), christmas: game(xmas, "", "", planHtml(PLAN.spurs, xmas)),
     halftime: game(HALF.g, "", "", "", HALF.men),
