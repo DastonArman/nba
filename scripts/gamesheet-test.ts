@@ -14,7 +14,7 @@ import { teamNumbers } from "../stats/src/teamnums";
 
 let n = 0, fails = 0; const ok = (c: unknown, m: string, got: unknown = "") => { n++; if (!c) { fails++; console.log("FAIL", m, got); } };
 const zip = (f: string) => JSON.parse(gunzipSync(fs.readFileSync(`scripts/fixtures/${f}.json.gz`)).toString());
-const done = buildReport(zip("game-401910178"), 0), live = parseSummary(zip("live-401909097").g, new Map());
+const done = buildReport(zip("game-401910178"), 0), live = { ...parseSummary(zip("live-401909097").g, new Map()), late: undefined } as LiveGame; // without the last minutes' part, which takes a row of fouls out of the reasons (scripts/lastminutes-test.ts)
 const text = (h: string) => h.replace(/<template>.*?<\/template>/gs, "").replace(/<small>/g, " ").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
 const table = (h: string) => /<table class="s3">.*?<\/table>/s.exec(h)?.[0] ?? "", names = (h: string) => [...table(h).matchAll(/<th scope="row">(.*?)<\/th>/gs)].map((m) => text(m[1]));
 const part = (h: string, k: string) => { const at = h.indexOf(`data-p="${k}"`), next = TABS.map(([x]) => h.indexOf(`data-p="${x}"`)).filter((i) => i > at)[0] ?? h.length; return h.slice(at, next); };

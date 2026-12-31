@@ -40,6 +40,7 @@ import { SPLIT_CSS, withSplit } from "./leadsplit";
 import { gameMen, MEN_CSS, MEN_JS, playersTab, type GameMen } from "./gamemen";
 import { reasonList } from "./gamereasons";
 import { foulsSaid, halftime } from "./halftime";
+import { lastFouls, lastPart, since4, type Since4 } from "./lastminutes";
 import { headSpace, SHEET_CSS, tabBar, tabPart, TABS_JS } from "./gametabs";
 import { readNorms, type Norms } from "./norms";
 import { BREAKS_CSS, howOf, matchup, readBreaks, type GameHow, type SeasonBreaks } from "./breaks";
@@ -156,6 +157,8 @@ export interface LiveGame {
   why: (Why & { asOf: string | null }) | null;
   /** Who was on the floor when (src/rotation.ts). Null before tip, and when the play list can't be trusted for it. */
   rot: Rotation | null;
+  /** What each man has done since the 4th quarter began (src/lastminutes.ts). Only while a game is on. */
+  late?: Since4;
 }
 
 const num = (s: unknown) => { const n = parseFloat(String(s ?? "")); return Number.isFinite(n) ? n : 0; };
@@ -301,7 +304,7 @@ export function parseSummary(j: any, base: Map<string, Baseline>, fetchedAt = Da
     luck, teams, points: evs.length ? sources(counted) : null, second: evs.length ? boxFrom(counted).second : null, why, id: String(j?.header?.id ?? ""), state, detail: String(st.type?.shortDetail ?? st.type?.detail ?? ""), period, clock, start: String(comp.date ?? ""),
     home, away, tv: tvOf(comp), lines: { home: (hc.linescores ?? []).map((l: any) => String(l.displayValue ?? l.value ?? "")), away: (ac.linescores ?? []).map((l: any) => String(l.displayValue ?? l.value ?? "")) },
     players, wp, moments: state === "pre" ? [] : pickMoments(g, scoringPlays(j), players, base), baseAsOf: null, fetchedAt,
-    how: howOf(j, home, away, teams), rot: state === "pre" ? null : rotationOf(evs, players, startersOf(j)),
+    how: howOf(j, home, away, teams), rot: state === "pre" ? null : rotationOf(evs, players, startersOf(j)), ...(state === "in" && period >= 4 ? { late: since4(evs) } : {}),
   };
 }
 
@@ -523,12 +526,12 @@ export function renderGame(g: LiveGame, /** before tip, its three parts; after, 
   let part: Record<"game" | "teams" | "players", string>;
   if (g.state === "pre") part = typeof pre === "string" ? { game: pre, teams: "", players: "" } : pre;
   else {
-    const w = g.why, { head, under } = headline(g, g.state === "post" ? story : null, expected), st = g.state === "post" ? story : null, foul = foulsSaid(g, men);
+    const w = g.why, { head, under } = headline(g, g.state === "post" ? story : null, expected), st = g.state === "post" ? story : null, foul = new Set([...foulsSaid(g, men), ...lastFouls(g, men)]);
     // the written explanation takes the place of the automatic reasons, which it was written from
     const why = st ? `<div class="sec">How it was won</div>${under}${reasonRows(st)}` : w ? `${reasonList(foul.size ? { ...w, rows: w.rows.filter((r) => r.tag !== "Fouls" || !foul.has(r.key.split(":")[1]!)) } : w, g, men, norms) || `<div class="sec">${g.state === "in" ? "What matters right now" : "What mattered"}</div><p class="none">Nothing is standing out yet.</p>`}${under}`
       : `<div class="sec">${g.state === "in" ? "What matters right now" : "What mattered"}</div><div class="why"><table>${g.moments.length ? g.moments.map(whyRow).join("") : `<tr><td class="none" colspan="2">Nothing unusual yet.</td></tr>`}</table></div>`;
     part = {
-      game: `${headSpace(head, whole)}${gameChart(g, st?.shade?.bands)}${st?.shade ? `<p class="shc">${esc(st.shade.caption)}</p>` : ""}${halftime(g, men)}${withSplit(g, why)}${plan}${st ? storyLast(st, g) : ""}${typeof pre === "string" && pre ? opens("hr fold", "What we said before tip", "What we said before tip", pre) : ""}${st ? storySources(st) : ""}`,
+      game: `${headSpace(head, whole)}${gameChart(g, st?.shade?.bands)}${st?.shade ? `<p class="shc">${esc(st.shade.caption)}</p>` : ""}${halftime(g, men)}${lastPart(g, men)}${withSplit(g, why)}${plan}${st ? storyLast(st, g) : ""}${typeof pre === "string" && pre ? opens("hr fold", "What we said before tip", "What we said before tip", pre) : ""}${st ? storySources(st) : ""}`,
       teams: teamsTab(g, norms, season),
       players: playersTab(g, men, rotationChart(g), st ? storyPlayers(st, g) : ""),
     };
@@ -565,7 +568,7 @@ const mine=document.querySelector('meta[name=build]')?.content;let busy=false,se
 if(el.dataset.home!==undefined){let down=0;const hand=()=>{touched=Date.now()};when(window,"scroll",hand);when(document,"pointerdown",()=>{down=Date.now()});el.addEventListener("scroll",()=>{if(Date.now()-down<3000)hand()},true);when(document,"pointerdown",hand)}
 const bar=()=>{if(document.getElementById("newv"))return;const d=document.createElement("div");d.id="newv";d.style.cssText="position:fixed;left:12px;right:12px;top:calc(12px + env(safe-area-inset-top));z-index:9;background:#0c1220;color:#fff;border-radius:22px;padding:12px 16px;font-size:16px;text-align:center;cursor:pointer";d.innerHTML="New version ready. <b style='text-decoration:underline'>Tap to refresh</b>";d.onclick=()=>location.reload();document.body.appendChild(d)};
 const fresh=v=>{if(!mine||!v||v===mine||mine==="dev"||!el.isConnected)return;if(app.busy())bar();else location.reload()};
-// what comes or goes at halftime never moves the reasons someone is reading
+// what comes or goes at halftime and in the last minutes never moves the reasons someone is reading
 const spot=()=>{const c=el.querySelector(".gc"),s=el.querySelector(".sp");return c&&s&&c.getBoundingClientRect().bottom<0?s.getBoundingClientRect().top:null};
 // the ask box is never replaced: someone may be typing in it or reading an answer. Everything above it is, and the page is moved by as much as that grew, so the box stays under the thumb
 const put=html=>{const z=spot(),b=el.querySelector("#box");if(!b){el.innerHTML=html;return}const t=document.createElement("template");t.innerHTML=html;const n=t.content.querySelector(".gm"),o=b.parentNode;if(!n)return;const nb=n.querySelector("#box"),y=b.getBoundingClientRect().top;
