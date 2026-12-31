@@ -73,7 +73,7 @@ async function livePages() {
 }
 /** Flaws somebody is fixing right now, so they don't block everyone else. Each says who and since when; take it out when it no longer finds anything. */
 const WAITING = [
-  [/^(home|guest|step|lastnight|welcome)/, /^two (facts run together|halves laid out)/, "the line above each game and stars beside or under the score: the thread \"Design Games for each moment\", Dec 31 2026"],
+  // [/^(home|lastnight)/, /^two facts/, "what it is, which thread fixes it, since when"],
 ];
 const args = process.argv.slice(2), self = args[0] === "--self", pages = self ? [fileURLToPath(new URL("fixtures/look.html", import.meta.url))] : args;
 if (!pages.length && args[0] !== "--live") { console.log("Give it a page."); process.exit(2); }

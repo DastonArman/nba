@@ -239,6 +239,8 @@ export const placeP = (n: number, of = 30): number => Math.round((100 * (of - n)
 /** A real number on the color of where it stands, in the shape of the marks beside it. */
 export const numMark = (text: string, p: number): string => `<b class="pl"${behind(p)}>${text}</b>`;
 /** 1 is best. `of`: how many teams or players. */
+/** Which of the five steps a place gets, for a script that draws one itself (a rank inside a sentence, src/chatui.ts). */
+export const placeStep = (n: number, of = 30): number => stepOf(placeP(n, of));
 export const placeMark = (n: number, of = 30): string => { const p = placeP(n, of); return `<b class="pl"${behind(p)}>#${n}</b>`; };
 /** A real number on the color of its place: the table of players' EPM (Stats), as on Dunks & Threes. */
 export const valueMark = (text: string, n: number, of: number): string => shareMark(text, Math.round((100 * (of - n)) / Math.max(1, of - 1)));

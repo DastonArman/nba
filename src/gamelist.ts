@@ -6,6 +6,7 @@
  * It stays on the game before, during and after it, in the same spot. A finished game nobody tapped shows none.
  * Our picks come from src/picks.ts, the stars (biggest first, never re-sorted here) from src/stars.ts, and what a tap teaches from src/taps.ts. This file only draws.
  */
+import { textWidth } from "./charts";
 import { COMEBACK_JS } from "./comeback";
 import { alsoOf, firstOf, groupsOf, nowOf, type Groups, type Placed } from "./gamenow";
 import { normBare } from "../stats/src/links";
@@ -26,6 +27,8 @@ export const tipShort = (iso: string) => new Date(iso).toLocaleTimeString("en-US
 
 /** A star who is out or in doubt is a button to his injury, when `tap` knows it. */
 const starList = (l: Star[], tap: HurtTap = (_, x) => x) => l.map((s) => (s.playing === "out" ? tap(s.pid, `<s>${esc(s.short)}<u> out</u></s>`) : s.playing === "playing" ? `<span>${esc(s.short)}</span>` : tap(s.pid, `<i>${esc(s.short)}${s.playing === "doubtful" ? " doubtful" : "?"}</i>`))).join(", ");
+/** Both teams of one game are always laid out the same way: with the longer list of stars deciding, both stand beside the score or both under it (Daston, Dec 31 2026, on Tatum, Derrick White, Paul George under the Celtics while the Bulls' two stood beside theirs: "Bad overflow here"). This is the room both ask for, so both step down at the same width. */
+export const sameRoom = (a: Star[], b: Star[]) => ` style="--w:${Math.ceil(Math.max(...[a, b].map((l) => { const t = starList(l).replace(/<u>.*?<\/u>|<[^>]+>/g, "").replace(/&#39;/g, "'"); return textWidth(t, 14) - 0.21 * t.length; }))) + 19}px"`;
 /** The whole row opens the game. The link lies over the words and not around them, because a button can't sit inside a link. */
 const go = (g: GameRow) => `<a class="rowgo" href="/game/${esc(g.id)}" aria-label="${esc(`${nick(g.away)} at ${nick(g.home)}`)}"></a>`;
 
@@ -63,13 +66,13 @@ export function starsIn(g: GameRow, s: "home" | "away", today: Today | null, ful
   return l.map((m) => (in_.has(normBare(m.name)) ? { ...m, playing: "playing" } : known ? { ...m, playing: "out" } : m));
 }
 /** ESPN's "10:01 - 4th" as "4th, 10:01". A quarter that just ran out ("0.0 - 1st") reads as its break does: "End 1st", "Half". */
-export const clockOf = (g: GameRow) => (g.state === "post" ? g.detail.replace("/", ", ") || "Final" : g.detail.trim().replace(/^0?:?0?0(?:\.0)? - (.+)$/, (_, q: string) => (q === "2nd" ? "Half" : `End ${q}`)).replace(/^(.+?) - (.+)$/, "$2, $1").replace(/^halftime$/i, "Half").replace(/^end of /i, "End "));
+export const clockOf = (g: GameRow) => (g.state === "post" ? g.detail.replace("/", ", ") || "Final" : g.detail.trim().replace(/^0?:?0?0(?:\.0)? - (.+)$/, (_, q: string) => (q === "2nd" ? "Half" : `End ${q}`)).replace(/^(\d+\.\d) - /, "$1 sec - ").replace(/^(.+?) - (.+)$/, "$2, $1").replace(/^halftime$/i, "Half").replace(/^end of /i, "End "));
 const score = (g: Pick<GameRow, "home" | "away">, s: "home" | "away") => `<strong${g[s].score < g[s === "home" ? "away" : "home"].score ? ' class="lo"' : ""}>${g[s].score}</strong>`;
 
 /** Both teams of a game that has started, home on the bottom: the score, then each team's stars, crossed out when not playing. Every list of games is made of this, tonight's and an earlier night's (Daston, Dec 29 2026: "I don't like seeing games without knowing the stars info on them"). */
 export function bothTeams(g: Pick<GameRow, "id" | "state" | "home" | "away">, stars: (s: "home" | "away") => Star[], tap?: HurtTap): string {
   const ink = inksOf(g), team = (s: "home" | "away") => `<span class="pt"><span class="w">${teamDot(ink[s])}<b>${esc(nick(g[s]))}</b>${score(g, s)}</span><span class="ps">${starList(stars(s), tap)}</span></span>`;
-  return `<span class="duo">${team("away")}${team("home")}</span>`;
+  return `<span class="duo"${sameRoom(stars("away"), stars("home"))}>${team("away")}${team("home")}</span>`;
 }
 /** Every game in its group, and whether its ball is orange if nobody taps (`sure`). Home and the iPhone widget (src/gamewidget.ts) both read this, so they never sort a night differently. */
 export function placeAll(games: GameRow[], today: Today | null, full: Full, who: string | null): { s: Groups<GameRow>; sure: (g: GameRow) => boolean } {
@@ -102,8 +105,8 @@ export function gameGroups(games: GameRow[], today: Today | null, full: Full, wh
   const card = (wa: boolean, big = false) => (x: Placed<GameRow>) => { const { g, now, dark } = x, [on, off] = spot(x);
     const pre = g.state === "pre", ours = pre ? isOurs(g, today?.picks, games.length) : sure(g), t = ball(g, ours, today, who), tv = tvChips(g), where = g.state === "post" ? "" : dark ? "Can’t watch in New York" : tv.national ? tv.chips.join(", ") : "";
     const stars = (t: "home" | "away") => starsIn(g, t, today, full), say = pre ? (today?.ahead ? "" : injuryNews([...stars("away"), ...stars("home")]) || today?.news?.get(g.id)) || (ours ? today!.picks.get(g.id)!.news : "") : now?.tag, team = (t: "home" | "away") => tipLine(g, t, stars(t), g[t].record, today?.hurt);
-    const top = `<span class="tl">${pre ? `<time datetime="${esc(g.start)}">${esc(tipShort(g.start))}</time>` : `<b>${esc(clockOf(g))}</b>`}${say ? ` <em${now?.hot === 2 ? ' class="cl"' : ""}>${esc(say)}</em>` : ""}${where ? ` ${esc(where)}` : ""}</span>`;
-    return `<div class="ongame${pre ? " pre" : ""}${wa ? " wa" : ""}${big ? " big" : ""}${t.cls}"${t.attrs}${who && !over ? ` data-on="${on}" data-off="${off}"` : ""}><div class="wc${link ? " hasgo" : ""}">${link ? go(g) : ""}${top}${pre ? `<span class="duo">${team("away")}${team("home")}</span>` : bothTeams(g, stars, today?.hurt)}${now?.path ? `<span class="ln">${esc(now.path)}</span>` : ""}</div>${t.html}</div>`; };
+    const top = `<span class="tl">${pre ? `<time datetime="${esc(g.start)}">${esc(tipShort(g.start))}</time>` : `<b>${esc(clockOf(g))}</b>`}${say ? ` <em${now?.hot === 2 ? ' class="cl"' : ""}>${esc(say)}</em>` : ""}${where ? ` <span class="ch">${esc(where)}</span>` : ""}</span>`;
+    return `<div class="ongame${pre ? " pre" : ""}${wa ? " wa" : ""}${big ? " big" : ""}${t.cls}"${t.attrs}${who && !over ? ` data-on="${on}" data-off="${off}"` : ""}><div class="wc${link ? " hasgo" : ""}">${link ? go(g) : ""}${top}${pre ? `<span class="duo"${sameRoom(stars("away"), stars("home"))}>${team("away")}${team("home")}</span>` : bothTeams(g, stars, today?.hurt)}${now?.path ? `<span class="ln">${esc(now.path)}</span>` : ""}</div>${t.html}</div>`; };
   const list = (l: Placed<GameRow>[], wa = false, big = false) => l.map(card(wa, big)).join("");
   // the night's stories stand over this (src/nightstories.ts, his pick "3. Three stories on top", Dec 31 2026), so the games are one plain list in the order they started
   if (over) return `<h2 class="gh">All games</h2>${list(every)}`;
@@ -133,7 +136,7 @@ export function injuryNote(today: Today | null, now: number): string {
 export const MARK_CSS = `.tap{display:flex;margin-right:-9px}.tap button,.tap>span{position:relative;width:52px;height:56px;padding:0 0 14px;display:grid;place-items:center}.tap i{display:grid;place-items:center;width:36px;height:36px}.mb{display:block}.tap :not(.hit)>i circle{fill:#fff;stroke:#8b94a3;stroke-width:6}.tap :not(.hit)>i path{stroke:#8b94a3}
 .tap em{position:absolute;right:9px;bottom:1px;font-style:normal;font-size:14px;line-height:16px;font-weight:600;letter-spacing:-.03em;color:var(--fg);white-space:nowrap}`;
 /** A team's line with its stars beside it, on home and on an earlier night. Stars that don't fit there go under the team on one line, never into a narrow column of three (`.ps` keeps 17px in front: beside the team it is part of the gap, under it the step in to the name). */
-export const DUO_CSS = `.pt{display:flex;flex-wrap:wrap;align-items:baseline}.pt .w{flex:none;width:126px;margin-right:-11px;font-size:16px;gap:5px}.pt .w small{font-size:14px}.ps{padding-left:17px;min-width:0;font-size:14px;line-height:1.35;letter-spacing:-.015em}.ps i{font-style:normal;color:var(--body)}.ps s{color:var(--mut)}.ps i,.ps s,.ps span{white-space:nowrap}.ps u{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+export const DUO_CSS = `.pt{display:flex;flex-wrap:wrap;align-items:baseline}.pt .w{flex:none;width:126px;margin-right:-11px;font-size:16px;gap:5px}.pt .w small{font-size:14px}.ps{flex:1 1 var(--w,auto);padding-left:17px;min-width:0;font-size:14px;line-height:1.35;letter-spacing:-.015em}.ps i{font-style:normal;color:var(--body)}.ps s{color:var(--mut)}.ps i,.ps s,.ps span{white-space:nowrap}.ps u{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 .duo{display:block}.duo .w{width:134px;margin-right:-5px;gap:6px}`;
 export const LIST_CSS = `#live:has([data-begun])~.last{display:none}.lnh{font-size:28px;letter-spacing:-.03em;margin:44px 0 2px}
 ${MARK_CSS}${DUO_CSS}.tap button{min-height:0;background:none;color:var(--mut);border-radius:12px}
@@ -143,10 +146,11 @@ ${MARK_CSS}${DUO_CSS}.tap button{min-height:0;background:none;color:var(--mut);b
 /* every heading sits on the line Watch has, with or without Lion (Daston, Dec 29 2026: "I don't like lack of horizontal line separating visually like the main Lion one for Watch") */
 #days h2.gh:not(.lh>*,.bf>*){min-height:0;margin:30px 0 8px;padding-bottom:3px;line-height:1.5;border-bottom:1.9px solid var(--fg)}
 .ongame{position:relative;border-top:1px solid var(--line)}.gh+.ongame,.lh+.ongame{border-top-color:transparent}/* never 0: a row must not change height as it moves */.ongame .tap{position:absolute;right:0;top:14px}.wc{padding:10px 0 11px}
-.tl{display:block;margin-bottom:3px;font-size:14px;line-height:1.4;color:var(--mut)}.tl :is(b,time,em){font-style:normal;font-weight:600;color:var(--fg);margin-right:4px}:is(.vt,.vm) .tl{padding-right:52px}:is(.vt,.vm) .wc .pt{padding-right:44px}
+/* the clock in black, then what stands out and the channel in gray with a dot before each (his pick "1. Dots", Dec 31 2026, after "The line of text starting with End seems cramped and not clearly separated"); a channel never breaks in two */
+.tl{display:block;margin-bottom:6px;font-size:14px;line-height:1.4;color:var(--mut)}.tl :is(b,time){font-weight:700;color:var(--fg)}.tl em{font-style:normal;color:var(--body)}.tl .ch{display:inline-block;white-space:nowrap}.tl :is(em,.ch):before{content:"·";margin:0 5px 0 2px;font-weight:700;color:var(--mut)}:is(.vt,.vm) .tl{padding-right:52px}:is(.vt,.vm) .wc .pt{padding-right:44px}
 @media(min-width:351px){.ongame .duo .w{width:126px;margin-right:-7px}}
 .ln{display:none}.big .ln{display:block;margin-top:6px;font-size:16px;line-height:1.35;color:var(--body);text-wrap:pretty}.big .cl{display:none}
-.ongame.big .duo .pt{padding-right:0}.ongame.big .duo .w{width:100%;margin-right:0;font-size:22px;gap:8px}.big .w strong{font-size:36px;letter-spacing:-.04em;line-height:1.15}.big .ps{padding-left:19px;margin:-3px 0 5px;font-size:16px}.big .tl{margin-bottom:12px;font-size:16px}.ongame.big .tap{top:1px}
+.ongame.big .duo .pt{padding-right:0}.ongame.big .duo .w{width:100%;margin-right:0;font-size:22px;gap:8px}.big .w strong{font-size:36px;letter-spacing:-.04em;line-height:1.15}.big .ps{flex-basis:100%;padding-left:19px;margin:-3px 0 5px;font-size:16px}.big .tl{margin-bottom:12px;font-size:16px}.ongame.big .tap{top:1px}
 [data-state]:not([data-begun]) .tl time{font-size:16px}.far time:after{content:" ET"}
 .none{margin:18px 0 0;font-size:16px;color:var(--body)}`;
 

@@ -7,6 +7,7 @@
  */
 import { fold, personKey, ratingsFrom, type Ratings } from "./answerpack";
 import { askFacts, EVERYONE, type AskName } from "./askstart";
+import { cast, faceFor, has } from "./answertop";
 import { ask, et, Spent, str } from "./brief";
 import { strangers } from "./briefoff";
 import { runChat } from "./chat";
@@ -14,8 +15,6 @@ import { KEY, type FriendAnswer } from "./friendask";
 import type { Env } from "./ingest";
 import { getSetting } from "./jobs";
 import { teamTags } from "./news";
-import { hasPoster } from "./playerart";
-import { shortNames } from "./shortnames";
 import { payer } from "./spend";
 import { todaysStars } from "./stars";
 import { costOf } from "./writers";
@@ -47,17 +46,6 @@ async function lately(env: Env, names: AskName[], day: string, now: Date): Promi
       WHERE e.role = 'primary' AND n.kind IN ('team','person') AND p.variant = 'main' AND p.status != 'held' AND i.ep_status = 'live' AND p.speech_act = 'genuine' AND p.holder_kind = 'speaker' AND p.attribution = 'verified' AND p.centrality != 'passing' AND p.said_at >= ?`).bind(new Date(+now - TALK_DAYS * 86400_000).toISOString().slice(0, 10)).all<Talk>(),
     env.DB.prepare("SELECT person, strength, rating FROM source_ratings WHERE strength = 'iq'").all()]);
   return talkAsks(rows.results, ratingsFrom(rates.results as never), names, day);
-}
-
-export interface Man { pid: number; name: string; team: string; short: string; power: number }
-const has = (text: string, w: string) => new RegExp(`(?<![\\p{L}\\d])${fold(w).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\p{L}\\d])`, "u").test(text);
-/** Who stands beside it: the man in the question, then the best man of the first team in it, then the team the answer keeps coming back to ("Is Dolan cheap?" is the Knicks, not the man they let go), then the first drawn man it names in full. */
-export function faceFor(q: string, answer: string, men: Man[], teams: { id: string; nick: string }[]): { pid: number | null; team: string } {
-  const drawn = men.filter((m) => hasPoster(m.pid)).sort((a, b) => b.power - a.power), f = fold(q), him = drawn.find((m) => has(f, m.short) || has(f, m.name)); if (him) return { pid: him.pid, team: him.team };
-  const t = teams.map((x) => ({ x, at: f.indexOf(fold(x.nick)) })).filter((x) => x.at >= 0).sort((a, b) => a.at - b.at)[0]?.x; if (t) return { pid: drawn.find((m) => m.team === t.id && m.power > 0)?.pid ?? null, team: t.id };
-  const a = fold(answer), times = (w: string) => a.split(fold(w)).length - 1, first = drawn.map((m) => ({ m, at: a.indexOf(fold(m.name)) })).filter((x) => x.at >= 0).sort((x, y) => x.at - y.at)[0]?.m;
-  const top = teams.map((x) => ({ x, n: times(x.nick) })).sort((x, y) => y.n - x.n)[0]; if (top && top.n >= 3 && top.n > (first ? times(first.name) : 0)) return { pid: drawn.find((m) => m.team === top.x.id && m.power > 0)?.pid ?? null, team: top.x.id };
-  return { pid: first?.pid ?? null, team: first?.team ?? "" };
 }
 
 export const SYSTEM = `You shorten a finished answer about the NBA for a poster. You get the question, the answer, and the experts it may name.
@@ -104,14 +92,6 @@ export function noteOf(l: Src[], answer = ""): string {
   return `From their shows, ${say(a)}${a === b ? "" : ` to ${say(b, a.slice(0, 7) === b.slice(0, 7))}`}`;
 }
 
-/** Everyone and every team an answer can be about, and the words that are names. */
-export async function cast(env: Env, now: Date): Promise<{ men: Man[]; teams: { id: string; nick: string }[]; names: Set<string> }> {
-  const [all, stars, tags] = await Promise.all([env.STATS_DB!.prepare("SELECT player_id pid, name, team_espn_id team FROM players WHERE active = 1 AND team_espn_id IS NOT NULL").all<{ pid: number; name: string; team: string }>(), todaysStars(env, now), teamTags(env, now)]);
-  const short = shortNames(all.results.map((p) => p.name)), power = new Map(Object.values(stars?.teams ?? {}).flat().map((x) => [x.pid, x.power])), men = all.results.map((p) => ({ ...p, team: String(p.team), short: short.get(p.name) ?? p.name, power: power.get(p.pid) ?? 0 }));
-  const names = new Set([...men.flatMap((m) => fold(m.name).split(/[^a-z]+/)), ...[...tags.values()].map((t) => fold(t.nick))].filter((x) => x.length > 2 && !PLAIN_WORDS.has(x)));
-  return { men, teams: [...tags.values()], names };
-}
-
 /* ---------- once a day ---------- */
 interface Day { day: string; tries: number; at: number; month: string; /** small calls this month: the questions themselves are summed from their runs */ usd: number }
 const STATE = "ask:friends:day";
@@ -135,5 +115,3 @@ export async function friendTick(env: Env, now = new Date(), run: typeof runChat
   if (typeof got === "string") { console.warn("the day's answer wasn't shown:", got); return false; }
   await save(KEY, [{ run: id, day, q, ...got, ...faceFor(q, r.a, men, teams) } satisfies FriendAnswer, ...l].slice(0, KEPT)); return true;
 }
-/** Names of players that also open an ordinary line. */
-const PLAIN_WORDS = new Set("will only good best strong green love smart young small rich keep hard more grant mark price ball case long early".split(" "));

@@ -1,6 +1,6 @@
 /** Home once games are on: what is said about a game, which group it belongs in, and that a tap doesn't move it. Leads marked "real" are Dec 27 2026's, with the margins saved before tip. Run: npm run test:gamenow */
 import { lion } from "../src/lion";
-import { gameGroups as drawn, HEADS, HEADS_JS } from "../src/gamelist";
+import { clockOf, gameGroups as drawn, HEADS, HEADS_JS } from "../src/gamelist";
 import { alsoOf, groupsOf, nowOf, type Placed } from "../src/gamenow";
 import type { GameRow } from "../src/live";
 import type { Today } from "../src/picks";
@@ -118,4 +118,8 @@ for (const [a, b] of [["7.37", "-7.37"]]) { const x = nowOf(game("a", "Knicks", 
   is([injuryNews(am.teams["1"]), injuryNews(pm.teams["1"]), injuryNews(later.teams["1"]), injuryNews([...pm.teams["1"], { ...S("Smart", "out", 1), was: "maybe" }])].join("|"), "|KD and VanVleet now out|Curry set to play|KD and 2 others now out", "against the morning, all day; out since the morning is no news, nor is someone new to the list");
   const g = [game("401900001", "Rockets", 0, "Warriors", 0, "pre")], t = (o = {}) => ({ picks: new Map([["401900001", { score: 60, pick: true, reason: "", news: "Should be close", parts: {} }]]), stars: { h401900001: pm.teams["1"] }, report: null, taps: new Map(), margins: new Map(), ...o }) as unknown as Today;
   ok(gameGroups(g, t(), new Map(), "daston").includes("<em>KD and VanVleet now out</em>") && !gameGroups(g, t({ ahead: true }), new Map(), "daston").includes("now out"), "on the game's row, never on a later night's"); }
+is(clockOf(game("1", "Bulls", 1, "Heat", 2, "in", "7.2 - 4th")) + "|" + clockOf(game("1", "Bulls", 1, "Heat", 2, "in", "0.0 - 1st")), "4th, 7.2 sec|End 1st", "under a minute it says seconds");
+{ // the two teams of a game ask for the same room, so their stars are both beside the score or both under it, whoever has the longer list
+  const S = (short: string, playing: string): Star => ({ pid: 1, name: short, short, power: 5, followed: false, playing } as Star), long = [S("Tatum", "playing"), S("Derrick White", "out"), S("Paul George", "maybe")], g = [game("401900001", "Bulls", 51, "Celtics", 57)], room = (h: Star[], a: Star[]) => [...gameGroups(g, { picks: new Map(), stars: { h401900001: h, a401900001: a }, report: null, taps: new Map(), margins: new Map() } as unknown as Today, new Map(), "daston").matchAll(/class="duo" style="--w:(\d+)px"/g)].map((m) => +m[1]);
+  const one = room([S("Zion", "playing")], long); ok(one.length === 1 && one[0] > 200 && one[0] < 260 && room(long, [S("Zion", "playing")])[0] === one[0], "one room for both, from the longer list", one); }
 console.log(bad ? `${bad} of ${n} FAILED` : `${n}/${n} passed`); process.exit(bad ? 1 : 0);
