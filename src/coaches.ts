@@ -10,13 +10,15 @@
  * The top two scorers are among the men on the team today, and `none` waits until both have played `BOTH` games together: before that it is one lineup's accident.
  */
 import { placeSigns, signGames, signsOf, type SignAvg, type RawSigns, type Signs } from "./coachsigns";
+import { readFacts, type Facts } from "./coachcase";
 import type { Env } from "./ingest";
 import { seasonOf } from "./live";
+import { seasonBefore } from "./pairs";
 import { teamNick } from "./rows";
 import { shortNames } from "./shortnames";
 
 /** Raise when the counting, the words or what is saved changes. */
-export const COACH_V = 3;
+export const COACH_V = 4;
 const KEY = "coaches:latest", MIN = 10, BOTH = 15, END = 2580, LAST = 10;
 /** ESPN's list of head coaches is saved from this day on; a man it names later starts then. */
 const LISTED = "2026-12-27";
@@ -25,9 +27,9 @@ const TOOK_OVER: Record<string, string> = { "27": "2026-11-29", "23": "2026-12-0
 
 export const HABITS = ["subs", "bench", "five", "all", "none"] as const;
 export type Habit = (typeof HABITS)[number];
-export interface GameIn { night: string; home: string; away: string; decided: number | null; rot: { now: number; rows: { id: string; start: boolean; st: [number, number][] }[] }; players: [id: string, side: string, pts: number][]; diff: { x: number; y: number }[] }
+export interface GameIn { /** the side that won */ won?: "home" | "away" | null; night: string; home: string; away: string; decided: number | null; rot: { now: number; rows: { id: string; start: boolean; st: [number, number][] }[] }; players: [id: string, side: string, pts: number][]; diff: { x: number; y: number }[] }
 interface ManIn { start: boolean; pts: number; secs: number; /** minutes in each of the first three quarters */ q: number[]; /** seconds on the floor in the first two minutes of the 2nd, 3rd and 4th */ open: number[]; /** the part of a close finish he was on for */ end: number | null }
-interface TeamGame { night: string; len: number; subs: number; bench: number; five: number; all: number; /** seconds counted, and those with each pair of men both off */ off: (a: string, b: string) => number; men: Map<string, ManIn>; close: boolean }
+interface TeamGame { night: string; len: number; subs: number; bench: number; five: number; all: number; /** seconds counted, and those with each pair of men both off */ off: (a: string, b: string) => number; men: Map<string, ManIn>; close: boolean; won: boolean | null }
 export interface Coach { id: string; name: string; team: string; abbr: string; nick: string }
 export interface Man { espn: string; pid: number; name: string; team: string }
 export interface HabitRow { /** null: a man who plays a whole quarter, which isn’t one of the five */ k: Habit | null; /** without a subject: "sends out five bench players at once" */ does: string; under: string; /** the short form, when it isn't the headline */ small: string; val: string; unit: string; men: Man[] }
@@ -37,6 +39,7 @@ export interface CoachView extends Coach {
   /** who is on for the last five minutes of close games */ finish: { games: number; title: string; under: string; men: (Man & { pct: number })[] } | null;
   /** null: too few games to compare */ changed: (Man & { was: number; now: number; under: string })[] | null;
   /** none before ten games, or while the plays are still being read */ signs?: Signs | null;
+  /** wins and losses in his close games */ close?: [won: number, lost: number]; /** what the experts’ words are held against (src/coachcase.ts) */ facts?: Facts;
 }
 export interface CoachStory { id: string; k: Habit | "ch"; does: string; under: string }
 export interface Coaches { v: number; sig: string; season: string; through: string; avg: Record<Habit, number>; coaches: CoachView[]; stories: CoachStory[]; /** the league's average for each sign */ signs?: SignAvg | null }
@@ -56,7 +59,7 @@ export function sideOf(g: GameIn, side: "home" | "away"): TeamGame | null {
     const n = [...ids].filter((x) => starters.has(x)).length; len += s; parts.push({ s, ids }); if (n === 5) five += s; if (!n) all += s;
   }
   if (len < 1200) return null; const per = 2880 / cut, close = near(g.diff, END, end, 5) >= 60;
-  return { night: g.night, len, five: (48 * five) / len, all: (48 * all) / len, subs: per * rows.reduce((n, r) => n + r.st.filter(([a]) => a > 0 && a < cut).length, 0), bench: (100 * rows.filter((r) => !r.start).reduce((n, r) => n + on(r.st, 0, cut), 0)) / (5 * cut), close,
+  return { night: g.night, len, five: (48 * five) / len, all: (48 * all) / len, subs: per * rows.reduce((n, r) => n + r.st.filter(([a]) => a > 0 && a < cut).length, 0), bench: (100 * rows.filter((r) => !r.start).reduce((n, r) => n + on(r.st, 0, cut), 0)) / (5 * cut), close, won: g.won ? g.won === side : null,
     off: (a, b) => (48 * parts.filter((p) => !p.ids.has(a) && !p.ids.has(b)).reduce((n, p) => n + p.s, 0)) / len,
     men: new Map(rows.map((r) => [r.id, { start: r.start, pts: mine.get(r.id)!, secs: on(r.st, 0, end), q: [0, 1, 2].map((q) => on(r.st, q * 720, (q + 1) * 720) / 60), open: [1, 2, 3].map((q) => on(r.st, q * 720, q * 720 + 120)), end: close ? on(r.st, END, end) / (end - END) : null }])) };
 }
@@ -102,17 +105,17 @@ export function coachesOf(list: (Coach & { since: string | null })[], men: Man[]
     }).sort((a, b) => b.z - a.z).filter((x, i, l) => !((x.k === "all" || x.k === "bench") && l.slice(0, i).some((y) => y.k === "all" || y.k === "bench")));
     // a man who plays a whole quarter nearly every night, and what happens right after
     const quarter = [...here].flatMap(([id, l]) => { const L = l.slice(-15); return L.length < MIN ? [] : [0, 1, 2].map((q) => ({ id, q, n: mean(L.map((m) => m.q[q])), rest: mean(L.map((m) => m.open[q])) <= 30 })); }).filter((x) => x.n >= 11).sort((a, b) => +b.rest - +a.rest || b.n - a.n)[0], habits: HabitRow[] = ends.slice(0, 3).map((x) => x.row);
-    if (quarter && G.length >= MIN) habits.splice(habits.length ? 1 : 0, 0, { k: null, does: `plays ${called(quarter.id)} for ${quarter.n >= 11.5 ? "the whole" : "almost all of the"} ${Q[quarter.q]} quarter`, under: `${quarter.n >= 11.5 ? "" : `${r0(quarter.n)} of its 12 minutes. `}${quarter.rest ? `Then he sits to start the ${Q[quarter.q + 1]}. ` : ""}That is his average over the last 15 games.`, small: quarter.rest ? `Then he sits to start the ${Q[quarter.q + 1]}.` : "In his last 15 games.", val: `${r0(quarter.n)} min`, unit: `of the ${Q[quarter.q]}`, men: [who.get(quarter.id)!] });
+    if (quarter && G.length >= MIN) habits.splice(habits.length ? 1 : 0, 0, { k: null, does: `plays ${called(quarter.id)} for ${quarter.n >= 11.5 ? "the whole" : "almost all of the"} ${Q[quarter.q]} quarter`, under: `${quarter.n >= 11.5 ? "All" : `${r0(quarter.n)} of its`} 12 minutes, over the last 15 games.${quarter.rest ? ` Then he sits to start the ${Q[quarter.q + 1]}.` : ""}`, small: quarter.rest ? `Then he sits to start the ${Q[quarter.q + 1]}.` : "In his last 15 games.", val: `${r0(quarter.n)} min`, unit: `of the ${Q[quarter.q]}`, men: [who.get(quarter.id)!] });
     const tight = G.filter((g) => g.close).length, fin = tight < 5 ? [] : [...here].flatMap(([id, l]) => { const e = l.flatMap((m) => (m.end === null ? [] : [m.end])); return e.length >= tight / 2 ? [{ id, share: mean(e), starts: l.filter((m) => m.start).length, of: l.length }] : []; }).sort((a, b) => b.share - a.share), five = fin.filter((m) => m.share >= 0.4).slice(0, 5);
     const extra = five.filter((m) => m.share >= 0.6 && m.starts <= m.of * 0.67 && m.of >= MIN).sort((a, b) => a.starts / a.of - b.starts / b.of)[0], sits = fin.filter((m) => m.share <= 0.5 && m.starts >= m.of * 0.8 && m.of >= MIN).sort((a, b) => a.share - b.share)[0];
     const finish = five.length < 3 ? null : { games: tight, men: five.map((m) => ({ ...who.get(m.id)!, pct: r0(100 * m.share) })),
-      title: extra ? `${called(extra.id)} ${extra.share >= 0.85 ? "finishes" : "often finishes"} close games` : sits ? `${called(sits.id)} often sits at the end` : "Who finishes close games", under: extra ? `He has started ${extra.starts ? `${extra.starts} of his ${extra.of}` : `none of his ${extra.of}`} games.` : sits ? `He starts almost every game, but is on the floor for only ${r0(100 * sits.share)}% of the finish.` : "" };
+      title: extra ? `${called(extra.id)} ${extra.share >= 0.85 ? "finishes" : "often finishes"} close games` : sits ? `${called(sits.id)} often sits at the end` : "Who finishes close games", under: extra ? `Usually off the bench: ${extra.starts || "no"} start${extra.starts === 1 ? "" : "s"} in ${extra.of} games.` : sits ? `He starts almost every game, but is on the floor for only ${r0(100 * sits.share)}% of the finish.` : "" };
     const nights = G.slice(-LAST).map((g) => g.night)[0], changed = G.length < LAST + 8 ? null : [...here.keys()].flatMap((id) => {
       const L = G.flatMap((g) => { const m = g.men.get(id); return m ? [{ m, late: g.night >= nights }] : []; }), a = L.filter((x) => !x.late).map((x) => x.m), b = L.filter((x) => x.late).map((x) => x.m); if (a.length < 8 || b.length < 5) return [];
       const A = a.map((m) => m.secs / 60), B = b.map((m) => m.secs / 60), d = mean(B) - mean(A), se = Math.sqrt(spread(A) ** 2 / A.length + spread(B) ** 2 / B.length), sa = a.filter((m) => m.start).length, sb = b.filter((m) => m.start).length; if (Math.abs(d) < 4 || Math.abs(d) < 2.5 * se) return [];
       const say = !sa && !sb ? "Always off the bench" : sa === a.length && sb === b.length ? "Always a starter" : `Started ${sb} of the last ${b.length}, ${sa} of ${a.length} before`; return [{ ...who.get(id)!, was: r0(mean(A)), now: r0(mean(B)), under: say, d }];
     }).sort((x, y) => Math.abs(y.d) - Math.abs(x.d)).slice(0, 3).map(({ d: _, ...m }) => m);
-    const { since, ...me } = c; return { ...me, since, games: G.length, v, place, habits, finish, changed };
+    const { since, ...me } = c; return { ...me, since, close: [G.filter((g) => g.close && g.won === true).length, G.filter((g) => g.close && g.won === false).length], games: G.length, v, place, habits, finish, changed };
   });
   // one story a habit, about the coach furthest out; nobody twice
   const told = new Set<string>(), stories = ([["subs", 1], ["all", 1], ["none", -1], ["five", 1], ["bench", 1]] as [Habit, 1 | -1][]).map(([k, up]) => ({ k, up, z: Math.max(0, ...col[k].map((n) => up * far(k, n))) })).sort((a, b) => b.z - a.z).flatMap(({ k, up }): CoachStory[] => {
@@ -135,13 +138,13 @@ export async function coachTick(env: Env, now = new Date()): Promise<boolean> {
   const S = env.STATS_DB; if (!S || now.getUTCMinutes() % 10 !== 6) return false; const season = seasonOf(now);
   const [seen, C, P, G] = await Promise.all([env.DB.prepare("SELECT COUNT(*) n, MAX(saved_at) at, MAX(night) night FROM game_reports WHERE status='ok' AND season=? AND phase='regular'").bind(season).first<{ n: number; at: number; night: string | null }>(),
     S.prepare("SELECT c.espn_id id, c.name, c.team_espn_id team, c.first_seen first, t.abbr, t.name club FROM coaches c JOIN teams t ON t.espn_id = c.team_espn_id WHERE c.last_seen = (SELECT MAX(last_seen) FROM coaches x WHERE x.team_espn_id = c.team_espn_id) ORDER BY c.first_seen").all<{ id: string; name: string; team: string; first: string; abbr: string; club: string }>(),
-    S.prepare("SELECT espn_id espn, player_id pid, name, team_espn_id team FROM players WHERE active = 1 AND espn_id IS NOT NULL AND team_espn_id IS NOT NULL ORDER BY player_id").all<Man>(), signGames(env, season)]);
+    S.prepare("SELECT espn_id espn, player_id pid, name, team_espn_id team FROM players WHERE active = 1 AND espn_id IS NOT NULL AND team_espn_id IS NOT NULL ORDER BY player_id").all<Man>(), signGames(env, season)]), F = await readFacts(S, season, seasonBefore(season));
   if (!seen?.night || !C.results.length) return false;
   const start = season.slice(0, 4), list = [...new Map(C.results.map((c) => [String(c.team), c])).values()].map((c) => ({ id: String(c.id), name: c.name, team: String(c.team), abbr: c.abbr, nick: teamNick(c.club), since: c.first > `${start}-10-31` && c.first > LISTED ? c.first : season === "2026-27" && c.first === LISTED ? TOOK_OVER[String(c.team)] ?? null : null }));
-  const men = P.results.map((m) => ({ ...m, espn: String(m.espn), team: String(m.team) })), hash = [...list.map((c) => +c.id * 7 + +c.team), ...men.map((m) => m.pid * 101 + +m.team)].reduce((h, x) => (Math.imul(h, 31) + x) | 0, 7), sig = `${COACH_V}:${season}:${seen.n}:${seen.at}:${hash}:${G?.sig ?? ""}`; if ((await saved(env))?.sig === sig) return false;
-  const rows = (await env.DB.prepare("SELECT night, home, away, json_extract(facts,'$.decided.t') decided, json_extract(facts,'$.rot') rot, json_extract(facts,'$.why.diff') diff, (SELECT json_group_array(json_array(json_extract(value,'$.id'), json_extract(value,'$.side'), json_extract(value,'$.pts'))) FROM json_each(facts,'$.players')) players FROM game_reports WHERE status='ok' AND season=? AND phase='regular'").bind(season).all<{ night: string; home: string; away: string; decided: number | null; rot: string | null; diff: string | null; players: string }>()).results;
+  const men = P.results.map((m) => ({ ...m, espn: String(m.espn), team: String(m.team) })), hash = [...list.map((c) => +c.id * 7 + +c.team), ...men.map((m) => m.pid * 101 + +m.team)].reduce((h, x) => (Math.imul(h, 31) + x) | 0, 7), sig = `${COACH_V}:${season}:${seen.n}:${seen.at}:${hash}:${G?.sig ?? ""}:${F.sig}`; if ((await saved(env))?.sig === sig) return false;
+  const rows = (await env.DB.prepare("SELECT night, home, away, CASE WHEN home_score > away_score THEN 'home' WHEN home_score < away_score THEN 'away' END won, json_extract(facts,'$.decided.t') decided, json_extract(facts,'$.rot') rot, json_extract(facts,'$.why.diff') diff, (SELECT json_group_array(json_array(json_extract(value,'$.id'), json_extract(value,'$.side'), json_extract(value,'$.pts'))) FROM json_each(facts,'$.players')) players FROM game_reports WHERE status='ok' AND season=? AND phase='regular'").bind(season).all<{ night: string; home: string; away: string; won: "home" | "away" | null; decided: number | null; rot: string | null; diff: string | null; players: string }>()).results;
   const games = rows.flatMap((g): GameIn[] => (g.rot && g.diff ? [{ ...g, rot: JSON.parse(g.rot), diff: JSON.parse(g.diff), players: JSON.parse(g.players) }] : []));
-  const base = coachesOf(list, men, games), S5 = G && signsOf(list, await G.load());
+  const counted = coachesOf(list, men, games), base = { ...counted, coaches: counted.coaches.map((c) => ({ ...c, facts: F.of(c) })) }, S5 = G && signsOf(list, await G.load());
   await env.DB.prepare("INSERT OR REPLACE INTO kb_report (key, value) VALUES (?, ?)").bind(KEY, JSON.stringify({ v: COACH_V, sig, season, through: seen.night, ...(S5 ? withSigns(base, S5.signs, S5.avg) : base) } satisfies Coaches)).run();
   return true;
 }

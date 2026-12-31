@@ -16,7 +16,7 @@ import { allNbaHtml, allStarsHtml, POSTERS_CSS, readTeams, starsOpen } from "./a
 import { STRIP_WIDTHS, textWidth } from "./charts";
 import { apart, readable } from "./gameline";
 import type { Env } from "./ingest";
-import { playerHref } from "./links";
+import { playerHref, coachHref } from "./links";
 import { seasonOf } from "./live";
 import { once } from "./once";
 import { coachPid, cutout, heroColors, POSTER_COLORS, poster, standing } from "./playerart";
@@ -162,7 +162,7 @@ function draw(r: Race, W: number): string {
 /** One award: what is going on and why, the graph, then everyone with a chance, then and now. */
 export function awardHtml(a: Awards, r: Race): Response {
   const what = AWARD[r.key as keyof typeof AWARD] ?? [nameOf(r.key), ""], short = shortNames(r.men.map((m) => m.name)), first = (m: Man) => (m.pts[0]?.[0] === 0 ? m.pts[0][1] : null);
-  const row = (m: Man) => { const inner = `${poster({ pid: faceOf(r, m), team: m.team }, 40, true, true)}<span class="wh"><b>${esc(short.get(m.name) ?? m.name)}</b><small>${esc(m.nick)}</small></span><i>${pc(first(m))}</i><em>${pc(m.now)}</em>`; return `<li>${m.page ? `<a href="${playerHref(m.id)}">${inner}</a>` : `<div>${inner}</div>`}</li>`; };
+  const row = (m: Man) => { const inner = `${poster({ pid: faceOf(r, m), team: m.team }, 40, true, true)}<span class="wh"><b>${esc(short.get(m.name) ?? m.name)}</b><small>${esc(m.nick)}</small></span><i>${pc(first(m))}</i><em>${pc(m.now)}</em>`; return `<li>${m.page || r.key === "COY" ? `<a href="${r.key === "COY" ? coachHref(m.id) : playerHref(m.id)}">${inner}</a>` : `<div>${inner}</div>`}</li>`; };
   return page(nameOf(r.key), `${nav("stats")}${back("/stats/awards", "Awards")}<div data-row><h1>${opens("aq", nameOf(r.key), esc(what[0]), `<p>${esc(what[1])}</p>`)}</h1><p class="dw">${esc(headline(r))}.</p>${r.why ? `<p class="dy">${esc(r.why)}</p>` : ""}<p class="aqs">Tap the award to see what it’s for.</p></div>${say(r.days.at(-1)!)}${r.days.length > 1 ? `<div class="ac" data-race="${touched(r)}">${STRIP_WIDTHS.map((w) => draw(r, w)).join("")}</div><div class="lh"><span>${month(r.days[0])}</span><span>Now</span></div>` : ""}<ul class="aw${r.days.length > 1 ? "" : " one"}">${r.men.filter((m) => m.now !== null).map(row).join("")}</ul>`, { css: ".aq{all:unset;cursor:pointer;touch-action:manipulation}.aq:active{opacity:.55}.aq:focus-visible{outline:2px solid var(--fg);outline-offset:3px}.aqs{margin:0 0 14px;font-size:16px;line-height:1.4}" + AWARD_CSS + TOUCH_CSS + RACE_CSS, script: r.days.length > 1 ? RACE_JS : "", about: "Who is favored, and how it has moved" });
 }
 export async function awardPage(env: Env, key: string, now = new Date()): Promise<Response> {
