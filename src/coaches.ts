@@ -70,12 +70,12 @@ function says(k: Habit, high: boolean, first: boolean, pair: string): string {
   if (k === "bench") return high ? (first ? "plays his bench the most" : "plays his bench a lot") : first ? "leans on his starters the most" : "leans on his starters";
   if (k === "five") return high ? (first ? "keeps his starters together longest" : "keeps his starters together") : "rarely plays all five starters together";
   if (k === "all") return "sends out five bench players at once";
-  return high ? `often rests ${pair} together` : `almost never sits ${pair} together`;
+  return high ? `often rests ${pair} together` : `almost always keeps ${pair.replace(" and ", " or ")} on the floor`;
 }
 function under(k: Habit, n: number, avg: number): string {
   if (k === "subs") return `${r0(n)} substitutions a game. The average coach makes ${r0(avg)}.`;
   if (k === "bench") return `His bench gets ${r0(n)}% of all minutes. The average bench gets ${r0(avg)}%.`;
-  return `${k === "none" ? "They both rest for " : k === "all" ? "His whole bench plays together for " : "All five play together for "}${w(n)} a game. The average ${k === "none" ? "pair" : "coach"}: ${r0(avg)}.`;
+  return `${k === "none" ? "Both rest at the same time for " : k === "all" ? "No starter is on the floor for " : "All five play together for "}${w(n)} a game. The average ${k === "none" ? "for a team’s top two scorers" : "coach"}: ${w(avg)}.`;
 }
 const Q = ["1st", "2nd", "3rd", "4th"];
 
@@ -92,10 +92,10 @@ export function coachesOf(list: (Coach & { since: string | null })[], men: Man[]
   const far = (k: Habit, n: number) => (n - avg[k]) / (spread(col[k]) || 1), names = (p: string[]) => p.map(called).join(" and ");
   const coaches = base.map(({ c, G, here, pair, v }): CoachView => {
     const place = Object.fromEntries(HABITS.map((k) => [k, v[k] === null ? null : 1 + col[k].filter((x) => x > v[k]!).length])) as CoachView["place"];
-    // one of the five furthest at either end, and different from the average as printed
+    // one of the five furthest at either end, different from the average as printed, and not the same printed number as half the league
     const ends = HABITS.flatMap((k) => {
-      const n = v[k]; if (n === null || col[k].length < 20) return []; const high = n > avg[k], at = high ? place[k]! : 1 + col[k].filter((x) => x < n).length;
-      if (at > 5 || r0(n) === r0(avg[k]) || (k === "all" && (!high || n < 2)) || (k === "none" && !high && n >= 1.5)) return [];
+      const n = v[k]; if (n === null || col[k].length < 20) return []; const high = n > avg[k], at = high ? place[k]! : 1 + col[k].filter((x) => x < n).length, alike = col[k].filter((x) => (high ? r0(x) >= r0(n) : r0(x) <= r0(n))).length;
+      if (at > 5 || alike > 7 || r0(n) === r0(avg[k]) || (k === "all" && (!high || n < 2)) || (k === "none" && !high && n >= 1.5)) return [];
       return [{ k, z: Math.abs(far(k, n)), row: { does: says(k, high, at === 1, names(pair)), under: under(k, n, avg[k]), small: `The average: ${k === "subs" ? r0(avg[k]) : shown(k, avg[k])}.`, val: k === "subs" ? `${r0(n)}` : shown(k, n), unit: UNIT[k], men: k === "none" ? pair.map((p) => who.get(p)!) : [] } }];
     }).sort((a, b) => b.z - a.z).filter((x, i, l) => !((x.k === "all" || x.k === "bench") && l.slice(0, i).some((y) => y.k === "all" || y.k === "bench")));
     // a man who plays a whole quarter nearly every night, and what happens right after
