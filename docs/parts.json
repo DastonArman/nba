@@ -1417,7 +1417,7 @@
     "scripts/pairs-test.ts"
    ],
    "bar": 1,
-   "proof": "Dec 29: the job's own code read all 1,690 regular-season games of 2025-26 and 2026-27; all 30 teams have a pair, and Luka and Reaves come out like the mocks, which came from separate code. Thinking Basketball's Reaves number (20 to 30 points without Luka) agrees with ours (20 to 31). Dec 30, drawn at 390 px: every number in the pair table is one size, and the rank table's headings share a line.",
+   "proof": "Dec 29: the job's own code read all 1,690 regular-season games of 2025-26 and 2026-27; all 30 teams have a pair, and Luka and Reaves come out like the mocks, which came from separate code. Thinking Basketball's Reaves number (20 to 30 points without Luka) agrees with ours (20 to 31). Dec 30, drawn at 390 px: every number in the pair table is one size, and the rank table's headings share a line. The note on top is one line with an i.",
    "estimates": [
     {
      "what": "Where the team would rank in each of the four cases is pulled toward what teams usually do with both, one or neither star on. Defense is the rougher end. The other numbers are counted, not estimated",
@@ -1566,7 +1566,7 @@
     "scripts/rim-test.ts"
    ],
    "bar": 1,
-   "proof": "Dec 29: tested on 4,145 games which numbers repeat from season to season; one game’s counts agree with an independent count. Dec 30, drawn at 390 px: a two-line name has air above and below.",
+   "proof": "Dec 29: tested on 4,145 games which numbers repeat from season to season; one game’s counts agree with an independent count. Dec 30, drawn at 390 px: a two-line name has air above and below. The notes on the list and on a center's page are one line with an i, and All centers is a row.",
    "estimates": [],
    "next": "Compare the saved list with the 37 centers of scripts/fixtures/rim-dec28.csv once every game has been read.",
    "daston": [
@@ -1604,7 +1604,7 @@
     "scripts/pairs-test.ts"
    ],
    "bar": 1,
-   "proof": "Dec 29: the rules ran on all 138 real pairs and 256 regulars; the five stories and the table's first 30 rows were read by eye. Dec 29 (polish review): the gray line under a name says the teammate's short name (without Luka), because two full names folded to three lines at 390 px. Dec 30: both numbers of a line are on the color of their place in the league, on real numbers, drawn at 390 and 320 px; a list saved before still shows, plain. Dec 30: Off. load in place of Shots, luck bar measured on 634 men and teammates (95% go the same way in the other half of games).",
+   "proof": "Dec 29: the rules ran on all 138 real pairs and 256 regulars; the five stories and the table's first 30 rows were read by eye. Dec 29 (polish review): the gray line under a name says the teammate's short name (without Luka), because two full names folded to three lines at 390 px. Dec 30: both numbers of a line are on the color of their place in the league, on real numbers, drawn at 390 and 320 px; a list saved before still shows, plain. Dec 30: Off. load in place of Shots, luck bar measured on 634 men and teammates (95% go the same way in the other half of games). Dec 30: the note over the table is one line with an i.",
    "estimates": [],
    "next": "Read the lead story after a week of games: does it still teach something, or has it stopped changing?",
    "daston": [
