@@ -3616,6 +3616,8 @@ Terrence Oglesby||item:1068|M
 Luca Evans||item:315|M
 Andy Kamenetzky||https://podcasts.apple.com/us/podcast/locked-on-lakers-daily-podcast-on-the-los-angeles-lakers/id1034379593|M
 Brian Kamenetzky||https://podcasts.apple.com/us/podcast/locked-on-lakers-daily-podcast-on-the-los-angeles-lakers/id1034379593|M
+Ben Strober||https://podcasts.apple.com/us/podcast/locked-on-wizards-daily-podcast-on-the-washington-wizards/id1170624505|M
+Abdullah Ayubi||https://podcasts.apple.com/us/podcast/locked-on-wizards-daily-podcast-on-the-washington-wizards/id1170624505|M
 Carter Rodriguez||item:555|M
 Alan Hahn||item:235|M
 Chao Meng||item:239|M
