@@ -100,7 +100,7 @@ import { build, emptyPage, goRows, loginPage, nav } from "./ui";
 import { FONT_EXT_PATH, FONT_PATH, fontFile } from "./font";
 import { appFile } from "./appicon";
 import { reportTick } from "./gamereport";
-import { storyTick } from "./gamestory";
+import { buildStory, storyTick } from "./gamestory";
 import { CALLBACK, callback, callbackCf, standIn, standInPage } from "./google";
 import { codePage } from "./homelink";
 import { hasNames, loadMen, withNames } from "./nametap";
@@ -328,6 +328,8 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
     if (!user) return url.pathname.startsWith("/api/") ? new Response("unauthorized", { status: 401 }) : loginPage("", false, await faceButton(req, env, url));
 
     if (url.pathname === "/api/chat" && req.method === "POST") return askRoute(req, env, ctx, user);
+    // test copies only: writes one finished game's explanation now, from the copy's own small budget, so a changed writer can be read before it goes live
+    if (env.TEST_COPY === "1" && url.pathname === "/api/story-try" && req.method === "POST") return Response.json({ written: await buildStory(env, (url.searchParams.get("id") ?? "").replace(/\D/g, ""), new Date()) });
     const answer = await answerRoutes(req, env, url, user, (p) => ctx.waitUntil(p)); if (answer) return answer;
     if (url.pathname === "/api/live/ask") return gameAskRoute(req, env, user);
     if (url.pathname === "/api/taps") return tapRoute(req, env, user.id);
