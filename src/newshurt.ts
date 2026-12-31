@@ -18,11 +18,14 @@ const num = (s: string) => (/^\d+$/.test(s) ? +s : N.indexOf(s.toLowerCase())), 
 const dayOf = (t: number) => Math.floor(Date.parse(`${new Date(t).toLocaleDateString("en-US", { timeZone: "America/New_York" })} UTC`) / DAY);
 const say = (d: number) => new Date(d * DAY).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
 
+/** The last day "early", "mid" or "late" in a month can mean (the 10th, the 20th, its last day), for the first such month that ends no more than 20 days before the report: a note of Dec 30 on "early January" means the coming one. */
+const monthEnd = (name: string, part: string, from: number): number => { const mo = MONTH_NAMES.indexOf(name.toLowerCase()), y = new Date(from * DAY).getUTCFullYear(), end = (yr: number) => Math.floor((part === "early" ? Date.UTC(yr, mo, 10) : part === "mid" ? Date.UTC(yr, mo, 20) : Date.UTC(yr, mo + 1, 0)) / DAY); return [y - 1, y, y + 1].map(end).find((e) => e >= from - 20)!; };
+const MONTH_NAMES = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
 /** When he is back, in a few words, from the newest note. Never a guess: with nothing to go on it says there is no date. */
 export function backOn(n: Pick<HurtNote, "c" | "lc" | "ra"> & { status?: string }, now: Date): string {
   const c = plain(n.c ?? ""), all = `${c} ${plain(n.lc ?? "")}`, none = "No date yet", ra = n.ra ? Date.parse(n.ra) : NaN, today = dayOf(+now), tonight = dayOf(+now - 6 * 3600_000), from = Number.isFinite(ra) ? dayOf(ra) : today; // the coming evening is "tonight" from 6 AM, as on home: at 1 AM it is still its weekday
   if (/season-ending|(?:out|miss) (?:for )?the (?:rest|remainder) of the (?:\S+ )?(?:season|campaign)|out for the season/i.test(all) || /\bmiss the (?:entire |whole )?(?:20\d\d-\d\d )?season\b/i.test(c)) return "Next season";
-  const month = /\b(?:(early|mid|late)(?:-| )?(?:to-(mid|late)(?:-| ))?)(January|February|March|April|May|June|July|August|September|October|November|December)\b/i.exec(c); if (month) return cap(`${month[1].toLowerCase()}${month[2] ? ` to ${month[2].toLowerCase()}` : ""} ${cap(month[3])}`);
+  const month = /\b(?:(early|mid|late)(?:-| )?(?:to-(mid|late)(?:-| ))?)(January|February|March|April|May|June|July|August|September|October|November|December)\b/i.exec(c); if (month && monthEnd(month[3], (month[2] ?? month[1]).toLowerCase(), from) >= today) return cap(`${month[1].toLowerCase()}${month[2] ? ` to ${month[2].toLowerCase()}` : ""} ${cap(month[3])}`); // a month that is over says nothing about when he is back, like any date that has passed
   // the weekday of a game ("Friday's game", "won't play Tuesday against"), not of a surgery or an announcement; one that has passed says nothing about when he is back
   const sure = /\b(questionable|doubtful|probable)\b/i.exec(c)?.[1].toLowerCase();
   for (const game of c.matchAll(new RegExp(`\\b(${DAYS.join("|")})(?:'s\\b|(?= (?:night |evening )?(?:against|versus|vs|at|in|to face)\\b))`, "gi"))) {
