@@ -8,7 +8,9 @@
  * A man leads with what explains it: minutes first, then shots, then points. The big spot goes to someone new each morning (`leadOf`): four-week numbers hardly move overnight.
  *
  * THE ORDER (`orderOf`): who will be best one day, "numbers and experts". Once a week a model reads what rated experts said about each man in the last six weeks and says how good they think he can become, on a fixed scale (`SCALE`), beside the page's words.
- * Code does the ordering: that ceiling counts for `EXPERTS`, his EPM for his age for the rest. A man nobody has talked about isn't ranked. A man who has hardly played keeps his place, and his line says so.
+ * Code does the ordering: that ceiling counts for `EXPERTS`, his EPM for his age for the rest.
+ * Both weights TESTED Dec 31 2026 as far as the past allows (nba-kb/award-odds/retest/ in the project files, DARKO in place of EPM): on three published top-25 lists of 2020 and 2021 against what the men became, numbers alone agree .44, experts alone .55, this mix .57, and the data can't tell 0.5 from 0.9.
+ * A year of age is worth 0.4 to 0.7 points against a man's best at 24 to 28; 0.8 here orders men as well as 0.5 does. The model's reading of the takes can't be tested on the past. A man nobody has talked about isn't ranked. A man who has hardly played keeps his place, and his line says so.
  * Every number, name and speaker in the words is checked against the takes; a line that fails keeps last week's. About $0.50 a month from the automatic budget, two tries a week at most. Off: `jobs_settings` `young_words` = `off`.
  * Saved in `kb_report`: `young:latest` (every morning, and when someone changes teams) and `young:order` (weekly, with the older orders, so a move can be told).
  */

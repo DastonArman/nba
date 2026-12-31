@@ -9,6 +9,9 @@
  * The weights were fitted on five finished seasons, 2021-22 to 2025-26, at four or five dates in each. TESTED one season left out at a time, at the end of December: of the chances between 50% and 75% it said 64% and 64% came true (87 of them), above 75% it said 80% and 83% came true (35).
  * All-Stars, same test: said 64%, 68% came true (40); said 84%, 85% (20); above 90%, said 98%, 95% (66). Not counting the 65 games was clearly worse in the three seasons that have the rule.
  * The scripts, the data and what else was tried: nba-kb/award-odds/teams/ in the project files. New weights: test them there first, then raise TEAMS_V.
+ * RETESTED Dec 31 2026 (nba-kb/award-odds/retest/, rules written first). Weights fitted on 2021-22 to 2023-24 only and judged on the next two seasons at Dec 30: said 64%, 67% came true (39); said 82%, 92% (12); All-Stars said 63%, 65% (17).
+ * A second derivation by another route (play out the season, then let voters pick) agrees man by man (.945, All-Stars .994) and is no better. The score puts 57 of 75 All-NBA players in its top 15 on 2016-17 to 2020-21, which it never saw.
+ * The one miss: a 50 to 70% chance of 65 games came true 39% and 41% of the time in 2024-25 and 2025-26, and 62 to 75% in the three seasons before. Over five seasons it is right (62% said, 58%), so seasons differ more than luck within one: read it as rough.
  *
  * AN ESTIMATE STILL: the first five in the fan vote get half of what they lack (fans are half of the vote for starters). In the test 47 of 50 such men were picked, but the model already had them at 91%, so it neither helped nor hurt.
  * Not counted: an exception to the 65 games for a season-ending injury or a birth. Return dates are ESPN's notes, read by `backOn`.

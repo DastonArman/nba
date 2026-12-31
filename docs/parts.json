@@ -1326,7 +1326,7 @@
    "bar": 1,
    "estimates": [
     {
-     "what": "Every chance is our own estimate, from numbers, team wins and the chance of 65 games. On five past seasons at this date: said 64%, 64% came true (All-NBA); said 64%, 68% (All-Stars)",
+     "what": "Every chance is our own estimate, from numbers, team wins and the chance of 65 games. On five past seasons at this date: said 64%, 64% came true (All-NBA); said 64%, 68% (All-Stars). Retested Dec 31 with weights fitted on three seasons and judged on the next two: said 64%, 67% came true; a second derivation agrees and is no better. The chance of 65 games is rough in the middle: a 50 to 70% came true about 40% of the time in the last two seasons and 62 to 75% in the three before (right over all five)",
      "since": "2026-12-31",
      "ends": "When the teams are named"
     },
@@ -1348,7 +1348,7 @@
      "about": "the look, over one table and bars"
     }
    ],
-   "next": "Type in the second fan count (Jan 12) and the starters. No graph over time yet: days are not kept. Say what happens to the pages once the real teams are named.",
+   "next": "Type in the second fan count (Jan 12) and the starters. No graph over time yet: days are not kept. Say what happens to the pages once the real teams are named. Grade the chances saved on Dec 31 (nba-kb/award-odds/retest/now-dec31.txt in the project files) when the All-Stars and All-NBA are named.",
    "alarm": "cron teamsTick in the error log",
    "files": [
     "src/awardteams.ts"
@@ -1799,7 +1799,7 @@
    "proof": "Dec 31: rises and drops ran on every real game through Dec 30; what luck does was measured on 64 young regulars. The prompt was tried on real takes for 45 men with Claude in the model's place: 44 passed the check. Drawn at 390 and 320 px; two fresh readers on the mocks.",
    "estimates": [
     {
-     "what": "The order is ours: 0.7 experts' ceiling as a model reads it, 0.3 EPM for his age. The weights were chosen, not tested.",
+     "what": "The order is ours: 0.7 experts' ceiling as a model reads it, 0.3 EPM for his age. Tested Dec 31 as far as the past allows (three published lists, DARKO for EPM): the mix agrees with what players became a little better than experts or numbers alone, and 0.5 to 0.9 can't be told apart. The model's reading of the takes can't be tested on the past",
      "since": "2026-12-31"
     }
    ],
