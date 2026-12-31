@@ -2,7 +2,7 @@
  * The Account pages: Daston's and Deanna's, and a friend's. His pick "Build the rest as drawn" (Dec 29 2026): one short list, each row a page of its own.
  * Every change is a POST and asks who is signed in, never the form. Nothing here is reachable without a sign-in: src/index.ts sends the two of them, src/visitor.ts a friend.
  */
-import { accessMode, cameThrough, DOOR } from "./access";
+import { accessMode, cameThrough, DOOR, googleMode } from "./access";
 import { ALERT_CSS, alertPanel } from "./alerts";
 import { checkLogin, endEverything, endOne, endOthers, endSession, offerOf, passwordOn, setPassword, signIns, startSession, stopPassword, TOO_MANY, USERS, userById, type SignIn } from "./auth";
 import { googleReady, start } from "./google";
@@ -120,8 +120,8 @@ export async function accountRoutes(req: Request, env: Env, url: URL, me: { id: 
   const path = url.pathname, posting = req.method === "POST", boss = me.id === "daston"; if (!/^\/account(\/|$)/.test(path)) return null;
   if (!posting && req.method !== "GET" && req.method !== "HEAD") return new Response("not found", { status: 404 });
   if (path === "/account" && !posting) {
-    const [on, panel, places, keys, pw, google, cf] = await Promise.all([boss ? friendsPages(env) : false, alertPanel(env), signIns(req, env, "home", me.id), faceSite(env, url) ? facesOf(env, me.id) : null, passwordOn(env, me.id), googleReady(env, url) ? linkOf(env, me.id).then((l) => l ?? ("none" as const)) : undefined, accessMode(env)]), n = on ? (await waiting(env)).length : 0;
-    return accountHtml(me.name, { friends: on ? (n ? `${n} waiting` : "") : null, alerts: !!panel, places: Math.max(1, places.length), face: keys && { name: faceName(req), n: keys.length }, pw, google, other: USERS.find((u) => u.id !== me.id)?.name, cf: cf === "try" && boss });
+    const [on, panel, places, keys, pw, google, cf, button] = await Promise.all([boss ? friendsPages(env) : false, alertPanel(env), signIns(req, env, "home", me.id), faceSite(env, url) ? facesOf(env, me.id) : null, passwordOn(env, me.id), googleReady(env, url) ? linkOf(env, me.id).then((l) => l ?? ("none" as const)) : undefined, accessMode(env), googleMode(env)]), n = on ? (await waiting(env)).length : 0;
+    return accountHtml(me.name, { friends: on ? (n ? `${n} waiting` : "") : null, alerts: !!panel, places: Math.max(1, places.length), face: keys && { name: faceName(req), n: keys.length }, pw, google: button === "on" ? undefined : google, other: USERS.find((u) => u.id !== me.id)?.name, cf: cf === "try" && button !== "on" && boss }); // with Cloudflare behind the Google button, its own list says which account opens this one: a row about our older link would say nothing true
   }
   if (path === "/account/alerts" && !posting) { const a = await alertPanel(env); return a ? show("Alerts on this phone", "/account", a.html, { css: ALERT_CSS, script: a.script }) : NOT(); }
   if (path.startsWith("/account/face")) { if (posting) return (await faceAccount(req, env, url, me)) ?? NOT(); if (path !== "/account/face" || !faceSite(env, url)) return NOT(); const [keys, pw, offer] = await Promise.all([facesOf(env, me.id), passwordOn(env, me.id), offerOf(req, env, me.id)]); return faceHtml(faceName(req), me.id, keys, offer ? "nothing" : pw ? "password" : "google"); }
