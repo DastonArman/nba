@@ -1,8 +1,9 @@
 /** Which games are picks, whose stars play, and how slowly taps move the order. The slate is Dec 27 2026 as saved that day at noon. */
 import { DatabaseSync } from "node:sqlite";
 import { outlookFromRecords, pickGames, rateGame, type Outlook } from "../src/picks";
-import { findStars, isStar, playingOf, starPower, fillTo, todaysStars, topStars, type Star } from "../src/stars";
+import { findStars, isStar, playingOf, starPower, fillTo, ownStars, todaysStars, topStars, type Star } from "../src/stars";
 import { gettingBetter, isLate, learn, learnedNow, NOTHING_LEARNED, pairsOf, saveTap, tapsFrom, tapsOn, type Parts, type Seen, type TapRow } from "../src/taps";
+import { starsRoute } from "../src/mystars";
 import { tapRoute } from "../src/live";
 let bad = 0; const ok = (c: unknown, m: string) => { if (!c) { bad++; console.error("FAIL", m); } };
 
@@ -69,6 +70,12 @@ is4(top(facts("tyler herro", 0.5, 21), facts("ryan rollins", -0.4, 13, 26), fact
 { const g = game("SA", "BKN"), bkn = [star("Randle", 2.6), star("Murphy", 1.9)], l = { away: { full: 5, tonight: 5 }, home: { full: -6, tonight: -6 }, margin: -9 };
   ok(rateGame(g, l, S({ BKN: bkn.map((m) => ({ ...m, fill: true as const })) })).score === rateGame(g, l, {}).score, "filling up a team's row makes none of its games worth watching"); }
 
+{ /* his own list: "I'm def gonna work on the list of "stars" for each team and their exact order" (Dec 31 2026) */
+  const m = (pid: number, rank: number, fill?: true) => ({ pid, rank, ppg: 10, ...(fill ? { fill } : {}) }), team = [m(1, 8), m(2, 5), m(3, 4), m(4, 2, true), m(5, 1, true)], ids = (l: { pid: number }[] | null) => l?.map((x) => x.pid).join() ?? "rules", roster = [1, 2, 3, 4, 5];
+  is4(ids(ownStars({ pids: [4, 1], roster }, team)), "4,1", "his order, and stars he left out stay out"); ok(!ownStars({ pids: [4], roster }, team)![0].fill, "a man he chose is a star");
+  is4(ids(ownStars({ pids: [2], roster }, team)), "2", "one man, when he picked one"); is4(ids(ownStars({ pids: [9, 2], roster: [...roster, 9] }, team)), "2,1", "a man who left is made up for"); is4(ids(ownStars({ pids: [9], roster: [9] }, team)), "rules", "all of his men gone: the rules again");
+  is4(ids(ownStars({ pids: [3, 5], roster: [2, 3, 4, 5] }, team)), "1,3,5", "a star who joined since goes in by his size"); is4(ids(ownStars({ pids: [2, 3, 4, 5], roster: [2, 3, 4, 5] }, team)), "1,2,3,4", "still four at most"); }
+
 /* the same query the site runs, on a small database */
 const db = new DatabaseSync(":memory:");
 db.exec(`CREATE TABLE players (player_id INTEGER, name TEXT, name_norm TEXT, team_espn_id TEXT, active INTEGER, espn_id TEXT); CREATE TABLE injury_latest (player_id INTEGER, status TEXT, short_comment TEXT, long_comment TEXT, reported_at TEXT, last_seen TEXT);
@@ -93,6 +100,16 @@ const main = async () => {
     db.exec("DELETE FROM stat_latest WHERE source = 'darko'; INSERT INTO stat_latest SELECT * FROM kept; DROP TABLE kept"); }
   const kv = (value: string) => ({ DB: { prepare: () => ({ bind: () => ({ first: async () => ({ value }) }) }) } }) as any;
   ok((await todaysStars(kv(JSON.stringify(f)), new Date(+noon + 3600_000)))?.teams["9"].length === 2 && (await todaysStars(kv(JSON.stringify(f)), new Date(+noon + 5 * 3600_000))) === null, "an hours-old list is not shown: a hurt player could read as playing");
+
+  { /* saving his list, on the page's own route */
+    const k = new DatabaseSync(":memory:"); k.exec("CREATE TABLE kb_report (key TEXT PRIMARY KEY, value TEXT)"); const d1 = (x: DatabaseSync) => { const p = (sql: string, b: any[] = []): any => ({ bind: (...a: any[]) => p(sql, a), first: async () => x.prepare(sql).get(...b) ?? null, all: async () => ({ results: x.prepare(sql).all(...b) }), run: async () => x.prepare(sql).run(...b) }); return { prepare: (s: string) => p(s), batch: async (l: any[]) => { for (const y of l) await y.run(); } }; };
+    k.prepare("INSERT INTO kb_report VALUES ('stars:men', ?)").run(JSON.stringify(f.men)); db.exec("CREATE TABLE IF NOT EXISTS teams (espn_id TEXT, name TEXT); INSERT INTO teams VALUES ('9','Golden State Warriors')");
+    const env = { DB: d1(k), STATS_DB: d1(db) } as any, send = (b: unknown) => starsRoute(new Request("https://x/account/stars", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(b) }), env, "daston"), own = () => JSON.parse(String((k.prepare("SELECT value FROM kb_report WHERE key='stars:own:9'").get() as any)?.value ?? "null"));
+    const err = console.error; console.error = () => {}; // four teams only, so working the list out again gives up, and his pick must be safe all the same
+    ok((await send({ team: "9", pids: [5, 1] })).status === 200 && own().pids.join() === "5,1" && own().roster.length === 2 && own().by === "daston", "his list is saved with who was on the team"); 
+    ok((await send({ team: "9", pids: [2] })).status === 400 && (await send({ team: "99", pids: [1] })).status === 400 && (await send({ team: "9", pids: "x" })).status === 400 && (await send({ team: "toString", pids: [] })).status === 400 && own().pids.join() === "5,1", "nobody from another team, and no team that isn't there");
+    ok((await send({ team: "9", pids: [] })).status === 200 && own() === null, "everyone out: back to the rules"); console.error = err;
+    const mine = await findStars(qs, noon, { "9": { pids: [5, 1], roster: [1, 5] } }); ok(mine.teams["9"].map((s) => s.pid).join() === "5,1" && mine.teams["16"].length === 1, "the list on home is his, the other teams' as before"); }
 
   /* ---- taps ---- */
   const P = (good: number, close: number, starPts: number, follow = 0): Parts => ({ good, close, stars: starPts, follow, tv: 0 });
