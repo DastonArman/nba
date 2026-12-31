@@ -197,7 +197,7 @@ const P = t.points!, sum = (q: typeof P.home) => 2 * (q.rim.m + q.paint.m + q.mi
     ok(h.indexOf('class="vd') < h.indexOf('class="gc"') && h.indexOf('class="gc"') < h.indexOf('class="hr rr"') && h.indexOf('class="hr rr"') < h.indexOf('data-p="teams"') && h.indexOf('data-p="teams"') < h.indexOf('class="gaps"') && !renderGame(gj).includes('class="gaps"'), "the full comparison is on the Teams tab, and is absent when ESPN sends no team stats"); }
   ok(w.verdict.startsWith("Houston") && !/undefined|NaN/.test(JSON.stringify(w)), w.verdict);
   const html = renderGame(gj);
-  ok(html.includes('class="vd') && /<small>[^<]*Likely to even out<\/small>/.test(html) && html.includes('class="ct"') && html.indexOf('class="vd') < html.indexOf('class="hr rr"'), "page: verdict, tagged rows, titled win line");
+  ok(html.includes('class="vd') && /<small>(?:(?!<\/small>).)*Likely to even out<\/small>/.test(html) && html.includes('class="ct"') && html.indexOf('class="vd') < html.indexOf('class="hr rr"'), "page: verdict, tagged rows, titled win line");
   { // replay every scoring play: the verdict may reuse an older read's reasons, but never an older lead or leader
     const wrong: string[] = [], st = J.header.competitions[0].status, was = { ...st }, cs = J.header.competitions[0].competitors, end = [J.H(), J.A()];
     for (const p of J.plays.filter((p: any) => p.scoringPlay)) {
