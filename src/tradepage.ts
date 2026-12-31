@@ -13,6 +13,7 @@ import { bigStories, type BigStory } from "./bigstories";
 import { readBreaks } from "./breaks";
 import { ask, et, Spent, str } from "./brief";
 import { lineProblems, type Problem } from "./briefcheck";
+import { nicknames } from "./gamestory";
 import { lastName, leagueOf, METRICS, plainName, playerLine, resolve, showName, type League, type Metric, type Player, type Team } from "./briefdata";
 import { offFacts, strangers, type OffRef, type OffSource } from "./briefoff";
 import { DEAL } from "./hurt";
@@ -199,6 +200,12 @@ export function draftOf(j: any): TradeDraft {
     verdict: { say: str(j?.verdict?.say), used: keys(j?.verdict?.used) }, takes: list(j?.takes).map((t) => ({ team: str(t?.team), take: str(t?.take), yes: str(t?.yes), text: str(t?.text) })), next: list(j?.next).map((x) => ({ text: str(x?.text), until: str(x?.until), used: keys(x?.used) })).filter((x) => x.text) };
 }
 
+/** One name per team on the page: "Golden State" becomes "the Warriors". */
+export function oneName(d: TradeDraft, f: TradeFacts): TradeDraft {
+  const [away, home] = f.teams.map((t) => ({ name: t.name, short: t.nick })), n = (t: string) => (away && home ? nicknames(t, { away, home } as unknown as Parameters<typeof nicknames>[1]) : t), rows = (l: DRow[]) => l.map((r) => ({ ...r, head: n(r.head), text: n(r.text) }));
+  return { ...d, headline: n(d.headline), question: n(d.question), verdict: { ...d.verdict, say: n(d.verdict.say) }, sides: d.sides.map((s) => ({ ...s, poster: n(s.poster), gain: rows(s.gain), risk: rows(s.risk) })), takes: d.takes.map((t) => ({ ...t, text: n(t.text) })), next: d.next.map((x) => ({ ...x, text: n(x.text) })) };
+}
+
 /* ---------- the checks ---------- */
 const HYPE = /\b(?:game.?changer|insane|unreal|incredible|blockbuster|massive|hot|red-hot|ice.cold)\b/i, WHEN = /\b(?:(?:mon|tues|wednes|thurs|fri|satur|sun)day|tonight|tomorrow|yesterday|last night|this week)\b/i, DASH = /[–—]| - /;
 const JARGON = /\b(?:switch(?:es|ing|able)?|coverages?|spacing|assignments?|assets?|aprons?|player option|rim protect\w+|pick and rolls?)\b/i;
@@ -265,9 +272,9 @@ const FULL = SYSTEM + EXAMPLE;
 export const tradePrompt = (f: TradeFacts) => ({ system: FULL, user: f.text });
 type Asker = (system: string, user: string) => Promise<any>;
 export async function writeTrade(f: TradeFacts, call: Asker, now = new Date()): Promise<{ page: TradePage; draft: TradeDraft; notes: string[] }> {
-  let d = draftOf(await call(FULL, f.text)), bad = checkTrade(d, f);
+  let d = oneName(draftOf(await call(FULL, f.text)), f), bad = checkTrade(d, f);
   if (bad.length) {
-    const d2 = await call(FULL, `${f.text}\n\n\n# YOUR LAST DRAFT\n${JSON.stringify(d)}\n\n# FIX THESE, CHANGE NOTHING ELSE\n${bad.map((p) => `- ${p.where}: ${p.why}`).join("\n")}`).then(draftOf).catch((e) => { console.warn("trade page second try:", e); return null; });
+    const d2 = await call(FULL, `${f.text}\n\n\n# YOUR LAST DRAFT\n${JSON.stringify(d)}\n\n# FIX THESE, CHANGE NOTHING ELSE\n${bad.map((p) => `- ${p.where}: ${p.why}`).join("\n")}`).then((j) => oneName(draftOf(j), f)).catch((e) => { console.warn("trade page second try:", e); return null; });
     const bad2 = d2 && checkTrade(d2, f), facts = (l: Problem[]) => l.filter((p) => p.fact).length; if (d2?.headline && bad2 && (facts(bad2) < facts(bad) || (facts(bad2) === facts(bad) && bad2.length <= bad.length))) { d = d2; bad = bad2; }
   }
   const page = pageOf(d, f, now), notes = bad.map((p) => `${p.where}: ${p.why}`); if (!page) throw new Error(`failed the check: ${notes.join("; ").slice(0, 600)}`);
