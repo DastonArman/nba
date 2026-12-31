@@ -7,6 +7,7 @@ in a flat green jersey with a darker green trim. The blue and the greens come ou
 and a trade needs no new drawing (the team in players.json is only for previews). A picture that is live and changes needs a new number in src/playerart.ts first, because the files carry it: REDRAWN for one man, ART_V for the whole set.
 
     A head coach is minus his ESPN id: [-425, "steve-kerr", "Steve Kerr", 9]; the coaches' folder is nba-kb/people-pictures/coaches/round.
+    A voice from the shows is minus a billion minus his place in src/voiceface.data.ts: [-1000000031, "nate-duncan", "Nate Duncan", 0]; their folder is nba-kb/people-pictures/media.
 
     python3 scripts/playerart.py <folder> 62     only these player_ids; everyone else's pictures and paths stay as they are
 """
@@ -20,7 +21,8 @@ from skimage.measure import approximate_polygon, find_contours
 SRC, OUT = sys.argv[1].rstrip("/") + "/", "public/f"
 TS = open("src/playerart.ts").read(); V = re.search(r"ART_V = (\d+)", TS)[1]
 REDRAWN = dict(re.findall(r"(\d+): (\d+)", re.search(r"REDRAWN[^=]*= \{(.*?)\}", TS)[1])); ver = lambda pid: REDRAWN.get(str(pid), V)
-file = lambda pid: f"c{-int(pid)}" if int(pid) < 0 else pid  # a head coach is minus his ESPN id (coachPid)
+VOICE = 10 ** 9  # a head coach is minus his ESPN id (coachPid), a voice from the shows is below minus this (voicePid)
+file = lambda pid: f"v{-int(pid) - VOICE}" if int(pid) < -VOICE else f"c{-int(pid)}" if int(pid) < 0 else pid
 SMALL, LARGE = 288, 720  # as saved: 96 px on a phone with 3 dots a pixel, and 240 px
 LIGHT = {"jokic", "flagg", "luka", "kessler", "franz", "lauri", "clingan", "sengun", "chet", "grayson", "huerter", "jaku", "gillespie", "spencer", "svi", "sabonis", "buzelis", "wolf", "scheierman", "podz", "merrill", "laravia", "braun", "larsson", "drobinson", "poeltl", "hartenstein", "stirtz", "hauser", "kalkbrenner", "ajgreen", "wade", "kornet", "kennard", "mamu", "strus", "hugo", "dick", "mowagner", "kolek", "huff", "bogdan", "bradensmith", "landale", "gnelson", "filipowski", "mcconnell", "nurkic", "dix", "steinbach", "carlson", "jakobig", "matkovic", "potter", "post", "topic", "zcollins", "rsheppard", "knueppel", "divincenzo", "porzingis", "krejci", "veesaar", "saunders", "penda", "barnhizer"}  # brown or fair hair: a gap in it is less dark
 PALE = {"huerter", "spencer"}  # sky inside the hair drawn nearly white
@@ -103,8 +105,8 @@ if __name__ == "__main__":
     rows = {int(m[1]): m[0] for m in re.finditer(r'^  "?(-?\d+)"?: \[.*$', open(DATA).read(), re.M)} if only else {}
     rows.update({pid: f'  {pid if pid > 0 else chr(34) + str(pid) + chr(34)}: ["{a}", "{b}"], // {name}' for pid, name, a, b in made})
     for f in glob.glob(OUT + "/player-*.webp"):
-        m = re.search(r"player-(c?\d+)(?:-big)?-(\d+)\.webp$", f)
-        if m[2] != ver(m[1].replace("c", "-")): os.remove(f)  # an older version of the same picture
+        m = re.search(r"player-([cv]?)(\d+)(?:-big)?-(\d+)\.webp$", f); who = {"": 1, "c": -1, "v": -1}[m[1]] * int(m[2]) - (VOICE if m[1] == "v" else 0)
+        if m[3] != ver(who): os.remove(f)  # an older version of the same picture
     open(DATA, "w").write("/** Made by scripts/playerart.py, never by hand: each player's jersey and its darker trim as paths (a 100 by 100 square). The key is his player_id; his pictures are public/f/player-ID-*.webp. */\n"
         "export const ART: Record<number, [jersey: string, trim: string]> = {\n" + "\n".join(rows[k] for k in sorted(rows)) + "\n};\n")
     for tag in ("", "-big"):

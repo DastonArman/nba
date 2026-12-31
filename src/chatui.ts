@@ -15,6 +15,7 @@ import { LEADS } from "./shortnames";
 import { topColor } from "./app";
 import { NAME, iconPath } from "./appicon";
 import { back, esc, ICON, nav, page, topLine, typo } from "./ui";
+import { voiceFaces } from "./voiceface";
 import { answerChart, CHART_CSS } from "./answerchart";
 import { placeStep, TINT_CSS } from "./charts";
 import { CHART_JS } from "./touch";
@@ -61,7 +62,9 @@ const ranks=t=>t.replace(RANKED,(a,b,o,k,i,all)=>{const n=/^last$/i.test(o)?30:p
 // Where one sentence ends and the next begins, as places in the text. A date, "vs." or "Jr." doesn't end one
 const ends=x=>{const L=[];for(const e of x.matchAll(/[.!?](?:["”’)]|&quot;|&#39;)*(?=\s)/g)){if(e[0][0]==="."&&/(?:^|[\s(“"])(?:vs|jr|sr|dr|st|mr|mrs|ms|no|jan|feb|aug|sept?|oct|nov|dec|\p{L}|(?:\p{L}\.)+\p{L})$/iu.test(x.slice(0,e.index)))continue;L.push(e.index+e[0].length)}return L};
 // F: faces by name, for an answer that ranks players (his pick "14. Faces", Dec 30 2026)
-function md(text,S,F){
+// V: an expert's face for each point that is his view alone (voicePoints in src/voiceface.ts)
+const vk=x=>x.replace(/&[^;\s]*;/g,"").replace(/[^\p{L}\d]/gu,"").toLowerCase();
+function md(text,S,F,V){
  let t=E(text);
  t=t.replace(/⟦[\d,]+⟧/g,"").replace(/⟦[\d,]*$/,"").replace(/[ \t]+([.,;:!?])/g,"$1").replace(/[ \t]{2,}/g," ");
  // a date stays on one line
@@ -79,7 +82,7 @@ function md(text,S,F){
    out.push('<div class="tw"><table><tr>'+hd.map(c=>"<th>"+inl(c)+"</th>").join("")+"</tr>"+rows.map(r=>"<tr>"+r.map(c=>"<td>"+inl(c)+"</td>").join("")+"</tr>").join("")+"</table></div>");continue}
   if(h){end();out.push("<h3>"+inl(h[1])+"</h3>")}
   else if(b&&b[1]&&F&&/^\*\*[^*]*/.test(b[2])){const m=b[2].match(/^\*\*([^*]*?):?(?:\*\*:?\s*(.*)|\*?)$/);if(m){if(ul!=="ol"){end();out.push('<ol class="mns" start="'+b[1]+'">');ul="ol"}out.push('<li class="mn"><div class="r"><em>'+b[1]+"</em>"+(F[m[1].trim()]||'<i></i>')+"<b>"+m[1]+"</b></div>"+(m[2]?"<p>"+inl(m[2])+"</p>":"")+"</li>");continue}out.push("<p>"+inl(b[2])+"</p>")}
-  else if(b){const k=b[1]?"ol":"ul";if(ul!==k){end();out.push(k==="ol"?'<ol start="'+b[1]+'">':"<ul>");ul=k}const m=k==="ul"&&/* the point on its own line, the reason under it (his pick "2. Two lines", Dec 30 2026, over a dot for each reason) */b[2].match(/^\*\*([^*]+?):?\*\*:?\s+(.*)$/);out.push("<li>"+(m?"<strong>"+inl(m[1])+"</strong><p>"+inl(m[2])+"</p>":inl(b[2]))+"</li>")}
+  else if(b){const k=b[1]?"ol":"ul";if(ul!==k){end();out.push(k==="ol"?'<ol start="'+b[1]+'">':"<ul>");ul=k}const m=k==="ul"&&/* the point on its own line, the reason under it (his pick "2. Two lines", Dec 30 2026, over a dot for each reason) */b[2].match(/^\*\*([^*]+?):?\*\*:?\s+(.*)$/);const f=m&&V&&V[vk(m[1])];out.push((f?'<li class="vp">'+f:"<li>")+(m?"<strong>"+inl(m[1])+"</strong><p>"+inl(m[2])+"</p>":inl(b[2]))+"</li>")}
   else if(!l&&ul==="ol"&&/^\s*\d+\.\s/.test(L[i+1]||""))continue;
   else{end();if(l)out.push("<p>"+inl(l)+"</p>")}}
  end();return out.join("")}
@@ -100,7 +103,7 @@ const someoneElse=(after,go)=>{const m=/^\s+(\p{Lu}[\p{L}’'-]+)/u.exec(after);
 const tapNames=(el,go)=>{const L=Object.keys(go||{});if(!L.length)return;const re=new RegExp("(?<![\\p{L}\\d’'-])(?:"+L.sort((a,b)=>b.length-a.length).map(n=>n.replace(/[.*+?^$()|[\]{}\\]/g,"\\$&").replace(/['’]/g,"['’]")).join("|")+")(?![\\p{L}\\d-])","gu"),W=document.createTreeWalker(el,4),T=[];while(W.nextNode())if(!W.currentNode.parentElement.closest("a,button,svg,summary"))T.push(W.currentNode);
  for(const t of T){const s=t.data,F=document.createDocumentFragment();let at=0;for(const m of s.matchAll(re)){const id=go[m[0]]||go[m[0].replace(/’/g,"'")]||go[m[0].replace(/'/g,"’")],b=s.slice(0,m.index);if(!id||!/\s/.test(m[0])&&(/\p{Lu}[\p{L}.'’-]*\s+$/u.test(b)&&!LEADS.test(b)||someoneElse(s.slice(m.index+m[0].length),go)))continue;const a=document.createElement("a");a.className="toman";a.href="/player/"+id;a.textContent=m[0];F.append(s.slice(at,m.index),a);at=m.index+m[0].length}if(at){F.append(s.slice(at));t.replaceWith(F)}}};
 // who the answer is about: the team's color, and the player beside the short answer (src/answertop.ts). mv = he steps in, on a page that is being read
-const cover=(d,c,mv)=>{if(!c||!d._top)return;const h=$(".qh",d),i=$(".mid i",d);if(c.team)h.dataset.t=c.team;if(c.him&&i.innerHTML!==c.him){i.innerHTML=c.him;if(mv)comeIn(i.firstChild,{opacity:0,transform:"translateY(16px)"},360)}if(c.faces)d._f=c.faces;if(c.go)d._go=c.go};
+const cover=(d,c,mv)=>{if(c&&c.voices)d._v=c.voices;if(!c||!d._top)return;const h=$(".qh",d),i=$(".mid i",d);if(c.team)h.dataset.t=c.team;if(c.him&&i.innerHTML!==c.him){i.innerHTML=c.him;if(mv)comeIn(i.firstChild,{opacity:0,transform:"translateY(16px)"},360)}if(c.faces)d._f=c.faces;if(c.go)d._go=c.go};
 // Quick or Deep is said over the question from the moment it is sent (his words, Dec 30 2026: "There also isn't even info saying if this was a quick or deep question I picked, which I forgot")
 const KIND={quick:"Quick answer",deep:"Deep answer"},setKind=(d,m)=>{if(!d._kind&&KIND[m])$(".kd",d).textContent=KIND[m]};
 // r.kind: what stands there when it isn't Quick or Deep. r.back: where the arrow leads, for the question a page is about
@@ -114,7 +117,7 @@ function card(r){const d=document.createElement("div");d.className="card";
  // While words still arrive the graph waits until the parts begin: nothing being read is ever pushed down by it
  d._top=!!r.back;const hl=$(".hl1",d),ld=$(".ld",d),rs=$(".rs",d),ch=$(".cht",d);
  d.paint=()=>{const x=opener(d._t,d._top?LONGEST:HEAD),h=x?x.h.replace(/\*+/g,""):"",t=x?x.rest:d._t,k=t.search(/^[ \t]*(?:#{1,4}\s|[-*•]\s|\d+\.\s|\|)/m),on=d._top?h:"";
-  if(hl.textContent!==on)hl.textContent=on;hl.classList.toggle("lo",on.length>HEAD);ld.innerHTML=(h&&!d._top?'<p class="hl1">'+E(h)+"</p>":"")+md(k<0?t:t.slice(0,k),d._S);rs.innerHTML=k<0?"":md(t.slice(k),d._S,d._f);
+  if(hl.textContent!==on)hl.textContent=on;hl.classList.toggle("lo",on.length>HEAD);ld.innerHTML=(h&&!d._top?'<p class="hl1">'+E(h)+"</p>":"")+md(k<0?t:t.slice(0,k),d._S,null,d._v);rs.innerHTML=k<0?"":md(t.slice(k),d._S,d._f,d._v);rs.parentNode.classList.toggle("vc",Object.keys(d._v||{}).length>0);
   const rk=ch.classList.contains("rk");ch.hidden=!ch.firstChild||d.classList.contains("run")&&(rk||k<0);const to=rk?rs:ld;if(to.nextSibling!==ch)to.after(ch);if(!d.classList.contains("run"))for(const e of[hl,ld,rs])tapNames(e,d._go)};
  cover(d,r.top);d.paint();if(r.sources&&r.sources.length)$(".srcw",d).innerHTML=srcList(d._S);
  if(r.chart)cht(d,r.chart);if(r.error)$(".stat",d).textContent=r.error;
@@ -174,7 +177,7 @@ function view(d,onDone,t0){
  const v={get done(){return done},say:s=>{say=s;show()},stop,
   err(m){stop();stat.textContent=m;stat.classList.add("warn");at.textContent=""},
   ev(e){if(done)return;
-   if(e.t==="snap"){snap=true;if(e.mode!==undefined)mode=e.mode;else if(e.quick!==undefined)mode=e.quick?"quick":"";d._t=e.text||"";if(d._t)nugOff();d._S={};(e.srcs||[]).forEach(s=>d._S[s.n]=s);d._f=e.faces;d._go=e.names;cover(d,e.cover);cht(d,e.chart||"");step(e);if(e.t0&&e.now)t0=Date.now()-(e.now-e.t0);if(e.nuggets&&e.nuggets.length&&!e.text)nug(e.nuggets);
+   if(e.t==="snap"){snap=true;if(e.mode!==undefined)mode=e.mode;else if(e.quick!==undefined)mode=e.quick?"quick":"";d._t=e.text||"";if(d._t)nugOff();d._S={};(e.srcs||[]).forEach(s=>d._S[s.n]=s);d._f=e.faces;d._go=e.names;d._v=e.voices;cover(d,e.cover);cht(d,e.chart||"");step(e);if(e.t0&&e.now)t0=Date.now()-(e.now-e.t0);if(e.nuggets&&e.nuggets.length&&!e.text)nug(e.nuggets);
     if(e.run)$(".tag",d).textContent=e.run.model;
     d.paint();settle();show();snap=false;keep();if(e.final)v.ev(e.final)}
    else if(e.t==="start"){d._run=e;$(".tag",d).textContent=e.model}
@@ -187,6 +190,7 @@ function view(d,onDone,t0){
    else if(e.t==="cover")cover(d,e.d,1);
    else if(e.t==="face")(d._f=d._f||{})[e.n]=e.d; // it comes just before the words with his name
    else if(e.t==="names")d._go=e.d;
+   else if(e.t==="voices")d._v=e.d; // a point's face comes with the words after it
    else if(e.t==="error"){v.err(e.d);if(e.code==="cap")document.querySelectorAll("[data-deeper]").forEach(b=>b.remove());else if(d._payload)retryBtn(d)}
    else if(e.t==="done"){stop();stat.textContent="";at.textContent=clockNow();const face=$(".mid i",d);if(!face.firstChild)face.className="kept";/* nobody to show: the words stay as wide as they were */d.paint();if(!calm()){d.classList.add("fin");setTimeout(()=>d.classList.remove("fin"),700)}$(".srcw",d).innerHTML=srcList(d._S);d._done=e;
     if(e.qid===e.id&&!d._who)try{localStorage.setItem("nbaLast",JSON.stringify({qid:e.qid,q:d._q,at:Math.floor(Date.now()/1000)}))}catch(x){} // the first row under the empty box
@@ -225,7 +229,7 @@ function resumeRun(box,after,back){try{const j=JSON.parse(localStorage.getItem("
  const c=card({question:j.q,back});c.dataset.rid=j.rid;box.prepend(c);const v=view(c,ev=>{letGo(j.rid);if(after)after(c,ev)});
  attach(j.rid,v).finally(()=>{if(v.done)letGo(j.rid)})}catch(e){}}
 ${ASK_MOTION_JS}${TAIL_JS}${PERSON_JS}async function ask(payload,d,onDone){
- d._payload=payload;d._onDone=onDone;d._t="";d._S={};d._f=null;$(".acts",d).innerHTML="";cht(d,"");
+ d._payload=payload;d._onDone=onDone;d._t="";d._S={};d._f=d._v=null;$(".acts",d).innerHTML="";cht(d,"");
  const rid=crypto.randomUUID();payload=Object.assign({},payload,{rid});
  const v=view(d,onDone);
  let res;try{res=await fetch("/api/chat",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(payload)})}catch(e){v.err("Couldn't reach the site. Check your signal.");retryBtn(d);return}
@@ -324,7 +328,7 @@ ${shut ? `<p class="warn">${esc(budget.closed || "The budget for questions is us
 /** What is inside an answer, on every page that shows one. */
 const ANSWER_CSS = `${TINT_CSS}.ans .cht{margin:22px 0 6px}.ans .cht[hidden]{display:none}.ans h3{font-size:22px;line-height:1.25;letter-spacing:-.02em;margin:30px 0 8px}
 .ans .mns{list-style:none;padding:0;margin:6px 0 0}.ans .mn{margin:0;padding:18px 0;border-top:1px solid var(--line)}.mns .mn:first-child{border-top:0}.mn .r{display:flex;align-items:center;gap:12px}.mn em{font-style:normal;font-size:28px;font-weight:800;min-width:20px;letter-spacing:-.04em}.mn .r>:is(svg,i){flex:none;width:56px;height:56px;border-radius:50%}.mn .r>i{background:var(--pale)}.mn .r b{font-size:22px;line-height:1.2;letter-spacing:-.02em}.mn p{margin:10px 0 0;font-size:16px;line-height:1.5;color:var(--body)}
-.ans ul{list-style:none;padding:0;margin:0 0 12px}.ans :is(.ld,.rs)>ul>li{position:relative;margin:0;padding-left:20px}.ans :is(.ld,.rs)>ul>li+li{margin-top:18px}.ans :is(.ld,.rs)>ul>li:before{content:"";position:absolute;left:0;top:.5em;width:9px;height:9px;border-radius:50%;background:var(--top,#98a1af)}.ans li>strong{display:block;line-height:1.35;letter-spacing:-.01em}.ans li strong strong{display:inline}.ans li>p{margin:3px 0 0;font-size:16px;line-height:1.5;color:var(--body)}
+.ans ul{list-style:none;padding:0;margin:0 0 12px}.ans :is(.ld,.rs)>ul>li{position:relative;margin:0;padding-left:20px}.ans :is(.ld,.rs)>ul>li+li{margin-top:18px}.ans :is(.ld,.rs)>ul>li:before{content:"";position:absolute;left:0;top:.5em;width:9px;height:9px;border-radius:50%;background:var(--top,#98a1af)}.ans.vc :is(.ld,.rs)>ul>li{padding-left:46px}.ans.vc :is(.ld,.rs)>ul>li:before{left:13px}.ans li.vp:before{display:none}.ans li.vp>.pl{position:absolute;left:0;top:2px}.ans li>strong{display:block;line-height:1.35;letter-spacing:-.01em}.ans li strong strong{display:inline}.ans li>p{margin:3px 0 0;font-size:16px;line-height:1.5;color:var(--body)}
 .rkd{border-radius:5px;padding:1px 5px;margin:0 -1px;font-weight:600;color:var(--fg);white-space:nowrap}.rkd.tn2{padding:0;margin:0;font:inherit;color:inherit}`;
 const ASKBOX_CSS = `${ANSWER_CSS}${TAIL_CSS}${ASK_MOTION_CSS}${TOP_CSS}.ans .hl1{font-size:22px;font-weight:700;line-height:1.25;letter-spacing:-.02em;color:var(--fg);margin:0 0 10px}.run .stat{color:inherit}.run .ltw span{right:12px}.steps{margin:0;padding:0;list-style:none}.steps p{display:flex;align-items:center;gap:12px;height:58px;margin:0;border-bottom:1px solid var(--line);font-size:16px;line-height:1.25;color:#6d7686}.steps i{flex:none;width:22px;height:22px;border-radius:50%;border:2px solid #cdd3dc;display:grid;place-items:center}.steps i svg{display:block}.steps p span{overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
 .steps .ok p{color:var(--fg)}.steps .ok i{background:var(--fg);border-color:var(--fg)}.steps .now p{color:var(--fg);font-size:18px;font-weight:700;padding-right:64px}@media(max-width:350px){.steps .now p{font-size:16px;padding-right:44px}}
@@ -368,7 +372,7 @@ reply()`;
 /** A shared answer's top: the question, the short answer and the player on his team's color, with what the experts said, or the chart, on a white card. */
 const SHARED_CSS = `.hero{margin:calc(-16px - env(safe-area-inset-top)) -18px 0;padding:calc(12px + env(safe-area-inset-top)) 18px 16px}.lg{display:inline-flex;align-items:center;gap:9px;min-height:44px;font-weight:700;font-size:16px;letter-spacing:-.02em;text-decoration:none;color:inherit}.lg img{display:block;border-radius:8px}
 .hero h1{font-size:36px;line-height:1.05;letter-spacing:-.04em;margin:10px 0 8px;text-wrap:balance;overflow-wrap:break-word}.hero h1.lo{font-size:28px;line-height:1.1}.mid{display:flex;gap:4px;justify-content:space-between;align-items:flex-end}.sa{flex:1;min-width:0;align-self:flex-start;font-size:22px;line-height:1.25;font-weight:600;letter-spacing:-.02em;margin:0;text-wrap:balance}.mid i{flex:none;line-height:0;margin:0 14px 0 auto}.mid:last-child{margin-bottom:-16px}.mid .sa:last-child{padding-bottom:22px}
-.wc{position:relative;margin-top:-10px;padding:12px 14px;border-radius:18px;background:#fff;color:var(--fg)}h1+.wc{margin-top:16px}.wc .ch{margin:4px 0}.ws{margin:0;padding:7px 0}.ws b{display:block;font-size:18px;line-height:1.25;letter-spacing:-.01em}.ws span{display:block;margin-top:2px;font-size:14px;color:var(--mut)}.wn{margin:7px 0 2px;font-size:14px;color:var(--mut)}
+.wc{position:relative;margin-top:-10px;padding:12px 14px;border-radius:18px;background:#fff;color:var(--fg)}h1+.wc{margin-top:16px}.wc .ch{margin:4px 0}.ws{margin:0;padding:7px 0}.ws b{display:block;font-size:18px;line-height:1.25;letter-spacing:-.01em}.ws span{display:block;margin-top:2px;font-size:14px;color:var(--mut)}.wv{display:flex;align-items:center;gap:12px}.wn{margin:7px 0 2px;font-size:14px;color:var(--mut)}
 #one{margin-top:22px}.fr{margin:28px 0 16px}.askb{display:flex;align-items:center;justify-content:space-between;height:60px;padding:0 8px 0 20px;border-radius:30px;background:var(--pale);color:inherit;font-size:18px;font-weight:600;text-decoration:none}.askb b{display:grid;place-items:center;width:44px;height:44px;border-radius:50%;background:var(--fg);color:#fff}.askb svg{width:22px;height:22px}@media(max-width:360px){.hero h1{font-size:28px}.sa{font-size:18px}.mid .st{width:128px;height:128px}}`;
 /** Whoever opens a shared answer has no experts here: "your experts" are the ones the answer trusts. */
 const forFriend = (s: string) => s.replace(/\b([Yy])our (experts|analysts|insiders)\b/g, (_, y, w) => `${y === "Y" ? "The" : "the"} ${w}`).replace(/\b(the |The )?(experts|analysts|insiders) you trust\b/g, (_, t, w) => `${t ?? ""}trusted ${w}`);
@@ -382,7 +386,7 @@ export function sharedPage(r: SharedRun, open = true, card: ShareCard = noCard(r
   const q = card.q, text = forFriend((r.answer ?? "").replace(/⟦[\d,]+⟧/g, "")), c = shareColors(card.team), src = (r.sources ? JSON.parse(r.sources) : []) as { show: string | null; speaker?: string | null; date?: string | null }[];
   const shows = [...new Set(src.map((s) => cleanShow(s.show)).filter(Boolean))] as string[], showOf = (name: string) => cleanShow(src.filter((s) => s.speaker === name).sort((a, b) => String(b.date).localeCompare(String(a.date)))[0]?.show ?? null);
   const then = new Date(r.at * 1000), year = (d: Date) => d.toLocaleDateString("en-US", { year: "numeric", timeZone: "America/New_York" }), day = then.toLocaleDateString("en-US", { month: "long", day: "numeric", ...(year(then) === year(new Date()) ? {} : { year: "numeric" as const }), timeZone: "America/New_York" });
-  const chart = chartOf(r.chart), him = standing(card.pid, c.jersey, 170), says = card.takes.map((t) => `<p class="ws"><b>${typo(t.says)}</b><span>${esc([t.name, showOf(t.name)].filter(Boolean).join(", "))}</span></p>`).join("");
+  const chart = chartOf(r.chart), him = standing(card.pid, c.jersey, 170), faces = voiceFaces(card.takes.map((t) => t.name), 44), says = card.takes.map((t, i) => { const p = `<p class="ws"><b>${typo(t.says)}</b><span>${esc([t.name, showOf(t.name)].filter(Boolean).join(", "))}</span></p>`; return faces[i] ? `<div class="wv">${faces[i]}${p}</div>` : p; }).join("");
   const top = `<section class="hero" style="background:${c.back};color:${c.ink}"><a class="lg" href="/"><img src="${iconPath(180)}" width="32" height="32" alt="">${NAME}</a><h1${q.length > 60 ? ' class="lo"' : ""}>${typo(q)}</h1>${card.a || him ? `<div class="mid">${card.a ? `<p class="sa">${typo(card.a)}</p>` : ""}${him ? `<i>${him}</i>` : ""}</div>` : ""}${says || chart ? `<div class="wc">${says ? says + (card.note ? `<p class="wn">${typo(card.note)}</p>` : "") : chart}</div>` : ""}</section>`;
   const script = JS + `$("#one .rs").innerHTML=md(${JSON.stringify(text).replace(/</g, "\\u003c")},{},${JSON.stringify(r.top?.faces ?? null).replace(/</g, "\\u003c").replace(open ? /$^/ : / data-man=\\"[^"]*\\"/g, "")});${open ? `tapNames($("#one .rs"),${JSON.stringify(r.top?.go ?? {}).replace(/</g, "\\u003c")});` : ""}touchCharts($("main"));`;
   const res = page(q, `${open ? nav("ask") : ""}${top}<div id="one"${card.team ? ` style="--top:${c.back}"` : ""}><div class="ans"><div class="rs"></div></div>${says ? chart : ""}</div><p class="sub fr">Answered ${day}${shows.length ? `, from ${esc(shows.slice(0, 6).join(", ").replace(/'/g, "’"))} and season stats` : ""}.</p>${open ? `<a class="askb" href="/ask"><span>Ask your own question</span><b>${SEND}</b></a>` : ""}`, { script, css: CHART_CSS + ANSWER_CSS + SHARED_CSS + topColor(c.back),
