@@ -41,7 +41,7 @@ interface Man { pid: number; /** for his page */ espn?: string; name: string; pl
 export function facesOf(g: Pick<G, S>, s: S, t: Tonight): Man[] {
   const listed = t.now?.teams.find((x) => x.abbr === g[s].abbr)?.men ?? [], what = (pid: number, sure = true) => { const w = listed.find((m) => m.pid === pid)?.what ?? ""; return shortHurt(w, sure ? undefined : 0) || (/trade/.test(w) ? w : ""); }, stars = t.stars?.[g[s].id] ?? [];
   if (!t.stars) return []; // the list is missing or hours old: nobody is shown as playing
-  if (stars.length) return stars.map((m) => ({ pid: m.pid, espn: m.espn, name: m.name, playing: m.playing, what: m.playing === "playing" ? "" : what(m.pid, m.playing === "out"), star: true, power: m.power }));
+  if (stars.length) return stars.map((m) => ({ pid: m.pid, espn: m.espn, name: m.name, playing: m.playing, what: m.playing === "playing" ? "" : what(m.pid, m.playing === "out"), star: !m.fill, power: m.power }));
   return t.best.filter((m) => String(m.team) === g[s].id).slice(0, 2).map((m) => { const a = listed.find((x) => x.pid === m.pid), playing = playingOf(a?.avail ?? null); return { pid: m.pid, espn: m.espn, name: m.name, playing, what: playing === "playing" ? "" : what(m.pid, playing === "out"), star: false, power: 0 }; });
 }
 export function headOf(g: Pick<G, S>, t: Tonight): string {
