@@ -606,7 +606,7 @@ export const aheadBoard = (a: Ahead, w: Week, night: string, from: string, who: 
 /** A night gone by, in place under the line on top: its results, as on its own page (/games/2026-12-28). Null when it isn't one we have. */
 export async function pastBoard(env: Env, week: Week | null, night: string, from: string, who: string | null): Promise<string | null> {
   if (!week?.strip.nights.some((n) => n.night === from) || !pastNights(week, from).includes(night)) return null;
-  const l = await nightResults(env, `${night.slice(0, 4)}-${night.slice(4, 6)}-${night.slice(6)}`, false, "", who, false, dayWord(night, from));
+  const l = await nightResults(env, `${night.slice(0, 4)}-${night.slice(4, 6)}-${night.slice(6)}`, false, "", who, dayWord(night, from));
   return `<div data-state="post" data-night="${night}" data-ahead data-past>${dayLine(week, from, night)}${l || heroHead("No finished games saved", "nap")}</div>`;
 }
 /** Whose marks a list shows: the reader's own (Daston and Deanna share theirs), nobody's for a visitor. */
@@ -745,7 +745,7 @@ export async function liveReadTick(env: Env, budgetOk: () => Promise<boolean>): 
 /** The Games page, which is home: today's games, and under them the last finished night until the first tip (his pick "Under tonight" over a switch, Dec 28 2026). */
 export async function gamesPage(env: Env, who: string | null = null, peek = false) {
   const [board, note] = await Promise.all([boardFragment(env, who), who === "daston" ? askers(env).catch(caught("people waiting")) : ""]), n = /data-night="(\d{4})(\d\d)(\d\d)"/.exec(board), before = n ? n.slice(1).join("-") : new Date(Date.now() + 86400_000).toISOString().slice(0, 10);
-  const last = await lastNight(env, before, peek, who).catch(() => "");
+  const last = await lastNight(env, before, peek).catch(() => "");
   return homeHtml(board, last, before, note ?? "");
 }
 /** `note` = who wants to join, for Daston: a dot on the way to the account, which says who. `before` = the night on the list, so the page can tell when the list has moved on and last night with it (LIST_JS). */
