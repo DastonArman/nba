@@ -479,11 +479,12 @@ export function explain(g: WhyInput): Why | null {
   pick.sort((a, b) => ord(a) - ord(b) || +opens.has(b) - +opens.has(a) || +named.has(b) - +named.has(a) || size(b) - size(a));
   const heads = { home: "", away: "" }, tr = other(ahead), aw = W[ahead];
   heads[ahead] = !margin ? `What's working for ${W[ahead].n}` : live ? `Why ${aw.n} ${has(aw, "leads", "lead")}` : `Why ${aw.n} won`;
-  heads[tr] = margin && Math.abs(margin) <= 8 ? `${live ? "Keeping" : "Kept"} ${W[tr].n} close` : `What${live ? "'s working" : " worked"} for ${W[tr].n}`;
 
   const diff = [{ x: 0, y: 0 }]; // home margin after every basket
   for (const e of sc) if (e.t >= diff[diff.length - 1].x) diff.push({ x: e.t, y: e.home - e.away });
   diff.push({ x: Math.max(now, diff[diff.length - 1].x), y: margin });
+  const led = live ? 0 : Math.max(0, ...diff.map((q) => (tr === "home" ? q.y : -q.y))); // a team that led by a lot and lost wasn't "kept close"
+  heads[tr] = margin && led >= 12 ? `How ${W[tr].n} got ahead` : margin && Math.abs(margin) <= 8 ? `${live ? "Keeping" : "Kept"} ${W[tr].n} close` : `What${live ? "'s working" : " worked"} for ${W[tr].n}`;
   const top = [...stars].sort((a, b) => b.pts - a.pts)[0], text = top ? `${V.text} ${nm(top.id)} ${live ? "has" : "had"} ${top.pts} for ${W[top.side].n}.` : V.text;
   const edges: Record<HA, string[]> = { home: [], away: [] };
   for (const c of V.cites) { const o = other(c.side), t = c.f === "mix" ? mixEdge(W[o].n, rows.find((r) => r.tag === "Shot selection" && r.side === c.side)?.fact) : c.f === "ftall" ? ftEdge(box.teams[c.side].ft, box.teams[o].ft, (c.side === "home" ? 1 : -1) * (parts.ft - parts.ftmake)) : c.text; if (!edges[c.side].includes(t)) edges[c.side].push(t); }
@@ -579,11 +580,11 @@ function verdict(g: WhyInput, raw: Record<string, number>, margin: number, frac:
  * The top of the page in words: the score's leader and why, then what the other side has going. Made from the score the page is showing, never from the
  * play list, which can be a basket behind.
  */
-export function topLines(g: { state: string; home: WhySide; away: WhySide }, edges: Record<HA, string[]>, /** a finished game's biggest fact, from `bigFact`: it takes the headline and the reasons move under it */ fact: BigFact | null = null, /** how the lead got here (his pick "Yes, one headline", Dec 29 2026: one sentence, where the graph's title used to say the lead a second time) */ moved: Moved | null = null): { head: string; under: { label: string; text: string }[] } {
+export function topLines(g: { state: string; home: WhySide; away: WhySide; why?: { heads?: Record<HA, string> } | null }, edges: Record<HA, string[]>, /** a finished game's biggest fact, from `bigFact`: it takes the headline and the reasons move under it */ fact: BigFact | null = null, /** how the lead got here (his pick "Yes, one headline", Dec 29 2026: one sentence, where the graph's title used to say the lead a second time) */ moved: Moved | null = null): { head: string; under: { label: string; text: string }[] } {
   const m = g.home.score - g.away.score, live = g.state === "in", L: HA = m > 0 ? "home" : "away", n = Math.abs(m), low = (x: string) => (EDGE_WORDS.test(x) ? x[0].toLowerCase() + x.slice(1) : x);
   const said = (s: HA) => edges[s].filter((x) => !fact?.star || x !== `${fact.star.name}'s ${fact.star.pts} points`), last = (x: string) => +/ (missing their|settling) /.test(x), list = (s: HA) => said(s).slice(0, 2).sort((a, b) => last(a) - last(b)).map((x, i, all) => { const t = `${cap(who(g[other(s)]).n)} `; return i && all[0].startsWith(t) && x.startsWith(t) ? x.slice(t.length) : low(x); }).join(" and "), line = (s: HA, label: string) => (said(s).length ? [{ label, text: cap(list(s)) }] : []);
   if (!m) return { head: `Tied game${live && moved?.side === null ? ` ${moved.mid}` : ""}`, under: (["away", "home"] as const).flatMap((s) => line(s, `What's working for ${who(g[s]).n}`)) };
-  const l = who(g[L]), t = who(g[other(L)]).n, them = line(other(L), n <= 8 ? `${live ? "Keeping" : "Kept"} ${t} close` : `What${live ? "'s working" : " worked"} for ${t}`);
+  const l = who(g[L]), t = who(g[other(L)]).n, them = line(other(L), !live && g.why?.heads?.[other(L)] ? g.why.heads[other(L)]! : n <= 8 ? `${live ? "Keeping" : "Kept"} ${t} close` : `What${live ? "'s working" : " worked"} for ${t}`);
   if (fact && !live) return { head: fact.text, under: [...line(L, fact.side === L ? "Thanks to" : "What won it"), ...them] };
   const mv = live && moved?.side === L ? moved : null, and = mv?.mid.startsWith("and "), why = edges[L].length ? ` thanks to ${list(L)}` : ""; // the play list can be a basket behind: a story about the other team waits
   if (mv?.took) return { head: `${cap(l.n)} just ${mv.took} the lead and ${has(l, "is", "are")} up ${n}${why && `,${why}`}`, under: them };

@@ -10,30 +10,36 @@ import type { Env } from "./ingest";
 import { aiOf } from "./spend";
 import { getSetting, setSetting } from "./jobs";
 import { visibleCond } from "./kbchange";
-import { iqRatings, leagueOf, showName, teamLine, type League } from "./briefdata";
+import { iqRatings, leagueOf, showName, teamLine, type League, type Metric } from "./briefdata";
 import { fold, personKey } from "./answerpack";
 import { unzip, type GameReport } from "./gamereport";
 import { gameText } from "./gamenotes";
-import { parsePlays, sources, stints, type Ev, type HA, type PlayerBase } from "./livewhy";
+import { boards } from "./gamesheet";
+import { parsePlays, sources, stints, type Ev, type HA, type PlayerBase, type WhyRow } from "./livewhy";
+import { nick } from "./rows";
 import { isSponsorRead } from "./kbtools";
 import { noReaders } from "./answerwriter";
 import { costOf, readChat, WRITERS } from "./writers";
 import { queryTeam } from "../stats/src/teamquery";
 import { readQuotes } from "../stats/src/quotes";
 
-export const STORY_V = 1;
+export const STORY_V = 2; // 2 = rows as at night (`side` on a reason), Dec 31 2026
 export const STORY_CAP_USD = 7; // a month, his limit (Dec 26 2026); about $5 expected
 const HOLD = 0.06, MAX_WRITES = 2, MAX_TRIES = 3, CLIP_CHARS = 10_000, MORE = 2500;
 export const STATS = ["points", "rebounds", "assists", "turnovers", "plus-minus", "shooting", "threes", "free throws"] as const;
 export interface StorySource { name: string; date: string; url: string | null }
-export interface Point { head: string; text: string }
+/** `head` and `text` are all a story of version 1 has; the rest makes it a row of the night's shape (his pick "1. Same rows as at night", Dec 30 2026). Numbers and places are filled in by code, the writer only says which. */
+export interface Point { head: string; text: string; /** the team it helped, or the team it is about in "What will carry over" */ side?: HA; line?: string; /** ESPN ids of the men in the picture, one or two of one team */ men?: string[]; num?: string; unit?: string; /** whose number, and the stat whose color it takes when unusual */ of?: HA; norm?: WhyRow["norm"]; /** 1 to 30 this season, on the day it was written */ place?: number }
 export interface StoryPlayer { id: string; side: HA; effect: "helped" | "hurt"; key: string; detail: string }
 export interface Band { from: number; to: number }
-export interface GameStory { v: number; verdict: string; reasons: Point[]; players: StoryPlayer[]; last: Point[]; shade: { bands: Band[]; caption: string } | null; sources: StorySource[] }
-export interface Draft { verdict: string; shade: string; reasons: (Point & { used: string[] })[]; players: { name: string; effect: "helped" | "hurt"; stat: string; detail: string }[]; last: (Point & { used: string[] })[] }
+/** `shade` is only in stories of version 1: the numbered moments took its place on the graph. */
+export interface GameStory { v: number; verdict: string; reasons: Point[]; players: StoryPlayer[]; last: Point[]; shade?: { bands: Band[]; caption: string } | null; /** the last day in the season places */ asOf?: string; sources: StorySource[] }
+export interface DraftReason { helped: string; head: string; line: string; who: string[]; of: string; stat: string; text: string; used: string[] }
+export interface DraftLast { team: string; head: string; place: string; text: string; used: string[] }
+export interface Draft { verdict: string; reasons: DraftReason[]; players: { name: string; effect: "helped" | "hurt"; stat: string; detail: string }[]; last: DraftLast[] }
 export interface Clip { id: string; who: string; text: string; source: StorySource; order: number }
 /** `facts` is the part worked out by code: only its numbers may be used, since hosts misremember them. */
-export interface Notes { text: string; facts: string; clips: Clip[]; chars: number; shades: Map<string, NonNullable<GameStory["shade"]>> }
+export interface Notes { text: string; facts: string; clips: Clip[]; chars: number; /** each team's places out of 30 */ places?: Record<HA, Partial<Record<Metric, number>>>; asOf?: string }
 
 /* ---------- facts only this page needs ---------- */
 const other = (s: HA): HA => (s === "home" ? "away" : "home");
@@ -41,25 +47,13 @@ const signed = (n: number) => (n > 0 ? `+${n}` : String(n));
 const pct = (x: { m: number; a: number }) => (x.a >= 20 ? `${Math.round((100 * x.m) / x.a)}%` : null);
 export const last = (n: string) => n.replace(/\s+(Jr\.?|Sr\.?|II|III|IV)$/, "").split(" ").pop()!;
 export const gameMinutes = (r: GameReport) => 48 + 5 * Math.max(0, r.period - 4);
-/** The stretches a player sat (or played), when they match his box score minutes and plus-minus. Anything that doesn't match is not drawn. */
-export function shadeOf(r: GameReport, id: string, st: Map<string, [number, number][]>): GameStory["shade"] {
-  const p = r.players.find((x) => x.id === id), on = st.get(id), d = r.why?.diff; if (!p || !on?.length || !d?.length) return null;
-  const at = (t: number) => { let y = 0; for (const q of d) { if (q.x > t) break; y = q.y; } return y; }, sum = (l: [number, number][], f: (a: number, b: number) => number) => l.reduce((n, [a, b]) => n + f(a, b), 0);
-  const all = gameMinutes(r), margin = (r[p.side].score - r[other(p.side)].score), sign = p.side === "home" ? 1 : -1;
-  if (Math.abs(sum(on, (a, b) => b - a) / 60 - p.min) > 1.5 || Math.abs(sum(on, (a, b) => at(b) - at(a)) * sign - p.pm) > 1) return null;
-  const sat = p.min >= all / 2, off: [number, number][] = []; let t = 0;
-  for (const [a, b] of on) { if (a > t) off.push([t, a]); t = b; } if (t < all * 60) off.push([t, all * 60]);
-  const mins = sat ? all - p.min : p.min, by = sat ? margin - p.pm : p.pm; if (mins < 4) return null;
-  const did = by === 0 ? `played those ${mins} minutes even` : `${by > 0 ? "won" : "lost"} those ${mins} minutes by ${Math.abs(by)}`;
-  return { bands: (sat ? off : on).filter(([a, b]) => b - a >= 20).map(([from, to]) => ({ from, to })), caption: `Shaded: ${last(p.full)} ${sat ? "on the bench" : "on the floor"}. ${r[p.side].name} ${did}.` };
-}
 /** One line for everyone who mattered: his night, his usual, and what the score did with and without him. */
-export function playerLines(r: GameReport, base: Map<string, PlayerBase>, shades: Map<string, unknown>): string {
+export function playerLines(r: GameReport, base: Map<string, PlayerBase>): string {
   const all = gameMinutes(r);
   return (["away", "home"] as const).map((s) => { const margin = r[s].score - r[other(s)].score;
     return `${r[s].name}:\n${r.players.filter((p) => p.side === s && p.min >= 8).sort((a, b) => b.min - a.min).map((p) => {
       const b = base.get(p.id), three = b && pct(b.three), off = all - p.min;
-      return `- ${p.full}: ${p.min} minutes, ${p.pts} points${b ? ` (usual ${Math.round(b.ppg)})` : ""}, ${p.fgm} of ${p.fga} shots, ${p.tpm} of ${p.tpa} on threes${three ? ` (${three} this season before this game)` : ""}, ${p.ftm} of ${p.fta} free throws, ${p.reb} rebounds, ${p.ast} assists, ${p.to} turnovers, ${p.pf} fouls. Plus-minus ${signed(p.pm)}${off >= 4 ? `; the other ${off} minutes without him ${signed(margin - p.pm)}` : ""}.${shades.has(p.full) ? " [can be shaded]" : ""}`; }).join("\n")}`; }).join("\n");
+      return `- ${p.full}: ${p.min} minutes, ${p.pts} points${b ? ` (usual ${Math.round(b.ppg)})` : ""}, ${p.fgm} of ${p.fga} shots, ${p.tpm} of ${p.tpa} on threes${three ? ` (${three} this season before this game)` : ""}, ${p.ftm} of ${p.fta} free throws, ${p.reb} rebounds, ${p.ast} assists, ${p.to} turnovers, ${p.pf} fouls. Plus-minus ${signed(p.pm)}${off >= 4 ? `; the other ${off} minutes without him ${signed(margin - p.pm)}` : ""}.`; }).join("\n")}`; }).join("\n");
 }
 
 /* ---------- how the game was played, from the play list ---------- */
@@ -150,10 +144,9 @@ async function viewsBefore(env: Env, r: GameReport): Promise<Clip[]> {
 export async function storyNotes(env: Env, r: GameReport, now = new Date()): Promise<Notes> {
   const row = await env.DB.prepare("SELECT inputs FROM game_reports WHERE event_id = ?").bind(r.id).first<{ inputs: number[] }>(), inputs = row ? await unzip(row.inputs) : null;
   const base = new Map<string, PlayerBase>(inputs?.base?.players ?? []), st = inputs ? stints(parsePlays(inputs.espn, r.home.id), gameMinutes(r) * 60) : new Map();
-  const shades: Notes["shades"] = new Map(); for (const p of r.players) { const s = shadeOf(r, p.id, st); if (s) shades.set(p.full, s); }
   const L = await leagueOf(env, now), T = [gameText(r)], order = ["away", "home"] as const;
   T.push(`Records after this game: ${order.map((s) => `${r[s].name} ${r[s].record}`).join(", ")}.`);
-  T.push(`Every player with 8 minutes or more. Plus-minus is the score while he played:\n${playerLines(r, base, shades)}`);
+  T.push(`Every player with 8 minutes or more. Plus-minus is the score while he played:\n${playerLines(r, base)}`);
   if (inputs) T.push(`How it was played, from the play list${r.playsOff ? " (it is missing a shot or two, so for full-game totals use the numbers above)" : ""}:\n${flowLines(r, inputs.espn, st)}`);
   const out = order.map((s) => absent(L, r, s)).filter(Boolean); if (out.length) T.push(`Regulars who did not play:\n${out.join("\n")}`);
   T.push(`Season numbers through ${L.asOf}:\n${order.map((s) => { const t = L.teams.find((x) => x.espn === r[s].id); return t ? `- ${teamLine(L, t)}` : ""; }).join("\n")}`);
@@ -164,7 +157,8 @@ export async function storyNotes(env: Env, r: GameReport, now = new Date()): Pro
   const after = await clipsFor(env, r), before = await viewsBefore(env, r), block = (title: string, l: Clip[]) => { if (l.length) T.push(`${title}\n${l.map((c) => `[${c.id}] ${c.who}: ${c.text}`).join("\n")}`); };
   block("What players and coaches said after the game:", quotes); block("What analysts said after the game (speech, so names can be misspelled; some parts may be about another game or topic: use only what is clearly about this one):", after);
   block("What trusted analysts said about these teams before this game:", before);
-  return { text: T.join("\n\n"), facts, clips: [...quotes, ...after, ...before], chars: [...quotes, ...after].reduce((n, c) => n + c.text.length, 0), shades };
+  const rank = (s: HA) => L.teams.find((x) => x.espn === r[s].id)?.rank ?? {};
+  return { text: T.join("\n\n"), facts, clips: [...quotes, ...after, ...before], chars: [...quotes, ...after].reduce((n, c) => n + c.text.length, 0), places: { home: rank("home"), away: rank("away") }, asOf: L.asOf };
 }
 function absent(L: League, r: GameReport, s: HA): string {
   const box = new Set(r.players.filter((p) => p.min > 0).map((p) => personKey(p.full)));
@@ -183,7 +177,7 @@ How to think
 - Coaching and strategy (matchups, coverages, lineups, adjustments) come only from the coaches' and analysts' words here. If nobody explained the strategy, explain the game from the plays and the numbers and say nothing about schemes. Never guess at one, and never say that something is missing.
 - Before you write, go through what the coaches, players and analysts said and list every real explanation of this game: a matchup, a coverage, a lineup choice, an adjustment, effort, a player who left hurt, where the shots came from. Each one the facts support belongs in the answer, joined with the number that shows it. Leaving out the best basketball explanation in the notes is the worst mistake you can make. Skip talk about trades, contracts, other games, and lines that explain nothing.
 - Join several sources in one point. Do not go through people one by one. When the analysts' view and the numbers disagree, say so in the point.
-- Separate what will last from luck. Three-point shooting far from the usual is mostly luck, and the notes give the shooting luck-adjusted score: don't call it luck when that score barely moves, and don't credit a hot or cold night as skill when it does. Shot mix, role, and lineup problems that show up all season usually last.
+- Separate what will last from luck. Three-point shooting far from the usual is mostly luck, and the notes give the shooting luck-adjusted score: don't call it luck when that score barely moves, and don't credit a hot or cold night as skill when it does. Never write that a team or player was hot, went cold or will cool off: say they hit or missed their shots, and what they usually make. Shot mix, role, and lineup problems that show up all season usually last.
 - Free throws are worth a point only when they truly decided the game.
 - A team that won by a lot may simply be better or healthier. Say so when that is the reason.
 
@@ -200,18 +194,44 @@ How to write
 
 Give JSON:
 - verdict: one or two short sentences, 35 words at most. The real reason, not the score.
-- shade: the full name of one player marked [can be shaded] whose minutes on or off the floor best show the story, or "" when none does. Only pick a player whose minutes are part of the verdict or of one of your first two reasons. The page shades those minutes on the chart of the lead.
-- reasons: 3 to 5, biggest first. head: the point as a full sentence, 14 words at most. text: the evidence and how it worked, 2 to 4 short sentences, 60 words at most. used: ids of the clips it rests on, like ["Q1","C4"], or [].
+- reasons: 3 to 6 rows, biggest first. At least 3 say why the winner won; 1 or 2 may say what worked for the team that lost, when it was close or it led by a lot. The page shows a row as a picture, head, line and one number, and opens text on a tap.
+  - helped: the team this reason helped.
+  - head: what happened, 3 to 6 words and 34 characters at most, no number, no full stop. Name the team or the man first: "Clippers fell apart late", "Aldama opened the floor". A verb, never a label like "Turnover battle".
+  - line: one gray line under it with how it happened, 9 words and 52 characters at most, no full stop. Something new: never the head again, never the number beside it. "" when there is nothing to add.
+  - who: the one or two players in the picture, the ones who did it, both on the same team. When head names a player, only him.
+  - of and stat: the one number that proves the head. of = a player or a team, stat = what to show for him or it. The page fills in the number, so pick only a stat whose number in the facts really proves it: a small number proves nothing. Never the same number in two rows. stat "none" when no number does.
+  - text: the evidence and how it worked, 2 to 4 short sentences, 60 words at most. used: ids of the clips it rests on, like ["Q1","C4"], or [].
 - players: 2 to 4 per team, the ones who drove the result, as they are named in the notes. effect: "helped" or "hurt" their own team. stat: the one that shows it best. detail: what else matters, 12 words at most, a different fact from that stat and from the reasons above. For a "hurt" player, both the stat and the detail must show the damage: missed shots, turnovers, fouls, what the other team did with them on the floor. Never a good number alone, like "9 assists": say what went wrong. The winner can have players who hurt, the loser players who helped.
-- last: 1 to 3 items on whether this was one night or something real. The page already prints a line on shooting luck, so leave that out here. head is one of "Likely to last", "Should ease", "Mostly luck", "Debated". text: 45 words at most. used as above.
+- last: 1 to 3 rows on what will carry over from this game and what won't, only about things your reasons already told. team: whose. head: 4 to 7 words, 38 characters at most, no number: "Clippers turnovers will be back", "Heat turnovers should ease". place: the season stat whose rank out of 30 shows it (a bad rank for a weakness that lasts, a good one for a slip that should ease), or "none". text: 45 words at most. used as above. The page already prints a line on shooting luck, so leave that out.
 
 The voice, with invented teams and people. Never reuse these facts:
-Weak head: "The Comets won the game from three." Strong head: "The Comets' second unit won it by pulling the center out of the paint."
+Weak head: "Three-point shooting". Strong head: "Dent pulled the center away". Its line: "Rowe had to follow him to the corner"
 Weak text: "The Comets made 18 of 43 threes and the Foxes made 14 of 52. Dent was +22."
 Strong text: "Dent, a center who shoots threes, stood in the corner and Rowe had to follow. That opened the lane for Vance, and the Comets won Dent's 22 minutes by 22. The starters lost the rest."`;
 const obj = (properties: Record<string, unknown>) => ({ type: "object", additionalProperties: false, required: Object.keys(properties), properties }), str = { type: "string" }, list = (items: unknown) => ({ type: "array", items });
-export const storySchema = (names: string[]) => obj({ verdict: str, shade: str, reasons: list(obj({ head: str, text: str, used: list(str) })),
-  players: list(obj({ name: { type: "string", enum: names }, effect: { type: "string", enum: ["helped", "hurt"] }, stat: { type: "string", enum: STATS }, detail: str })), last: list(obj({ head: { type: "string", enum: ["Likely to last", "Should ease", "Mostly luck", "Debated"] }, text: str, used: list(str) })) });
+const one = (l: readonly string[]) => ({ type: "string", enum: l });
+/** What a row's number can be. A man's comes from his line, a team's from the box score and the plays: the writer names it, code fills it in. */
+const TEAM_STATS = ["team threes", "team shots at the rim", "team 2s away from the rim", "team free throws", "team turnovers", "team offensive rebounds", "team points off turnovers", "team second-chance points", "team fast-break points", "score of the 1st quarter", "score of the 2nd quarter", "score of the 3rd quarter", "score of the 4th quarter"] as const;
+/** The season ranks a last row can show, and what the page prints under one. */
+export const PLACE: Record<string, [Metric, string]> = { offense: ["off", "offense"], defense: ["def", "defense"], "three-point percentage": ["threepct", "3P%"], "share of shots from three": ["threerate", "3PA rate"], "share of shots at the rim": ["rimrate", "shots at the rim"], "offensive rebounds": ["orb", "off. rebounds"], "defensive rebounds": ["drb", "def. rebounds"], "avoiding turnovers": ["tov", "avoiding turnovers"], "forcing turnovers": ["otov", "forcing turnovers"], "opponents' three-point percentage": ["opp3", "opponents’ 3P%"], "keeping teams from the rim": ["opprim", "keeping teams from the rim"] };
+export const storySchema = (names: string[], teams: string[]) => obj({ verdict: str, reasons: list(obj({ helped: one(teams), head: str, line: str, who: list(one(names)), of: one([...names, ...teams]), stat: one([...STATS, ...TEAM_STATS, "none"]), text: str, used: list(str) })),
+  players: list(obj({ name: { type: "string", enum: names }, effect: { type: "string", enum: ["helped", "hurt"] }, stat: { type: "string", enum: STATS }, detail: str })), last: list(obj({ team: one(teams), head: str, place: one([...Object.keys(PLACE), "none"]), text: str, used: list(str) })) });
+/** The number of a row, with what it counts. Null when that man or team has no such number, or it is zero. */
+export function numberFor(of: string, stat: string, r: GameReport): Pick<Point, "num" | "unit" | "of" | "norm"> | null {
+  const p = r.players.find((x) => x.full === of), many = (n: number, a: string, b = `${a}s`) => (n ? { num: String(n), unit: n === 1 ? a : b } : null), made = (m: number, a: number, unit: string) => (a ? { num: `${m} of ${a}`, unit } : null);
+  if (p) switch (stat) {
+    case "points": return many(p.pts, "point"); case "rebounds": return many(p.reb, "rebound"); case "assists": return many(p.ast, "assist"); case "turnovers": return many(p.to, "turnover");
+    case "shooting": return made(p.fgm, p.fga, "shots"); case "threes": return made(p.tpm, p.tpa, "threes"); case "free throws": return made(p.ftm, p.fta, "free throws");
+    case "plus-minus": return p.pm ? { num: `${p.pm > 0 ? "+" : "\u2212"}${Math.abs(p.pm)} pts`, unit: `in his ${p.min} min` } : null; default: return null;
+  }
+  const s = (["home", "away"] as const).find((x) => nick(r[x]) === of), t = s && r.teams?.[s]; if (!s || !t) return null; const z = r.points?.[s], tag = (n: { num: string; unit: string } | null, k?: NonNullable<WhyRow["norm"]>["k"]) => n && { ...n, of: s, ...(k ? { norm: { k, good: true } } : {}) };
+  const q = /^score of the (\d)/.exec(stat); if (q) { const a = r.lines?.[s]?.[+q[1] - 1], b = r.lines?.[other(s)]?.[+q[1] - 1]; return a && b ? { num: `${a}\u2011${b}`, unit: `${["1st", "2nd", "3rd", "4th"][+q[1] - 1]} quarter`, of: s } : null; }
+  switch (stat) {
+    case "team threes": return tag(made(t.tpm, t.tpa, "threes"), "three"); case "team shots at the rim": return tag(z ? made(z.rim.m, z.rim.a, "at the rim") : null, "rim"); case "team 2s away from the rim": return tag(z ? made(z.paint.m + z.mid.m, z.paint.a + z.mid.a, "non-rim 2s") : null, "rest");
+    case "team free throws": return tag(made(t.ftm, t.fta, "free throws"), "ft"); case "team turnovers": return tag(many(t.to, "turnover"), "to"); case "team offensive rebounds": return tag(many(t.oreb, "off. rebound"), boards(t, r.teams![other(s)]) ? "orb" : undefined);
+    case "team points off turnovers": return tag(many(t.offTo ?? 0, "off turnovers", "off turnovers")); case "team second-chance points": return tag(many(r.second?.[s] ?? 0, "2nd-chance point")); case "team fast-break points": return tag(many(r.how?.[s]?.fast.pts ?? 0, "fast-break point")); default: return null;
+  }
+}
 
 /* ---------- checking: no number, name or quote that the notes don't hold ---------- */
 const flat = (s: string) => fold(s).replace(/[“”]/g, '"').replace(/[–—]/g, "-").replace(/\s+/g, " ");
@@ -240,8 +260,12 @@ const luckTrouble = (s: string) => (COUNTS_LUCK.test(s) ? [`never count how many
 export function draftTrouble(d: Draft, n: Notes, r: GameReport): { at: string; why: string }[] {
   const out: { at: string; why: string }[] = [], say = (at: string, l: string[]) => l.forEach((why) => out.push({ at, why }));
   say("verdict", [...lineTrouble(d.verdict, n, r), ...luckTrouble(d.verdict)]); if (words(d.verdict) > 45) say("verdict", ["the verdict is too long: 35 words at most"]);
-  d.reasons.forEach((x, i) => { say(`reasons.${i}`, [...lineTrouble(x.head, n, r), ...lineTrouble(x.text, n, r), ...luckTrouble(x.text)]); if (words(x.text) > 85) say(`reasons.${i}`, ["too long: 60 words at most"]); });
-  d.last.forEach((x, i) => say(`last.${i}`, [...lineTrouble(x.text, n, r), ...luckTrouble(x.text)]));
+  const long = (t: string, chars: number) => (t.length > chars ? [`too long for its place on a phone: ${chars - 6} characters at most: "${t}"`] : []);
+  d.reasons.forEach((x, i) => {
+    say(`reasons.${i}`, [...lineTrouble(x.head, n, r), ...lineTrouble(x.text, n, r), ...luckTrouble(x.text), ...long(x.head, 40)]); if (words(x.text) > 85) say(`reasons.${i}`, ["too long: 60 words at most"]); if (words(x.head) < 2) say(`reasons.${i}`, ["the head has to say what happened"]);
+    say(`reasons.${i}.line`, [...lineTrouble(x.line, n, r), ...luckTrouble(x.line), ...long(x.line, 60)]); // a bad gray line goes alone, the row stays
+  });
+  d.last.forEach((x, i) => say(`last.${i}`, [...lineTrouble(x.head, n, r), ...lineTrouble(x.text, n, r), ...luckTrouble(x.text), ...long(x.head, 44)]));
   d.players.forEach((x, i) => { const p = r.players.find((q) => q.full === x.name); if (!p) say(`players.${i}`, [`${x.name} did not play`]); else say(`players.${i}`, [...lineTrouble(`${last(p.full)}: ${x.detail}`, n, r), ...(x.effect === "hurt" && x.detail.trim() && !WRONG.test(x.detail) ? [`${x.name} is listed as hurt, but the detail never says what went wrong`] : [])]); });
   return out;
 }
@@ -254,12 +278,20 @@ const hurtStat = (stat: string, p: GameReport["players"][number]) => !["points",
 /** The page's version of a draft, without the parts that failed the check. Null when too little is left to be an explanation. Player numbers come from the box score, never from the writer. */
 export function finish(d: Draft, bad: { at: string }[], n: Notes, r: GameReport): GameStory | null {
   const drop = new Set(bad.map((b) => b.at)); if (drop.has("verdict")) return null;
-  const reasons = d.reasons.filter((_, i) => !drop.has(`reasons.${i}`)).slice(0, 5), lasts = d.last.filter((_, i) => !drop.has(`last.${i}`)).slice(0, 3); if (reasons.length < 2) return null;
+  const W: HA = r.home.score > r.away.score ? "home" : "away", sideOf = (t: string): HA => (t === nick(r.home) ? "home" : "away"), kept = d.reasons.flatMap((x, i) => (drop.has(`reasons.${i}`) ? [] : [{ ...x, line: drop.has(`reasons.${i}.line`) ? "" : x.line, side: sideOf(x.helped) }]));
+  const reasons = [...kept.filter((x) => x.side === W).slice(0, 4), ...kept.filter((x) => x.side !== W).slice(0, 2)], lasts = d.last.filter((_, i) => !drop.has(`last.${i}`)).slice(0, 3); if (kept.filter((x) => x.side === W).length < 2) return null;
   const seen = new Set<string>(), players = d.players.flatMap((x, i): StoryPlayer[] => { const p = r.players.find((q) => q.full === x.name); if (!p || seen.has(p.id) || !STAT[x.stat]) return []; seen.add(p.id); const free = (k: string) => !new RegExp(`\\b${/\d+( of \d+)?/.exec(STAT[k](p))?.[0]}\\b`).test(x.detail.replace(/(\d)-of-(\d)/g, "$1 of $2")), hurt = x.effect === "hurt", key = [hurt ? hurtStat(x.stat, p) : x.stat, ...(hurt ? (p.pm < 0 ? ["plus-minus"] : ["turnovers"]) : p.pts >= 8 ? ["points"] : []), "shooting", ...(!hurt && p.pm > 0 ? ["plus-minus"] : [])].find(free) ?? x.stat; // the big number and the line under it never say the same thing
     return [{ id: p.id, side: p.side, effect: hurt ? "hurt" : "helped", key: STAT[key](p), detail: drop.has(`players.${i}`) ? "" : clean(x.detail) }]; });
   const used = new Set([...reasons, ...lasts].flatMap((x) => x.used)), src = new Map<string, StorySource>(); for (const c of n.clips) if (used.has(c.id)) src.set(`${c.source.name}|${c.source.date}|${c.source.url}`, c.source);
-  const pt = (x: Point) => ({ head: clean(x.head), text: clean(x.text) });
-  return { v: STORY_V, verdict: clean(d.verdict), reasons: reasons.map(pt), players, last: lasts.map(pt), shade: n.shades.get(d.shade) ?? null, sources: [...src.values()] };
+  const bare = (t: string) => clean(t).replace(/[.\s]+$/, ""), shown = new Set<string>();
+  const row = (x: DraftReason & { side: HA }): Point => {
+    let n = x.stat === "none" ? null : numberFor(x.of, x.stat, r); const key = n && `${x.of}|${n.num}|${n.unit}`; if (key && shown.has(key)) n = null; else if (key) shown.add(key);
+    const his = r.players.find((p) => p.full === x.of), names = [...new Set(his ? [his.full] : x.who)], men = names.flatMap((m) => r.players.find((p) => p.full === m) ?? []), line = bare(x.line);
+    if (!men.length) men.push([...r.players].filter((p) => p.side === x.side).sort((a, b) => b.pts - a.pts)[0]); // never an empty spot
+    return { head: bare(x.head), text: clean(x.text), side: x.side, line: n && new RegExp(`(?<!\\d)${n.num!.replace(/[+\u2212]| pts/g, "")}(?!\\d)`).test(line) ? "" : line, men: men.filter((p) => p.side === men[0].side).slice(0, 2).map((p) => p.id), ...(n ? { ...n, ...(n.norm ? { norm: { k: n.norm.k, good: n.of === x.side } } : {}) } : {}) };
+  };
+  const later = (x: DraftLast): Point => { const side = sideOf(x.team), p = PLACE[x.place], place = p && n.places?.[side]?.[p[0]]; return { head: bare(x.head), text: clean(x.text), side, ...(place ? { place, unit: p[1] } : {}) }; };
+  return { v: STORY_V, verdict: clean(d.verdict), reasons: reasons.map(row), players, last: lasts.map(later), ...(n.asOf ? { asOf: n.asOf } : {}), sources: [...src.values()] };
 }
 
 type Ask = (system: string, user: string, schema: object) => Promise<{ data: Draft; usd: number }>;
@@ -272,11 +304,11 @@ const terra = (env: Env): Ask => async (system, user, schema) => {
 };
 /** One write and, when the check finds something, one repair with the problems named. */
 export async function writeStory(r: GameReport, n: Notes, ask: Ask): Promise<{ story: GameStory; usd: number; notes: string[]; draft: Draft }> {
-  const schema = storySchema(r.players.filter((p) => p.min >= 8).map((p) => p.full)); let usd = 0;
+  const schema = storySchema(r.players.filter((p) => p.min >= 8).map((p) => p.full), [nick(r.home), nick(r.away)]); let usd = 0;
   try {
     const one = await ask(STORY_SYSTEM, n.text, schema); usd += one.usd; let d = one.data, bad = draftTrouble(d, n, r);
     const first = bad.map((b) => `${b.at}: ${b.why}`), lost = new Set(bad.map((b) => b.at)); // a bad line is simply left out; a second call is only for a page that would miss its verdict or a main reason
-    if (lost.has("verdict") || lost.has("reasons.0") || d.reasons.filter((_, i) => !lost.has(`reasons.${i}`)).length < 3) {
+    if (lost.has("verdict") || lost.has("reasons.0") || d.reasons.filter((x, i) => !lost.has(`reasons.${i}`) && x.helped === nick(r[r.home.score > r.away.score ? "home" : "away"])).length < 2) {
       const two = await ask(STORY_SYSTEM, `${n.text}\n\nYour first draft:\n${JSON.stringify(d)}\n\nA check found problems. Fix each one, or cut the claim, and change nothing else:\n${bad.map((b) => `- ${b.at}: ${b.why}`).join("\n")}`, schema).catch((e) => { usd += spent(e); return null; });
       if (two) { usd += two.usd; const again = draftTrouble(two.data, n, r); if (again.length <= bad.length) { d = two.data; bad = again; } }
     }
@@ -293,6 +325,11 @@ export async function readStory(env: Env, id: string, peek = false): Promise<Gam
   const [m, r] = await Promise.all([storyMode(env), env.DB.prepare("SELECT story FROM game_stories WHERE event_id = ? AND story IS NOT NULL").bind(id).first<{ story: string }>().catch(() => null)]);
   if (m === "off" || (m === "preview" && !peek)) return null;
   return r ? JSON.parse(r.story) : null;
+}
+/** The explanation as a game's page shows it. Rows of version 2 are written every morning but stay hidden until someone has read real ones (`jobs_settings` `story_rows` = `on`): without them the page keeps the night's own rows. `peek` (?story=1) shows them anyway. */
+export async function pageStory(env: Env, id: string, peek = false): Promise<GameStory | null> {
+  const [s, on] = await Promise.all([readStory(env, id, peek), getSetting(env, "story_rows").catch(() => "")]);
+  return s && s.v >= 2 && !peek && on !== "on" ? null : s;
 }
 /** The first morning after a night: 5:45 AM ET, once box scores are corrected and the coaches' quotes are in. */
 export const readyAt = (night: string) => Date.parse(`${night}T10:45:00Z`) + 86400_000;
@@ -318,6 +355,9 @@ export async function storyTick(env: Env, now = new Date(), o: { ask?: Ask } = {
   const day = (n: number) => new Date(now.getTime() - n * 86400_000).toISOString().slice(0, 10), since = (await getSetting(env, "game_story_from")) || day(3), t = Math.floor(now.getTime() / 1000);
   const due = (await env.DB.prepare(`SELECT g.event_id id, g.night FROM game_reports g LEFT JOIN game_stories s ON s.event_id = g.event_id WHERE g.status = 'ok' AND g.night >= ? AND g.night >= ? AND (s.event_id IS NULL OR (s.story IS NULL AND s.tries < ${MAX_TRIES} AND s.at < ?)) ORDER BY g.night DESC, g.event_id LIMIT 30`).bind(since, day(5), t - 1800).all<{ id: string; night: string }>()).results.find((g) => readyAt(g.night) <= now.getTime());
   if (due) return (await buildStory(env, due.id, now, o)) ? due.id : null;
+  // the last two nights' stories from before a new shape are written again, so the newest mornings all read the same; the monthly limit still holds
+  const dated = await env.DB.prepare(`SELECT event_id id FROM game_stories WHERE status = 'ok' AND tries < ${MAX_TRIES} AND night >= ? AND json_extract(story, '$.v') < ${STORY_V} ORDER BY night DESC, event_id LIMIT 1`).bind(day(2)).first<{ id: string }>();
+  if (dated) return (await buildStory(env, dated.id, now, o)) ? dated.id : null;
   if (now.getUTCMinutes() % 10 !== 7) return null;
   const old = (await env.DB.prepare(`SELECT event_id id, said, night FROM game_stories WHERE status = 'ok' AND writes < ${MAX_WRITES} AND tries < ${MAX_TRIES} AND night >= ? ORDER BY night DESC, event_id`).bind(day(3)).all<{ id: string; said: number; night: string }>()).results; if (!old.length) return null;
   const g = old[Math.floor(now.getTime() / 600_000) % old.length], r = readyAt(g.night) <= now.getTime() ? await report(env, g.id) : null; if (!r) return null; // one game each time, so a run stays light
