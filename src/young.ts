@@ -77,6 +77,8 @@ Rules for text and short
 - Only what the takes say. Never add a fact, a number, a name or a cause. No season averages, no records, no game scores.
 - Never name the analysts or say that experts think it: their names stand under the text.
 - Plain words a casual fan knows. Whole sentences in text. "He" is fine, his own name isn't needed.
+- short has to make sense by itself to someone who has never heard of him: what he is good or bad at. Nothing that sounds like injury news ("shot in doubt").
+- Say what the weakness is: "His jump shot still needs work", not "his jump shot makes him a risk" or "he has weaknesses". Say "the second-best player on a good team", not "a second star" or "a number two".
 - A transcript can misspell a name; a take that is plainly about another man counts for nothing.
 - No dashes, no hype, no slang such as "bag", "motor" or "upside". Say "his twos" or "at the rim", never "inside the arc".
 
