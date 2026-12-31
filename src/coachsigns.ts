@@ -69,7 +69,7 @@ export const TEAM_SIGNS = ["extra", "hard", "ft", "ato"] as const;
 /** At an average pace, so nobody looks better for playing fast. ch: points gained by challenges this season. ato: points this season above an average team on the same possessions after a timeout. extra: shots a game more than opponents, a trip to the line counting as about one. hard: points a game an average team would score less than usual on the shots his opponents take, by the spots they come from. ft: opponents' free throws a game. */
 export interface Signs { won: number; of: number; v: Record<Sign, number | null>; /** 1 = best */ place: Record<Sign, number | null> }
 /** What's printed is what's ranked, so two who read the same share a place. */
-export const asRead = (k: Sign, n: number) => (k === "extra" || k === "hard" ? Math.round(n * 10) / 10 : Math.round(n));
+export const asRead = (k: Sign, n: number) => (k === "extra" || k === "hard" || k === "ft" ? Math.round(n * 10) / 10 : Math.round(n));
 export const LOW_FIRST: Record<Sign, boolean> = { ch: false, ato: false, extra: false, hard: false, ft: true };
 export interface SignGame { event: string; team: string; night: string; row: SignRow }
 export type RawSigns = Omit<Signs, "place">;
