@@ -72,6 +72,7 @@ const quotes = [{ text: "What else am I gonna wear? I’m KD, I’mma wear KDs."
 const d = { rows, quotes, checked: +now / 1000 - 3600 }, mine = renderNews(d, now, false), open = renderNews(d, now, true);
 ok(mine.includes("didn’t travel") && !open.includes("didn’t travel") && open.includes(", from Hoops Rumors"), "a visitor gets the headline and the link, not the article's words");
 ok(mine.includes('href="/game/401910193"') && !/youtube|views/i.test(mine), "games open here, and there is no list of popular videos: he hated it");
+ok(renderNews({ ...d, rows: [{ ...rows[0], id: 56, trade: true }] }, now, true).includes('href="/trade/56"') && !mine.includes("/trade/"), "a big trade opens the page on what it means, once there is one");
 ok(renderNews({ ...d, rows: [{ ...rows[0], title: "A <b>title</b>" }] }, now, true).includes("&lt;b&gt;"), "a headline can't hold code");
 ok(open.includes("What players said") && open.indexOf('id="qs"') > open.indexOf('id="nl"') && open.indexOf('id="nl"') > 0 && open.includes('href="https://frontofficesports.com/article/kd/"') && !renderFront({ ...d, quotes: [] }, now).includes("What players"), "quotes have a page with a link each, and a dull day has no tile");
 ok(mine.includes(">Rumor</span>") && mine.includes("Nate Duncan and Danny Leroux") && !mine.includes("Tim Legler"), "a rumor says so, and experts are named only where we know they talked about the deal");
