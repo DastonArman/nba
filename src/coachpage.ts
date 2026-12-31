@@ -119,7 +119,8 @@ const caseRow = (r: Row, c: CoachView): string => line(r.n ? placeMark(r.n) : ma
 const line = (left: string, title: string, under: string, card: string) => `<div class="gr rk" data-row>${left}<span>${opens("gn", `<b>${typo(title)}</b><small>${typo(under)}</small>`, typo(title), card)}</span></div>`;
 /** The one habit on his page, the thing he does most differently with his players. */
 function habitRow(d: Coaches, c: CoachView): string {
-  const h = c.habits[0]; if (!h) return ""; const at = h.k ? placeSaid(d, c, h.k).replace(/highest/i, (w) => (w[0] === "H" ? "Most" : "most")).replace(/lowest/i, (w) => (w[0] === "L" ? "Least" : "least")) : "";
+  const h = c.habits[0]; if (!h) return ""; const flip = h.k === "bench" && h.does.includes("starters"); // "leans on his starters the most": the least for his bench is the most for them
+  const said = h.k ? placeSaid(d, c, h.k) : "", at = said.replace(/highest|lowest/i, (w) => { const most = /highest/i.test(w) !== flip, x = most ? "most" : "least"; return w[0] === "H" || w[0] === "L" ? cap(x) : x; });
   const left = h.men.length > 1 ? `<span class="fc">${duo(h.men[0].pid, h.men[1].pid, c.team)}</span>` : h.men.length ? manFace(h.men[0], 56) : `<strong class="nb">${/(M|m)ost|(L|l)east/.test(at) ? at : h.val}</strong>`;
   return line(left, cap(h.does), h.under, h.k ? habitCard(d, c, h.k) : `<p>${typo(h.under)}</p>`);
 }
