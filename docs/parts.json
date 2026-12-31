@@ -1745,7 +1745,7 @@
     "scripts/chapters-test.ts"
    ],
    "bar": 1,
-   "proof": "Dec 31: the rules ran on all 492 games played through Dec 30 and every team's chapters were read by eye. Season pages of the Warriors, Pistons, Nuggets, Thunder and Bulls, the list of thirty, the block on the Pistons' page and the tile were drawn at 390 or 320 px and looked at, with the games opened. He tried a test copy on his phone, and what his recording showed was fixed.",
+   "proof": "Dec 31: the rules ran on all 492 games played through Dec 30 and every team's chapters were read by eye. Season pages of the Warriors, Pistons, Nuggets, Thunder and Bulls, the list of thirty, the block on the Pistons' page and the tile were drawn at 390 or 320 px and looked at, with the games opened. He tried a test copy on his phone, and what his recording showed was fixed. Dec 31, bug hunt: the Cup final was counted, so the Celtics' season said 25-8 and thirteen wins in a row where the standings, the rankings and home's news say 24-8 and twelve (Spurs 29-7 for 29-6); it is in no chapter now, and a test compares both records with the standings.",
    "estimates": [
     {
      "what": "A swing with no known reason can be luck: shuffled seasons give about 1.5 to 2 for the league, the real one gave 3.",
