@@ -1,7 +1,7 @@
 /** Names that open player pages (src/nametap.ts): who gets a link, who doesn't, and that nothing already tappable changes. Add each wrong link here. Run: npm run test:nametap */
 import assert from "node:assert/strict";
 import { performance } from "node:perf_hooks";
-import { goFace, hasNames, linkNames, manPage, setMen, withNames } from "../src/nametap";
+import { goFace, hasNames, linkNames, manPage, namesIn, setMen, withNames } from "../src/nametap";
 const A = (id: string, w: string) => `<a class="toman" href="/player/${id}">${w}</a>`;
 assert.equal(linkNames("<p>Stephen Curry</p>"), "<p>Stephen Curry</p>", "no list yet: plain text"); assert.equal(manPage(1, "x"), "x");
 setMen([["1", "Stephen Curry"], ["2", "Scottie Barnes"], ["3", "Harrison Barnes"], ["4", "Jaren Jackson Jr."], ["5", "De'Aaron Fox"], ["6", "Kevin Durant"], ["7", "Jalen Williams"], ["8", "Jaylin Williams"], ["9", "Luka Dončić"], ["10", "Luka Garza"], ["11", "Twin Name"], ["12", "Twin Name"], ["13", "Cooper Flagg"], ["14", "Shai Gilgeous-Alexander"]].map(([espn, name]) => ({ espn, name, pid: +espn + 100 })));
@@ -13,6 +13,8 @@ same("<p>Barnes had 30 and Flagg sat</p>", "a last name alone, nobody known on t
 assert.equal(linkNames("<p>Cooper Flagg scored. With Flagg out, Matt Flagg played.</p>"), `<p>${A("13", "Cooper Flagg")} scored. With ${A("13", "Flagg")} out, Matt Flagg played.</p>`);
 assert.equal(linkNames(`<a href="/player/6">x</a><p>KD now out</p>`), `<a href="/player/6">x</a><p>${A("6", "KD")} now out</p>`, "a link to him says he is on the page");
 assert.equal(linkNames("<p>Luka Garza</p>"), `<p>${A("10", "Luka Garza")}</p>`);
+assert.equal(linkNames("<p>Curaçao: Stephen Currÿ, Luka Doncic, Luka Dončić é</p>"), `<p>Curaçao: ${A("1", "Stephen Currÿ")}, ${A("9", "Luka Doncic")}, ${A("9", "Luka Dončić")} é</p>`, "accents don't matter, and stay as written");
+assert.deepEqual(namesIn("**Cooper Flagg leads.** De’Aaron Fox⟦3⟧ and Flagg, not Barnes. 1. **Shai Gilgeous-Alexander**: <b>"), { "Cooper Flagg": "13", "De’Aaron Fox": "5", Flagg: "13", "Shai Gilgeous-Alexander": "14" }, "the players in an answer");
 same("<p>Twin Name</p>", "two men, one name"); same("<p>Stephen Curryson and Stephen Curry-Smith</p>", "part of a longer name");
 for (const t of ["a", "button", "svg", "summary", "script", "style", "textarea"]) same(`<${t}><b>Kevin Durant</b></${t}>`, `inside <${t}>`);
 same(`<span role="button" tabindex="0"><s>Kevin Durant</s></span>`, "an injured man's name opens his card"); same(`<i data-x="Kevin Durant"></i><img alt="Kevin Durant > all">`, "inside a tag");

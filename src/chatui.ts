@@ -11,6 +11,7 @@ import type { SharedRun } from "./share";
 import { noCard, type ShareCard } from "./sharecard";
 import { picVersion, shareColors } from "./sharepic";
 import { standing } from "./playerart";
+import { LEADS } from "./shortnames";
 import { topColor } from "./app";
 import { NAME, iconPath } from "./appicon";
 import { back, esc, ICON, nav, page, topLine, typo } from "./ui";
@@ -93,8 +94,12 @@ function srcList(S){const a=Object.values(S).sort((x,y)=>x.n-y.n);if(!a.length)r
  return '<details class="srcs"><summary>Sources ('+a.length+')</summary><ul>'+a.map(s=>'<li><b>'+E(s.speaker||"Unknown")+'</b>'+(s.show&&s.show!==s.speaker?' · '+E(s.show):'')+' · '+E(short(s.date))+(s.episode?' · '+E(s.episode):'')+(s.quote?saidIn(s.quote):'')+(s.link?'<a class="open" target="_blank" rel="noopener" href="'+E(s.link)+'">'+(clock(s.link)?'Listen at '+clock(s.link):'Open')+'</a>':'')+'</li>').join("")+'</ul></details>'}
 ${CHART_JS}
 const cht=(d,h)=>{const c=$(".cht",d);if(c._h===h)return;c._h=h;c.innerHTML=h;c.classList.toggle("rk",h.includes('class="rk"'));touchCharts(c);d.paint&&d.paint()};
+// A player's name in a finished answer opens his page, as on every other page (src/nametap.ts). go: each name as written, and his number. A short name right after another capital word may be someone else: "Matt Barnes" isn't Scottie
+const LEADS=${LEADS};
+const tapNames=(el,go)=>{const L=Object.keys(go||{});if(!L.length)return;const re=new RegExp("(?<![\\p{L}\\d’'-])(?:"+L.sort((a,b)=>b.length-a.length).map(n=>n.replace(/[.*+?^$()|[\]{}\\]/g,"\\$&").replace(/['’]/g,"['’]")).join("|")+")(?![\\p{L}\\d-])","gu"),W=document.createTreeWalker(el,4),T=[];while(W.nextNode())if(!W.currentNode.parentElement.closest("a,button,svg,summary"))T.push(W.currentNode);
+ for(const t of T){const s=t.data,F=document.createDocumentFragment();let at=0;for(const m of s.matchAll(re)){const id=go[m[0]]||go[m[0].replace(/’/g,"'")]||go[m[0].replace(/'/g,"’")],b=s.slice(0,m.index);if(!id||!/\s/.test(m[0])&&(/\p{Lu}[\p{L}.'’-]*\s+$/u.test(b)&&!LEADS.test(b)))continue;const a=document.createElement("a");a.className="toman";a.href="/player/"+id;a.textContent=m[0];F.append(s.slice(at,m.index),a);at=m.index+m[0].length}if(at){F.append(s.slice(at));t.replaceWith(F)}}};
 // who the answer is about: the team's color, and the player beside the short answer (src/answertop.ts). mv = he steps in, on a page that is being read
-const cover=(d,c,mv)=>{if(!c||!d._top)return;const h=$(".qh",d),i=$(".mid i",d);if(c.team)h.dataset.t=c.team;if(c.him&&i.innerHTML!==c.him){i.innerHTML=c.him;if(mv)comeIn(i.firstChild,{opacity:0,transform:"translateY(16px)"},360)}if(c.faces)d._f=c.faces};
+const cover=(d,c,mv)=>{if(!c||!d._top)return;const h=$(".qh",d),i=$(".mid i",d);if(c.team)h.dataset.t=c.team;if(c.him&&i.innerHTML!==c.him){i.innerHTML=c.him;if(mv)comeIn(i.firstChild,{opacity:0,transform:"translateY(16px)"},360)}if(c.faces)d._f=c.faces;if(c.go)d._go=c.go};
 // Quick or Deep is said over the question from the moment it is sent (his words, Dec 30 2026: "There also isn't even info saying if this was a quick or deep question I picked, which I forgot")
 const KIND={quick:"Quick answer",deep:"Deep answer"},setKind=(d,m)=>{if(!d._kind&&KIND[m])$(".kd",d).textContent=KIND[m]};
 // r.kind: what stands there when it isn't Quick or Deep. r.back: where the arrow leads, for the question a page is about
@@ -109,7 +114,7 @@ function card(r){const d=document.createElement("div");d.className="card";
  d._top=!!r.back;const hl=$(".hl1",d),ld=$(".ld",d),rs=$(".rs",d),ch=$(".cht",d);
  d.paint=()=>{const x=opener(d._t,d._top?LONGEST:HEAD),h=x?x.h.replace(/\*+/g,""):"",t=x?x.rest:d._t,k=t.search(/^[ \t]*(?:#{1,4}\s|[-*•]\s|\d+\.\s|\|)/m),on=d._top?h:"";
   if(hl.textContent!==on)hl.textContent=on;hl.classList.toggle("lo",on.length>HEAD);ld.innerHTML=(h&&!d._top?'<p class="hl1">'+E(h)+"</p>":"")+md(k<0?t:t.slice(0,k),d._S);rs.innerHTML=k<0?"":md(t.slice(k),d._S,d._f);
-  const rk=ch.classList.contains("rk");ch.hidden=!ch.firstChild||d.classList.contains("run")&&(rk||k<0);const to=rk?rs:ld;if(to.nextSibling!==ch)to.after(ch)};
+  const rk=ch.classList.contains("rk");ch.hidden=!ch.firstChild||d.classList.contains("run")&&(rk||k<0);const to=rk?rs:ld;if(to.nextSibling!==ch)to.after(ch);if(!d.classList.contains("run"))for(const e of[hl,ld,rs])tapNames(e,d._go)};
  cover(d,r.top);d.paint();if(r.sources&&r.sources.length)$(".srcw",d).innerHTML=srcList(d._S);
  if(r.chart)cht(d,r.chart);if(r.error)$(".stat",d).textContent=r.error;
  return d}
@@ -168,7 +173,7 @@ function view(d,onDone,t0){
  const v={get done(){return done},say:s=>{say=s;show()},stop,
   err(m){stop();stat.textContent=m;stat.classList.add("warn");at.textContent=""},
   ev(e){if(done)return;
-   if(e.t==="snap"){snap=true;if(e.mode!==undefined)mode=e.mode;else if(e.quick!==undefined)mode=e.quick?"quick":"";d._t=e.text||"";if(d._t)nugOff();d._S={};(e.srcs||[]).forEach(s=>d._S[s.n]=s);d._f=e.faces;cover(d,e.cover);cht(d,e.chart||"");step(e);if(e.t0&&e.now)t0=Date.now()-(e.now-e.t0);if(e.nuggets&&e.nuggets.length&&!e.text)nug(e.nuggets);
+   if(e.t==="snap"){snap=true;if(e.mode!==undefined)mode=e.mode;else if(e.quick!==undefined)mode=e.quick?"quick":"";d._t=e.text||"";if(d._t)nugOff();d._S={};(e.srcs||[]).forEach(s=>d._S[s.n]=s);d._f=e.faces;d._go=e.names;cover(d,e.cover);cht(d,e.chart||"");step(e);if(e.t0&&e.now)t0=Date.now()-(e.now-e.t0);if(e.nuggets&&e.nuggets.length&&!e.text)nug(e.nuggets);
     if(e.run)$(".tag",d).textContent=e.run.model;
     d.paint();settle();show();snap=false;keep();if(e.final)v.ev(e.final)}
    else if(e.t==="start"){d._run=e;$(".tag",d).textContent=e.model}
@@ -180,6 +185,7 @@ function view(d,onDone,t0){
    else if(e.t==="chart")cht(d,e.d);
    else if(e.t==="cover")cover(d,e.d,1);
    else if(e.t==="face")(d._f=d._f||{})[e.n]=e.d; // it comes just before the words with his name
+   else if(e.t==="names")d._go=e.d;
    else if(e.t==="error"){v.err(e.d);if(e.code==="cap")document.querySelectorAll("[data-deeper]").forEach(b=>b.remove());else if(d._payload)retryBtn(d)}
    else if(e.t==="done"){stop();stat.textContent="";at.textContent=clockNow();const face=$(".mid i",d);if(!face.firstChild)face.className="kept";/* nobody to show: the words stay as wide as they were */d.paint();if(!calm()){d.classList.add("fin");setTimeout(()=>d.classList.remove("fin"),700)}$(".srcw",d).innerHTML=srcList(d._S);d._done=e;
     if(e.qid===e.id&&!d._who)try{localStorage.setItem("nbaLast",JSON.stringify({qid:e.qid,q:d._q,at:Math.floor(Date.now()/1000)}))}catch(x){} // the first row under the empty box
@@ -377,7 +383,7 @@ export function sharedPage(r: SharedRun, open = true, card: ShareCard = noCard(r
   const then = new Date(r.at * 1000), year = (d: Date) => d.toLocaleDateString("en-US", { year: "numeric", timeZone: "America/New_York" }), day = then.toLocaleDateString("en-US", { month: "long", day: "numeric", ...(year(then) === year(new Date()) ? {} : { year: "numeric" as const }), timeZone: "America/New_York" });
   const chart = chartOf(r.chart), him = standing(card.pid, c.jersey, 170), says = card.takes.map((t) => `<p class="ws"><b>${typo(t.says)}</b><span>${esc([t.name, showOf(t.name)].filter(Boolean).join(", "))}</span></p>`).join("");
   const top = `<section class="hero" style="background:${c.back};color:${c.ink}"><a class="lg" href="/"><img src="${iconPath(180)}" width="32" height="32" alt="">${NAME}</a><h1${q.length > 60 ? ' class="lo"' : ""}>${typo(q)}</h1>${card.a || him ? `<div class="mid">${card.a ? `<p class="sa">${typo(card.a)}</p>` : ""}${him ? `<i>${him}</i>` : ""}</div>` : ""}${says || chart ? `<div class="wc">${says ? says + (card.note ? `<p class="wn">${typo(card.note)}</p>` : "") : chart}</div>` : ""}</section>`;
-  const script = JS + `$("#one .rs").innerHTML=md(${JSON.stringify(text).replace(/</g, "\\u003c")},{},${JSON.stringify(r.top?.faces ?? null).replace(/</g, "\\u003c")});touchCharts($("main"));`;
+  const script = JS + `$("#one .rs").innerHTML=md(${JSON.stringify(text).replace(/</g, "\\u003c")},{},${JSON.stringify(r.top?.faces ?? null).replace(/</g, "\\u003c").replace(open ? /$^/ : / data-man=\\"[^"]*\\"/g, "")});${open ? `tapNames($("#one .rs"),${JSON.stringify(r.top?.go ?? {}).replace(/</g, "\\u003c")});` : ""}touchCharts($("main"));`;
   const res = page(q, `${open ? nav("ask") : ""}${top}<div id="one"${card.team ? ` style="--top:${c.back}"` : ""}><div class="ans"><div class="rs"></div></div>${says ? chart : ""}</div><p class="sub fr">Answered ${day}${shows.length ? `, from ${esc(shows.slice(0, 6).join(", "))} and season stats` : ""}.</p>${open ? `<a class="askb" href="/ask"><span>Ask your own question</span><b>${SEND}</b></a>` : ""}`, { script, css: CHART_CSS + ANSWER_CSS + SHARED_CSS + topColor(c.back),
     link: card.a || firstWords(text) || q, about: q, pic: at && { src: `${at.origin}${at.pathname}.png?v=${picVersion(card)}`, alt: q }, head: `<meta name="robots" content="noindex">` });
   res.headers.set("x-robots-tag", "noindex, nofollow"); res.headers.set("referrer-policy", "no-referrer");

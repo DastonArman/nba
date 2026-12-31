@@ -13,7 +13,9 @@ import { esc } from "./ui";
 
 export interface Man { /** ESPN's id, the one in his page's address */ espn: string; pid: number; name: string }
 interface List { by: Map<string, string>; pid: Map<number, string>; name: Map<string, string>; full: RegExp | null }
-const MARK = /['’]|&#39;/g, key = (s: string) => s.replace(MARK, "'"), src = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(MARK, "(?:['’]|&#39;)");
+/** The same text without accents, letter for letter, so a place in one is the same place in the other: ESPN writes Sengun, an answer Şengün. */
+const flat = (s: string) => s.replace(/[^\x00-\x7f]/g, (c) => { const b = c === "ı" ? "i" : c === "ł" ? "l" : c === "đ" ? "d" : c === "ø" ? "o" : c.normalize("NFD")[0]; return /[a-z]/i.test(b) ? b : c; });
+const MARK = /['’]|&#39;/g, key = (s: string) => flat(s).replace(MARK, "'"), src = (s: string) => flat(s).replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(MARK, "(?:['’]|&#39;)");
 const match = (names: string[]) => (names.length ? new RegExp(`(?<![\\p{L}\\d’'-]|&#39;)(?:${[...names].sort((a, b) => b.length - a.length).map(src).join("|")})(?![\\p{L}\\d-])`, "gu") : null);
 
 let list: List | null = null, read = 0;
@@ -61,17 +63,25 @@ function overText(html: string, fn: (text: string) => string): string {
 export function linkNames(html: string, me = ""): string {
   const l = list; if (!l?.full) return html;
   const here = new Set([...html.matchAll(/\/player\/(\d+)"/g)].map((m) => m[1])), go = (id: string, w: string) => (id === me ? w : `<a class="toman" href="${playerHref(id)}">${w}</a>`);
-  overText(html, (t) => { for (const m of t.matchAll(l.full!)) here.add(l.by.get(key(m[0]))!); return t; });
+  overText(html, (t) => { for (const m of flat(t).matchAll(l.full!)) here.add(l.by.get(key(m[0]))!); return t; });
   const men = [...here].flatMap((id) => (l.name.has(id) ? [[id, l.name.get(id)!] as const] : [])), called = shortNames(men.map((m) => m[1])), short = new Map<string, string>();
   for (const [id, n] of men) { const s = key(called.get(n)!); if (!l.by.has(s)) short.set(s, id); }
   const re = match([...l.by.keys(), ...short.keys()])!;
-  return overText(html, (t) => t.replace(re, (w: string, at: number) => {
+  const one = (t: string, at: number, w: string) => {
     const k = key(w), full = l.by.get(k); if (full) return go(full, w);
     const before = t.slice(0, at); return (/\p{Lu}[\p{L}.'’-]*\s+$/u.test(before) && !startsSentence(before)) || /^\s+(?:Jr|Sr|I{2,3}|IV)\b/.test(t.slice(at + w.length)) ? w : go(short.get(k)!, w); // "Matt Barnes" isn't Scottie
-  }));
+  };
+  return overText(html, (t) => { let out = "", at = 0; for (const m of flat(t).matchAll(re)) { const end = m.index + m[0].length; out += t.slice(at, m.index) + one(t, m.index, t.slice(m.index, end)); at = end; } return out + t.slice(at); });
 }
 
-/** Pages whose names are links: everything about basketball. Not Ask (it draws its answers on the phone), signing in or the account. */
+/** The players named in an answer, for the page that draws it on the phone (`tapNames` in src/chatui.ts): each name as written, and whose page it opens. */
+export function namesIn(text: string): Record<string, string> {
+  const out: Record<string, string> = {}, plain = esc(text.replace(/⟦[\d,]*⟧?/g, "").replace(/\*+/g, ""));
+  for (const m of linkNames(plain).matchAll(/<a class="toman" href="\/player\/(\d+)">([^<]*)<\/a>/g)) out[m[2].replace(/&#39;/g, "'")] = m[1];
+  return out;
+}
+
+/** Pages whose names are links: everything about basketball. Not Ask (it draws its answers on the phone: `namesIn`), signing in or the account. */
 const PAGES = /^\/(?:games(?:\/[\d-]+)?|game\/\d+|news(?:\/\w+)?|hurt|brief(?:\/.*)?|stats(?:\/\w+)?|award\/\w+|player\/\d+|team\/\w+|pair\/[\d-]+|item\/.+)?$/, PARTS = /^\/api\/live\/(?:board|week|game\/\d+)$/;
 export const hasNames = (path: string) => PAGES.test(path) || PARTS.test(path);
 /** The answer with its names linked. Only what is inside <main> on a whole page. */
