@@ -76,7 +76,7 @@ At the end of each line: **(script)** = code checks it on every pull request. **
 | When | What | Who |
 | --- | --- | --- |
 | Before he sees a mock, picture or card | The base principles, your page's lines, then `docs/look.md` | The thread that made it, then a fresh reader who sees only the pictures. No machine can see a mock, so this one rests on doing it |
-| Every pull request | Every **(script)** line. And the pull request's text has to say how the page was held up against this guide, or the check `standard` is red | `scripts/standard.mjs`, `look-check.mjs`, the tap checks, the tests |
+| Every pull request | Every **(script)** line. And the pull request's text has to say how the page was held up against this guide, or the check `test` is red, and nothing merges without it | `scripts/standard.mjs`, `look-check.mjs`, the tap checks, the tests |
 | Every morning | The real pages, measured and read | "Daily look for design flaws" |
 | Every morning | What he said yesterday: a rule that belongs here is added or sharpened | "Learn from Daston" |
 
