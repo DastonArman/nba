@@ -77,7 +77,7 @@ function says(k: Habit, high: boolean, first: boolean, pair: string): string {
 function under(k: Habit, n: number, avg: number): string {
   if (k === "subs") return `${r0(n)} substitutions a game. The average coach makes ${r0(avg)}.`;
   if (k === "bench") return `His bench gets ${r0(n)}% of all minutes. The average bench gets ${r0(avg)}%.`;
-  return `${k === "none" ? "Both are on the bench at once for " : k === "all" ? "No starter is on the floor for " : "All five play together for "}${w(n)} a game. The average is ${w(avg)}.`;
+  return `${k === "none" ? "Both are on the bench at once for " : k === "all" ? "All his starters sit at once for " : "All five play together for "}${w(n)} a game. The average is ${w(avg)}.`;
 }
 const Q = ["1st", "2nd", "3rd", "4th"];
 

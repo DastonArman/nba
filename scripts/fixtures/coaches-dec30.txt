@@ -1,5 +1,5 @@
 A~33.54,36.36,11.97,1.36,4.54
-S~3233~sends out five bench players at once~No starter is on the floor for 6 minutes a game. The average is 1 minute. Only Lue does it as much.
+S~3233~sends out five bench players at once~All his starters sit at once for 6 minutes a game. The average is 1 minute. Only Lue does it as much.
 S~425~changes players the most~48 substitutions a game. The average coach makes 34.
 S~3067059~keeps his starters together longest~All five play together for 17 minutes a game. The average is 12 minutes.
 S~5277133~plays his bench the most~His bench gets 43% of all minutes. The average bench gets 36%.
@@ -9,7 +9,7 @@ C~2232684~Joe Mazzulla~2~BOS~Celtics~~34~36.63,42.43,8.78,0.45,1.56~10,2,29,18,1
 C~4058088~Jordi Fernandez~17~BKN~Nets~~32~33.31,37.97,13.85,2.83,~15,13,7,5,
 C~3062~Charles Lee~30~CHA~Hornets~~30~37.22,36.76,10.28,0.92,10.23~9,15,23,12,1
 C~3233~Tiago Splitter~4~CHI~Bulls~~32~39.35,40.44,14.42,6.15,~3,3,5,1,
-h~sends out five bench players at once~No starter is on the floor for 6 minutes a game. The average is 1 minute.~The average: 1 min.~6 min~a game~
+h~sends out five bench players at once~All his starters sit at once for 6 minutes a game. The average is 1 minute.~The average: 1 min.~6 min~a game~
 h~keeps his starters together~All five play together for 14 minutes a game. The average is 12 minutes.~The average: 12 min.~14 min~a game~
 h~changes players a lot~39 substitutions a game. The average coach makes 34.~The average: 34.~39~subs a game~
 f~14~Claxton often finishes close games~He has started 8 of his 22 games.~2595516|83|Norman Powell|90;4871145|77|Josh Giddey|73;4432822|82|Isaac Okoro|68;4278067|74|Nic Claxton|62;4397189|86|Jalen Smith|59
