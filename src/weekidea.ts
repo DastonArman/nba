@@ -119,8 +119,8 @@ export const ideaFor = async (env: Env, tip: string) => read(env, ideaOn(nightOf
 
 // ---------- the pages ----------
 export const IDEA = "This week’s idea";
-const ROWS: Record<Kind, { head: string; names: string[]; /** a share or a count */ unit: string; note: [string, string] | null }> = {
-  mates: { head: "Where his teammates shoot from", names: ["At the rim", "Threes", "Long twos and floaters"], unit: "%", note: null },
+const ROWS: Record<Kind, { head: string; names: string[]; /** a share or a count */ unit: string; note: string | [string, string] }> = {
+  mates: { head: "Where his teammates shoot from", names: ["At the rim", "Threes", "Long twos and floaters"], unit: "%", note: "Share of their shots" },
   rim: { head: "Opponents at the rim", names: ["Shots", "Points"], unit: "", note: ["Per 100 possessions", "About a full game."] },
 };
 const href = (i: Idea) => `/idea/${i.week}`;
@@ -131,19 +131,19 @@ export const TILE_CSS = `.fi{display:flex;align-items:flex-end;gap:8px;box-sizin
 export function nextUp(i: Idea, f: Pick<Found, "abbr" | "seen">, games: Coming[], now: Date): { who: string; when: string; id: string; today: boolean } | null {
   const g = games.filter((x) => (x.home === f.abbr || x.away === f.abbr) && !(x.id in f.seen) && Date.parse(x.start) > +now - 3 * 3600_000 && ideaOn(nightOf(x.start), [i])).sort((a, b) => a.start.localeCompare(b.start))[0]; if (!g) return null;
   const tip = new Date(g.start), today = nightNow(tip) === nightNow(now);
-  return { who: `${g.awayNick} at ${g.homeNick}`, when: +tip <= +now ? "On now" : `${today ? "Today" : tip.toLocaleDateString("en-US", { weekday: "long", timeZone: "America/New_York" })}, ${tipET(g.start).replace(":00", "").replace(/ ET$/, "")}`, id: g.id, today };
+  return { who: `${g.awayNick} at ${g.homeNick}`, when: +tip <= +now ? "on now" : `${today ? "today" : tip.toLocaleDateString("en-US", { weekday: "long", timeZone: "America/New_York" })}, ${tipET(g.start).replace(":00", "").replace(/ ET$/, "")}`, id: g.id, today };
 }
 export function ideaBody(w: Week, games: Coming[], now: Date): string {
   const { idea: i, found: f } = w, c = heroColors(f.team), t = ROWS[i.k], next = nextUp(i, f, games, now), span = `${spanOf(f.seasons, f.season)}, through ${day(f.through)}`;
   const row = ([a, b]: Two, n: number) => `<div class="w"><span>${t.names[n]}${f.worth ? `<small>${f.worth[n].toFixed(1)} points a shot</small>` : ""}</span><b>${a}${t.unit}</b><span>${b}${t.unit}</span></div>`;
   const count = `It happened in ${f.yes} of ${f.of} games.`, over = !next && dashed(nightNow(now)) >= later(i.week, 7);
   return `<div class="ih" style="background:${c.back};color:${c.ink}">${back("/news", "News")}<small>${IDEA}</small><h1>${typo(i.title)}</h1><div><p>${typo(i.under)}</p>${standing(f.pid, c.jersey, 170)}</div></div>
-<p class="iw">${typo(i.why)}</p><h2 class="ib">${t.head}</h2>${t.note ? tapNote(t.note[0], t.head, t.note[1]) : ""}<div class="w k"><span></span><span>With him</span><span>Without him</span></div>${f.rows.map(row).join("")}<p class="iq">${span}</p>
+<p class="iw">${typo(i.why)}</p><h2 class="ib">${t.head}</h2>${typeof t.note === "string" ? `<p class="iq">${t.note}</p>` : tapNote(t.note[0], t.head, t.note[1])}<div class="w k"><span></span><span>With him</span><span>Without him</span></div>${f.rows.map(row).join("")}<p class="iq">${span}</p>
 <section class="it"><h2>${over ? "What to watch for" : "Watch for it"}</h2>${next ? `<small>${next.today ? `<a href="/game/${next.id}">${typo(next.who)}</a>` : typo(next.who)}, ${next.when}</small>` : ""}<p>${typo(i.watch)}</p>${tapNote(count, "How a game is judged", `Only games where he played and sat long enough to compare, before the game was decided. ${span}.`)}</section>`;
 }
 const IDEA_CSS = `.ih{margin:calc(-16px - env(safe-area-inset-top)) -18px 0;padding:calc(12px + env(safe-area-inset-top)) 18px 0;overflow:hidden}.ih .back{color:inherit;margin-top:0}.ih small{display:block;font-size:16px;font-weight:600}.ih h1{font-size:28px;line-height:1.14;margin:4px 0 0;letter-spacing:-.03em;text-wrap:balance}.ih>div{display:flex;align-items:flex-end;gap:4px;margin-top:8px}.ih p{flex:1;align-self:flex-start;margin:0;padding:4px 0 20px;font-size:18px;font-weight:500;line-height:1.36;text-wrap:pretty}.ih svg.st{flex:none;margin-right:-14px;display:block}
 .iw{font-size:18px;line-height:1.42;margin:20px 0 0;text-wrap:pretty}.ib{font-size:22px;margin:26px 0 6px}.w{display:grid;grid-template-columns:minmax(0,1fr) 84px 92px;align-items:center;min-height:52px;border-top:1px solid var(--line);font-size:18px}.w>:not(:first-child){text-align:center}.w>:first-child{line-height:1.22;padding:8px 0}.w small{display:block;font-size:14px;color:var(--mut);margin-top:2px}.w.k{border:0;min-height:30px;font-size:14px;color:var(--mut)}.w.k>:first-child{padding:0}.iq{font-size:14px;color:var(--mut);margin:8px 0 0}
-.it{background:var(--pale);border-radius:18px;padding:16px 16px 10px;margin-top:24px}.it h2{font-size:22px;margin:0}.it p{font-size:18px;line-height:1.4;margin:8px 0 4px;text-wrap:pretty}.it small{font-size:14px;color:var(--mut);display:block;margin-top:2px}.it small a{color:inherit;text-decoration:none}`;
+.ib+.iq{margin:0 0 4px}.it{background:var(--pale);border-radius:18px;padding:16px 16px 10px;margin-top:24px}.it h2{font-size:22px;margin:0}.it p{font-size:18px;line-height:1.4;margin:8px 0 4px;text-wrap:pretty}.it small{font-size:14px;color:var(--mut);display:block;margin-top:2px}.it small a{color:inherit;text-decoration:none}`;
 export const ideaHtml = (w: Week, games: Coming[], now: Date): Response => page(w.idea.title, `${nav("news")}${ideaBody(w, games, now)}`, { css: topColor(heroColors(w.found.team).back) + IDEA_CSS, about: w.idea.under });
 /** /idea is this week's; /idea/2026-12-28 stays where it is. */
 export async function ideaPage(env: Env, week?: string, now = new Date()): Promise<Response> {
@@ -158,8 +158,8 @@ export async function ideaPage(env: Env, week?: string, now = new Date()): Promi
 export function ideaLine(w: Week | null | undefined, g: Pick<LiveGame, "id" | "state" | "period" | "home" | "away" | "players">, out = false): string {
   if (!w || ![String(g.home.id), String(g.away.id)].includes(w.found.team)) return "";
   const { idea: i, found: f } = w, s = f.seen[g.id], him = g.players.find((p) => p.id === i.espn), sat = g.state === "pre" ? out : g.period > 1 && !him?.min; if (sat || (g.state === "post" && s === undefined)) return "";
-  const say = g.state !== "post" ? ["Watch for it", i.line, i.k === "mates" ? "His teammates get better shots with him on the floor." : "Opponents stay away from the rim with him on the floor."]
-    : !s ? ["What we said to watch for", i.line, "Too few minutes with him or without him to tell."] : [happened(s) ? "Yes, it happened" : "It didn’t happen", happened(s) ? i.yes : i.no, i.k === "mates" ? `${s[1]}% of his teammates’ shots, ${s[0]}% with him on the floor` : `${s[1]} opponents’ shots there per 100 possessions, ${s[0]} with him on the floor`];
+  const say = g.state !== "post" ? ["Watch for it", i.line, i.k === "mates" ? "Those are the worst shots, and his teammates take fewer with him." : "Opponents stay away from the rim with him on the floor."]
+    : !s ? ["What we said to watch for", i.line, "Too few minutes with him or without him to tell."] : [happened(s) ? "Yes, it happened" : "It didn’t happen", happened(s) ? i.yes : i.no, i.k === "mates" ? `${s[1]}% of his teammates’ shots without him, ${s[0]}% with him` : `${s[1]} opponents’ shots there per 100 possessions without him, ${s[0]} with him`];
   return `<div class="sec">${say[0]}</div><div class="wi">${goFace(f.pid, poster({ pid: f.pid, team: f.team }, 48, true, true))}<a href="${href(i)}"><b>${typo(say[1])}</b><small>${typo(say[2])}</small></a></div>`;
 }
 export const LINE_CSS = `.wi{display:grid;grid-template-columns:48px minmax(0,1fr);gap:12px;align-items:center;min-height:64px;padding:8px 0}.wi a{color:inherit;text-decoration:none;-webkit-tap-highlight-color:transparent}.wi a:active{opacity:.55}.wi b{display:block;font-size:16px;line-height:1.3}.wi small{display:block;text-wrap:balance;font-size:14px;line-height:1.35;color:var(--mut);margin-top:2px}`;

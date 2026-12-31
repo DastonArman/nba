@@ -10,9 +10,9 @@ export const IDEAS: Idea[] = [
     week: "2026-12-28", k: "mates", espn: "3112335",
     title: "Jokic’s teammates get better shots",
     under: "The best shots are at the rim and from three. A great passer finds both.",
-    why: "With a passer like Jokic, a defender who turns his head for a second loses his own man.",
+    why: "With a passer like Jokic, a defender who turns his head for a second loses his own man. That means a layup or an open three.",
     watch: "When Jokic sits, more of his teammates’ shots should be long twos and floaters.",
-    line: "Long twos and floaters when Jokic sits",
-    yes: "More long twos and floaters with Jokic sitting", no: "No more long twos and floaters with Jokic sitting",
+    line: "More long twos and floaters when Jokic sits",
+    yes: "More long twos and floaters when Jokic sat", no: "Not more long twos and floaters when Jokic sat",
   },
 ];

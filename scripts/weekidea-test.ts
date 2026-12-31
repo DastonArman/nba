@@ -30,7 +30,7 @@ const g = (state: string, o: any = {}): any => ({ id: "401910242", state, period
 (async () => {
   // the words
   ok(IDEAS.every((i, k) => new Date(`${i.week}T12:00:00Z`).getUTCDay() === 1 && (!k || i.week > IDEAS[k - 1].week)), "each week starts on a Monday, in order");
-  for (const i of IDEAS) for (const [k, s] of Object.entries(i)) if (!["week", "k", "espn"].includes(k)) ok(!/\d|[-–—]|'|"/.test(s) && (["title", "line", "yes", "no"].includes(k) ? s.length <= 52 && !/\.$/.test(s) : s.length <= 110 && /\.$/.test(s)), `${i.week} ${k}: no number, dash or straight quote, and it fits`, s);
+  for (const i of IDEAS) for (const [k, s] of Object.entries(i)) if (!["week", "k", "espn"].includes(k)) ok(!/\d|[-–—]|'|"/.test(s) && (["title", "line", "yes", "no"].includes(k) ? s.length <= 52 && !/\.$/.test(s) : s.length <= 130 && /\.$/.test(s)), `${i.week} ${k}: no number, dash or straight quote, and it fits`, s);
   ok(IDEAS.every((i, k) => !k || Date.parse(i.week) - Date.parse(IDEAS[k - 1].week) > 7 * 86400_000 || i.espn !== IDEAS[k - 1].espn), "not the same man two weeks in a row");
 
   // whose week it is: a day ends at 6 AM in New York
@@ -67,12 +67,12 @@ const g = (state: string, o: any = {}): any => ({ id: "401910242", state, period
   // the pages
   const now = new Date("2026-12-31T15:00:00Z"), h = await ideaHtml(W, coming, now).text(), t = text(h);
   ok(/At the rim 1\.2 points a shot 35% 26% Threes 1\.1 points a shot 47% 41% Long twos and floaters 0\.9 points a shot 18% 33%/.test(t) && t.includes("Last season and this one, through Dec 30") && t.includes("It happened in 82 of 90 games."), "the table", t.slice(-700));
-  ok(t.includes("Nuggets at Wolves , Today, 4 PM") && h.includes('href="/game/401910230"') && nextUp(idea, found, coming.slice(1), now)?.when === "Saturday, 5 PM" && nextUp(idea, found, coming.slice(3), now) === null, "the next game, only this week's", t);
+  ok(t.includes("Nuggets at Wolves , today, 4 PM") && h.includes('href="/game/401910230"') && nextUp(idea, found, coming.slice(1), now)?.when === "Saturday, 5 PM" && nextUp(idea, found, coming.slice(3), now) === null, "the next game, only this week's", t);
   ok(ideaTile(W).includes('href="/idea/2026-12-28"') && ideaTile(null) === "", "the tile"); ok(INSIDE.test("/idea") && INSIDE.test("/idea/2026-12-28") && hasNames("/idea/2026-12-28"), "opens without a reload, with its names linked");
   const seen = (v: any) => ({ ...W, found: { ...found, seen: { "401910242": v } } });
   ok(/^ ?Watch for it/.test(text(ideaLine(W, g("pre")))) && ideaLine(W, g("pre"), true) === "" && /Watch for it/.test(ideaLine(W, g("in"))) && ideaLine(W, g("in", { players: [] })) === "", "before and during, and not when he isn't playing");
   ok(ideaLine(W, g("post")) === "" && ideaLine(null, g("pre")) === "" && ideaLine(W, g("pre", { home: { id: "9" } })) === "", "nothing before the play list is in, or in another team's game");
-  ok(/Yes, it happened .*More long twos.*37% of his teammates’ shots, 23% with him/.test(text(ideaLine(seen([23, 37]), g("post")))) && /It didn’t happen .*No more long twos.*20%.*31% with him/.test(text(ideaLine(seen([31, 20]), g("post")))) && /Too few minutes/.test(ideaLine(seen(null), g("post"))), "yes, no, and can't tell");
+  ok(/Yes, it happened .*More long twos.*37% of his teammates’ shots without him, 23% with him/.test(text(ideaLine(seen([23, 37]), g("post")))) && /It didn’t happen .*Not more long twos.*20%.*31% with him/.test(text(ideaLine(seen([31, 20]), g("post")))) && /Too few minutes/.test(ideaLine(seen(null), g("post"))), "yes, no, and can't tell");
 
   const o = process.argv.indexOf("--html");
   if (o > 0) {
