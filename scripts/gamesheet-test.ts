@@ -51,7 +51,7 @@ const part = (h: string, k: string) => { const at = h.indexOf(`data-p="${k}"`), 
   // nothing was dropped: every reason, with its second half in the card
   for (const r of live.why!.rows) ok(renderGame(live).includes(r.fact.replace(/&/g, "&amp;").replace(/'/g, "&#39;")), `reason kept: ${r.fact}`);
   // each reason opens with what happened, its own team's numbers under it; never the old label
-  for (const r of live.why!.rows) ok(r.say && r.num && r.unit && r.under && !/\d/.test(r.say) && !/undefined|NaN/.test(r.say + r.num + r.under) && [r.under, r.led?.one, r.led?.two].some((u) => u && text(renderGame(live)).includes(`${r.say} ${u}`.replace(/'/g, "’"))), `opens with what happened: ${r.say}`);
+  for (const r of live.why!.rows) ok(r.say && r.num && r.unit && r.under && !/\d/.test(r.say) && !/undefined|NaN/.test(r.say + r.num + r.under) && [r.under, r.led?.one, r.led?.two, r.of && r.call ? `U${r.call.slice(1)}. ` : ""].some((u) => u && text(renderGame(live)).includes(`${r.say} ${u}`.replace(/'/g, "’"))), `opens with what happened: ${r.say}`);
   // one shape for every row: a picture, what happened, its number with what it counts (his words: "You have to say what a number is")
   { const faces = { "5037871": { pid: 467, avg: 19, gp: 27, w: 3 } }, HARPER = poster({ pid: 467, team: live.away.id }, 48, true, true), rows = [...part(renderGame(live, "", null, "", null, "", null, faces), "game").matchAll(/class="hr rr"[^]*?<\/button>/g)].map((m) => m[0]);
     ok(rows.length === live.why!.rows.length && rows.every((x) => /<img|<svg/.test(x) && /<strong>.+?<small>[a-z][^<]+<\/small><\/strong>/.test(x)), "every reason has its picture, its number and what it counts", rows.map((x) => x.replace(/<svg.*?<\/svg>/gs, "")));
