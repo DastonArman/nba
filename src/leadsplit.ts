@@ -10,7 +10,7 @@ import type { LiveGame } from "./live";
 import { luckRange } from "./livewhy";
 import { played } from "./norms";
 import { inksOf, nick } from "./rows";
-import { esc, opens, teamDot } from "./ui";
+import { esc, opens, teamDot, typo } from "./ui";
 
 /** Points, home minus away. */
 export interface LeadSplit { adjusted: number; luck: number }
@@ -42,8 +42,8 @@ function explain(g: LiveGame, s: LeadSplit | null, real: string, adj: string): s
 export function withSplit(g: LiveGame, why: string): string {
   const s = leadSplit(g); if (!s) return why;
   const w = g.why, m = g.home.score - g.away.score, lead = w?.heads[m > 0 ? "home" : "away"], head = !m ? "Why it’s tied" : lead ?? "", first = /^<div class="sec">([^<]*)<\/div>/.exec(why);
-  const own = first && (!w?.rows.length || !head || first[1] === esc(head) || first[1] === "How it was won");
-  return own ? why.replace(first[0], () => first[0] + s) : `<div class="sec">${esc(head)}</div>${s}${why}`;
+  const own = first && (!w?.rows.length || !head || first[1] === typo(head) || first[1] === "How it was won");
+  return own ? why.replace(first[0], () => first[0] + s) : `<div class="sec">${typo(head)}</div>${s}${why}`;
 }
 export const SPLIT_CSS = `.sp{all:unset;box-sizing:border-box;position:relative;display:grid;width:100%;background:var(--pale);border-radius:12px;margin:6px 0;padding:10px 12px;cursor:pointer;touch-action:manipulation}.sp:active{opacity:.55}.sp:focus-visible{outline:2px solid var(--fg)}.sp small{font-size:14px;line-height:20px;color:var(--mut)}.sp b{font-size:16px;font-weight:600;line-height:24px;white-space:nowrap;font-variant-numeric:tabular-nums}.sp .t,.sx .t{margin-right:6px}.sp em{font-style:normal}.sp .nf{margin:0;position:absolute;right:12px;bottom:10px;display:grid;place-items:center;width:17px;height:17px;border:1.3px solid;border-radius:50%;font-size:14px;line-height:1;font-weight:600;color:var(--mut)}.sp .lu{font-size:14px;line-height:20px;color:var(--fg);padding:8px 26px 0 0;margin-top:8px;border-top:2px solid #fff;grid-column:1/-1}
 .sp{grid-template-columns:auto 1fr;column-gap:12px}.sp>span:first-child{min-width:132px}.sp>span{display:flex;flex-direction:column;justify-content:space-between}.sp>span+span{border-left:2px solid #fff;padding-left:12px}

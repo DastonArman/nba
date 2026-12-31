@@ -2131,11 +2131,13 @@
     {"day": "2026-12-30", "words": "I also want more icon options for places you show just a generic team jersey rn and how we could include something else since that generic image sucks to see imo", "about": "the empty jersey beside a team's reason"},
     {"day": "2026-12-30", "words": "3. A player, or what happened (recommended) (card)", "about": "a face when one man did about a third of it"},
     {"day": "2026-12-30", "words": "The \"what happened\" icons in that mock were HORRIBLE tho to be clear", "about": "flat drawings made in code for the other rows"},
-    {"day": "2026-12-30", "words": "1. Two faces (card)", "about": "what stands there when nobody did a third of it, over drawn moments (recommended) and bars"}
+    {"day": "2026-12-30", "words": "1. Two faces (card)", "about": "what stands there when nobody did a third of it, over drawn moments (recommended) and bars"},
+    {"day": "2026-12-31", "words": "1. What to watch next (recommended) (card)", "about": "what the page adds at halftime: quiet scorers and foul trouble, over best of the first half and the quarters in rows"}
    ],
    "files": [
     "src/gamesheet.ts",
     "src/gamereasons.ts",
+    "src/halftime.ts",
     "src/leadsplit.ts",
     "src/gametabs.ts",
     "src/gameteams.ts",
@@ -2146,6 +2148,7 @@
     "/game"
    ],
    "tests": [
+    "scripts/halftime-test.ts",
     "scripts/gamesheet-test.ts",
     "scripts/norms-test.ts"
    ]
