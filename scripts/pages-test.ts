@@ -19,7 +19,7 @@ import { bestAndWorst, renderTeam, teamGameStats, teamPage, teamView } from "../
 import { placeMark, pctMark } from "../src/charts";
 import { placeOf, teamNumbers } from "../stats/src/teamnums";
 import { MARKS_V } from "../stats/src/seasonmarks";
-import { ENDS, HEADS, PLAYER, TEAM } from "../src/statnames";
+import { ENDS, HEADS, PLAYER, TEAM, unsplit } from "../src/statnames";
 import { textWidth } from "../src/charts";
 import { visitorRoutes } from "../src/visitor";
 import { INSIDE } from "../src/app";
@@ -95,7 +95,7 @@ const plain = (h: string) => h.replace(/<template>[\s\S]*?<\/template>/g, "");
   const F = renderPlayer(flagg); console.log("  Flagg:", F.replace(/<svg[\s\S]*?<\/svg>/g, "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").slice(0, 420));
   ok(F.includes(">Cooper<br>Flagg<") && F.includes('href="/team/dal"><span>Mavs<i') && plain(F).includes("Per game</span>") && [["27", "points"], ["7", "rebounds"], ["8", "assists"]].every(([x, w]) => F.includes(`aria-haspopup="dialog"><b>${x}</b> ${w}</span><template><h3>`)) && !F.split('<section class="gp"')[0].includes("at Kings") && F.includes(artPath(113, true)) && F.includes('height="262"'), "the block says who, his team and his averages, and no next game");
   const fm = flagg.seasons.at(-1)!.m, gb = goodAndBad(fm); ok(F.includes(`${placeMark(8, 255)}<span>EPM</span><small>+5.3</small></button><template><h3>EPM</h3>`) && F.includes(`${placeMark(57, 255)}<span>Def. EPM</span>`) && F.includes("of 255 players") && F.includes("his team would be about 5 points better than with an average player in his place") && F.includes("Best: Wemby +11.7") && !/NaN|undefined/.test(F), "his places by EPM, and the card behind each says what it is worth");
-  ok(gb.good.every(([x]) => F.includes(`<span>${PLAYER[x][0]}</span>${pctMark(fm.s[x]![1]!)}</button><template><h3>${PLAYER[x][0]}</h3><div class="cv">`)) && Object.values({ ...PLAYER, ...TEAM }).every((x) => x[1].endsWith(".")), "a tap on a stat's name says what it is");
+  ok(gb.good.every(([x]) => F.includes(`<span>${unsplit(PLAYER[x][0])}</span>${pctMark(fm.s[x]![1]!)}</button><template><h3>${PLAYER[x][0]}</h3><div class="cv">`)) && Object.values({ ...PLAYER, ...TEAM }).every((x) => x[1].endsWith(".")), "a tap on a stat's name says what it is");
   ok(Object.values(PLAYER).every((x) => textWidth(x[0], 16, 400) <= 112 || x[0] === PLAYER.self[0]), "a player's stat names stay on one line at 390 px, but for the one he worded himself", Object.values(PLAYER).filter((x) => textWidth(x[0], 16, 400) > 112).map((x) => x[0]));
   ok(gb.good[0][0] === "fta" && gb.good.length === 7 && gb.bad.map((x) => x[0]).join() === "tp" && F.split("Tap any number to see what it means.").length === 2 && F.indexOf("Tap any number") < F.indexOf("<h2>" + HEADS[0]) && !F.includes("Percentiles:") && F.includes("95th percentile: better than 95% of players with regular minutes."), "good at, not good at; what a percentile means is in its card and never a line on the page", gb);
   ok((["pts", "tp", "tov", "load", "made", "oreb", "dreb", "stl", "blk", "tpa", "ts"] as const).every((k) => (F.split("By season")[1].includes(pctMark(fm.s[k]![1]!)))) && gb.good.every(([k, p]) => fm.s[k]![1] === p), "the lists and the season table say the same percentile");

@@ -24,7 +24,7 @@ export function leadSplit(g: LiveGame): string {
   const by = (x: number, none = "Tied") => (x ? `${teamDot(ink[up(x)])}${n(up(x))} by ${Math.abs(x)}` : none), pts = (x: number) => `${Math.abs(x)} pts`;
   const adj = s ? by(s.adjusted, "Even") : "Too soon", luck = !s ? "Shown after about 6 minutes of play" : Math.abs(s.luck) <= 2 ? `Luck ${live ? "is" : "was"} about even` : `Luck ${live ? "is helping" : "helped"} the ${n(up(s.luck))} by ${pts(s.luck)}`;
   const row = (k: string, v: string) => `<span><small>${k}</small><b>${v}</b></span>`;
-  return opens("sp", row(NAMES[0], by(m)) + row(NAMES[1], adj) + `<em class="lu">${luck}</em>` + `<em aria-hidden="true" class="nf">i</em>`, NAMES[1], explain(g, s, by(m), adj));
+  return opens("sp", row(NAMES[0], by(m)) + row(NAMES[1].replace("luck-adjusted", '<span style="white-space:nowrap">$&</span>'), adj) + `<em class="lu">${luck}</em>` + `<em aria-hidden="true" class="nf">i</em>`, NAMES[1], explain(g, s, by(m), adj));
 }
 /** What the two margins mean and how one becomes the other, written out with this game's own numbers. */
 function explain(g: LiveGame, s: LeadSplit | null, real: string, adj: string): string {
@@ -36,7 +36,7 @@ function explain(g: LiveGame, s: LeadSplit | null, real: string, adj: string): s
   const cap = (x: string) => x[0]!.toUpperCase() + x.slice(1), lead = n(f > 0 ? "home" : "away");
   return real2 + part("Shooting luck", gap ? `${n(first)} +${gap} pt${gap === 1 ? "" : "s"}` : "Even", `Made shots, next to how often these players normally make them. ${cap(off(first))}, ${off(then)}.`)
     + part(NAMES[1], adj, `${what} The score would ${live ? "be" : "have been"} ${two(l.home, l.away)}. ${kept}`)
-    + `<p>${live ? why : why.replace("are playing", "played")}</p><p>It’s an estimate, because ${l.sd === undefined ? "it doesn't account for defense" : "it can't see how open a shot was"}. ${range === null ? "It’s too close to call who’d be ahead." : range ? `The likely range: ${lead} by ${range[0]} to ${range[1]}.` : ""}</p>`;
+    + `<p>${live ? why : why.replace("are playing", "played")}</p><p>It’s an estimate, because ${l.sd === undefined ? "it doesn’t account for defense" : "it can't see how open a shot was"}. ${range === null ? "It’s too close to call who’d be ahead." : range ? `The likely range: ${lead} by ${range[0]} to ${range[1]}.` : ""}</p>`;
 }
 /** `why` starts with its heading. The boxes go under the leader's: a list that opens with the other team's reasons gets that heading first. */
 export function withSplit(g: LiveGame, why: string): string {

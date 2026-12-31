@@ -446,7 +446,7 @@ function chartBox(g: LiveGame, view: "margin" | "wp", bands: { from: number; to:
     }
     if (best.x + 16 > played || runs.some((x) => Math.abs(x - best.x) < 20)) return ""; // no room yet: the reasons under the graphs still name the run
     runs.push(best.x); put.push([best.x, best.top, 16.5]);
-    return `<span class="an" style="left:${best.x.toFixed(1)}%;top:${best.top}px">${esc(l.text)}</span>`; }).join("") : "";
+    return `<span class="an" style="left:${best.x.toFixed(1)}%;top:${best.top}px">${esc(l.text.replace(g[l.side].abbr, nick(g[l.side])))}</span>`; }).join("") : ""; // saved with the short code: "UTAH 10-0 run" beside a graph that says Jazz
   const { lead, p } = wpNow(g), title = M ? w!.title : wpTitle(g);
   const k = `${M ? "m" : "w"}${esc(g.id)}`, hl = (y: number, o: number) => `<line x1="0" y1="${y.toFixed(1)}" x2="${W}" y2="${y.toFixed(1)}" stroke="var(--fg)" stroke-opacity="${o}" stroke-width="1" vector-effect="non-scaling-stroke"/>`, tail = xy[xy.length - 1];
   const half = (w: "u" | "d", col: string) => `<g clip-path="url(#${k}${w})"><polygon points="${area}" fill="${col}" opacity=".12"/><polyline fill="none" stroke="${col}" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke" points="${pts}"/></g>`;
@@ -460,7 +460,7 @@ const wps = (g: LiveGame) => (g.why && g.why.line.length > 1 ? g.why.line.map((q
 const wpNow = (g: LiveGame) => { const v = wps(g)[wps(g).length - 1] ?? 0.5; return { lead: v >= 0.5 ? g.home : g.away, p: Math.round(Math.max(v, 1 - v) * 100) }; };
 /** Live: where the model stands. Final: how close the loser got, by the model. */
 function wpTitle(g: LiveGame): string {
-  const nm = (s: "home" | "away") => { const t = g[s], x = who({ id: t.id, abbr: t.abbr, name: t.name, short: t.short, score: t.score }); return { n: x.n[0].toUpperCase() + x.n.slice(1), have: x.pl ? "have" : "has", ps: x.n.endsWith("s") ? "'" : "'s" }; };
+  const nm = (s: "home" | "away") => { const t = g[s], x = who({ id: t.id, abbr: t.abbr, name: t.name, short: t.short, score: t.score }); return { n: x.n[0].toUpperCase() + x.n.slice(1), have: x.pl ? "have" : "has", ps: x.n.endsWith("s") ? "’" : "’s" }; };
   if (g.state !== "post") { const { lead, p } = wpNow(g), t = nm(lead === g.home ? "home" : "away"); return p <= 52 ? "About a coin flip right now" : `${t.n} ${t.have} ${p === 8 || p === 11 || p === 18 || (p >= 80 && p < 90) ? "an" : "a"} ${p}% chance to win`; }
   const t = nm(g.home.score > g.away.score ? "away" : "home"), best = Math.round(100 * Math.max(...wps(g).map((v) => (g.home.score > g.away.score ? 1 - v : v))));
   return `${t.n}${t.ps} win chance ${best > 50 ? "peaked at" : "never topped"} ${best}%`;

@@ -202,7 +202,7 @@ export function luckRange(l: LuckScore): [number, number] | null | undefined {
   return m <= z ? null : [Math.max(1, Math.round(m - z)), Math.round(m + z)];
 }
 /** What LuckScore changes, in the words the page shows. */
-const LUCK_NOTE = "What the score would be if both teams had made threes and free throws at their usual rates. A rough estimate: it doesn't account for defense.";
+const LUCK_NOTE = "What the score would be if both teams had made threes and free throws at their usual rates. A rough estimate: it doesn’t account for defense.";
 const MODEL_NOTE = "What the score would be if every shot had been worth its usual value: who took it, from where, what kind of shot and how late in the play. Hot shooting early in a game counts for less than late, because a team that gets ahead tends to ease off. Blocked shots stay misses. Turnovers, rebounds and trips to the line stay as they happened. It can't see how open a shot was, so it comes with a range.";
 export const luckNote = (l: LuckScore) => (l.sd === undefined ? LUCK_NOTE : MODEL_NOTE);
 /**

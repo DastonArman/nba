@@ -21,8 +21,8 @@ const SAID = [
   "Almost decided: Wemby has Defensive Player almost locked up. He averages 3.6 blocks a game, and is #1 in the league in Def. EPM.",
   "Real race: Davion Mitchell leads Barnes for Most Improved. He averages 14.8 points and 8.6 assists a game, up from 9.3 and 6.5 last season.",
   "Real race: Holiday leads a three-way race for Sixth Man. He averages 13.7 points and 4.6 assists a game.",
-  "Wide open: Coach of the Year is wide open, and Iisalo leads. The Grizzlies went from #23 to #2 on offense and #27 to #4 on defense since last season.",
-  "Wide open: Clutch Player is wide open, and Luka leads. ",
+  "Wide open: Wide open, with Iisalo ahead. The Grizzlies went from #23 to #2 on offense and #27 to #4 on defense since last season.",
+  "Wide open: Wide open, with Luka ahead. ",
 ];
 (async () => {
   // the list as ESPN sent it on Dec 29: five awards, with the title and the conferences among them

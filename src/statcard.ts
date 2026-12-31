@@ -3,7 +3,7 @@
  * Daston, Dec 30 2026, passing on Deanna's words: "can we do more explaining of what metrics and numbers mean if she taps on them (things like wtf Off EPM means...)". The words are src/statnames.ts; the numbers are handed in, and nothing is worked out here but a place on the line.
  */
 import { percentColor, textWidth } from "./charts";
-import { METRIC, type Named } from "./statnames";
+import { METRIC, type Named, unsplit } from "./statnames";
 import { esc, opens } from "./ui";
 
 /** A line with the best end always on the right, so for turnovers `best` is the smaller number. */
@@ -21,7 +21,7 @@ export function scaleLine(s: Scale | null | undefined): string {
 /** Safe HTML for the slide-up card. */
 export const statCard = (means: string, s: Shown): string => `<div class="cv"><b>${esc(s.val)}</b>${s.unit ? `<small>${esc(s.unit)}</small>` : ""}${s.mark ? `<span>${s.mark}${s.of ? ` ${esc(s.of)}` : ""}</span>` : ""}</div><p>${esc(means)}</p>${scaleLine(s.scale)}${s.more ? `<p class="sm">${esc(s.more)}</p>` : ""}`;
 /** A whole row as the button: the name and its mark. */
-export const rowTap = (x: Named, mark: string, card: string): string => opens("nmb", `<span>${esc(x[0])}</span>${mark}`, esc(x[0]), card);
+export const rowTap = (x: Named, mark: string, card: string): string => opens("nmb", `<span>${unsplit(esc(x[0]))}</span>${mark}`, esc(x[0]), card);
 
 /** The small print of a percentile. The page doesn't explain it any more ("This part weird we put so often on pages", Dec 30 2026). */
 export const percentSaid = (nth: string, p: number): string => `${nth} percentile: better than ${p}% of players with regular minutes.`;
