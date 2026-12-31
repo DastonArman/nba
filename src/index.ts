@@ -94,7 +94,7 @@ import { askFacts, askTick } from "./askstart";
 import { SEEN, welcomeTick } from "./welcome";
 import { friendTick } from "./friendfill";
 import { build, emptyPage, goRows, loginPage, nav } from "./ui";
-import { FONT_PATH, fontFile } from "./font";
+import { FONT_EXT_PATH, FONT_PATH, fontFile } from "./font";
 import { appFile } from "./appicon";
 import { reportTick } from "./gamereport";
 import { storyTick } from "./gamestory";
@@ -296,6 +296,7 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
     }
 
     if (url.pathname === FONT_PATH) return fontFile();
+    if (url.pathname === FONT_EXT_PATH) return fontFile(true);
     const af = req.method === "GET" || req.method === "HEAD" ? appFile(url.pathname) ?? (await offlineFile(env, url.pathname)) : null; if (af) return af;
     if (url.pathname.startsWith("/login/face")) { const wait = await tooFast(env, "STRANGERS", await network(req, env.SESSION_SECRET)), r = wait ?? (await faceLogin(req, env, url)); if (r) return r; }
     if (url.pathname === "/login/code") { const wait = await tooFast(env, "STRANGERS", await network(req, env.SESSION_SECRET)), r = wait ?? (await codePage(req, env)); if (r) return r; }
