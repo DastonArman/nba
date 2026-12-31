@@ -200,13 +200,13 @@ export function chartSvg(c: Chart): string {
   // one team against the rest: the house drawing, for answers saved before it too. Two teams in an answer saved before Dec 29 2026 are still columns
   if (c.form === "cols" && c.pts.length > 25 && c.pts.filter((p) => p.hi).length === 1) { const name = (p: Point) => p.name ?? p.x, me = c.pts.find((p) => p.hi)!;
     return `<figure class="ch hc"><figcaption>${esc(c.title)}</figcaption><p class="chs">${esc(c.sub ?? `${(me.label ?? me.x)} of ${c.pts.length}, this season${through ? ` through ${through}` : ""}.${/Lower is better/.test(c.note ?? "") ? " Lower is better." : ""}`)}</p>${leagueStrip({ rows: c.pts.map((p) => [name(p), p.y]), me: name(me), color: c.color, signed: c.pts.some((p) => p.y < 0), label: c.title })}<div class="chn">${esc(credit)}</div></figure>`; }
-  const f = (y: number, sign = false) => `${sign && Number(y.toFixed(c.dec)) > 0 ? "+" : ""}${y.toFixed(c.dec).replace(/^-(0(\.0+)?)$/, "$1")}${c.unit}`, W = 420, A = "var(--acc,#b5541c)", M = "var(--mut,#75695a)";
-  const t = (x: number, y: number, s: string, o = "") => `<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" font-size="12" fill="${M}" ${o}>${esc(s)}</text>`;
+  const f = (y: number, sign = false) => `${sign && Number(y.toFixed(c.dec)) > 0 ? "+" : ""}${y.toFixed(c.dec).replace(/^-(0(\.0+)?)$/, "$1")}${c.unit}`, bars = c.form === "rows", W = bars ? 350 : 420, A = "var(--acc,#b5541c)", M = "var(--mut,#75695a)";
+  const t = (x: number, y: number, s: string, o = "") => `<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" font-size="${bars ? 14 : 12}" fill="${M}" ${o}>${esc(s)}</text>`;
   let H = 170, g = "";
   if (c.form === "rows") {
-    const pad = c.pts.some((p) => p.x.length > 14) ? 150 : 100, rh = c.other ? 40 : 25, max = Math.max(...c.pts.map((p) => p.y), ...(c.other?.pts.map((p) => p.y) ?? []), 1e-9), w = (y: number) => Math.max(1, (Math.max(0, y) / max) * (W - pad - 44)); H = c.pts.length * rh + 4;
+    const pad = Math.min(175, Math.round(Math.max(...c.pts.map((p) => p.x.length)) * 7.6) + 12), rh = c.other ? 44 : 30, /* names as large as the text around them */ max = Math.max(...c.pts.map((p) => p.y), ...(c.other?.pts.map((p) => p.y) ?? []), 1e-9), w = (y: number) => Math.max(1, (Math.max(0, y) / max) * (W - pad - 44)); H = c.pts.length * rh + 4;
     c.pts.forEach((p, i) => {
-      const y = i * rh + 4, o = c.other?.pts[i]; g += t(pad - 8, y + (o ? 21 : 14), p.x, 'text-anchor="end"');
+      const y = i * rh + 4, o = c.other?.pts[i]; g += t(pad - 8, y + (o ? 21 : 13), p.x, 'text-anchor="end"');
       g += `<rect x="${pad}" y="${y}" width="${w(p.y).toFixed(1)}" height="15" rx="2" fill="${A}"/>${t(pad + w(p.y) + 5, y + 12, f(p.y), 'font-weight="600"')}`;
       if (o) g += `<rect x="${pad}" y="${y + 17}" width="${w(o.y).toFixed(1)}" height="13" rx="2" fill="${M}" opacity=".4"/>${t(pad + w(o.y) + 5, y + 28, f(o.y))}`;
     });
