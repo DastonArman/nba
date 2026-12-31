@@ -27,7 +27,7 @@ SMALL, LARGE = 288, 720  # as saved: 96 px on a phone with 3 dots a pixel, and 2
 LIGHT = {"jokic", "flagg", "luka", "kessler", "franz", "lauri", "clingan", "sengun", "chet", "grayson", "huerter", "jaku", "gillespie", "spencer", "svi", "sabonis", "buzelis", "wolf", "scheierman", "podz", "merrill", "laravia", "braun", "larsson", "drobinson", "poeltl", "hartenstein", "stirtz", "hauser", "kalkbrenner", "ajgreen", "wade", "kornet", "kennard", "mamu", "strus", "hugo", "dick", "mowagner", "kolek", "huff", "bogdan", "bradensmith", "landale", "gnelson", "filipowski", "mcconnell", "nurkic", "dix", "steinbach", "carlson", "jakobig", "matkovic", "potter", "post", "topic", "zcollins", "rsheppard", "knueppel", "divincenzo", "porzingis", "krejci", "veesaar", "saunders", "penda", "barnhizer"}  # brown or fair hair: a gap in it is less dark
 PALE = {"huerter", "spencer"}  # sky inside the hair drawn nearly white
 HOLES = {"derozan", "kpj", "bones", "dort", "oubre", "vassell"}  # the same between dark braids and curls
-CROP = {"allen": (78, 22, 700)}  # drawn from farther away so his whole afro fits: closer by hand (x, y, size inside the tile)
+CROP = {}  # for a man drawn from farther away, closer by hand: name: (x, y, size inside the tile)
 def tile(n):
     a = np.asarray(Image.open(f"{SRC}big/{n}.jpg").convert("RGB")).astype(int); s = (a[..., 2] - a[..., 0] > 18) & (a[..., 2] > 200)
     top = s[:, 300:600].mean(1); y = int(np.argmax(top > .5)); left = s[60:300, :].mean(0); x = int(np.argmax(left > .5))
