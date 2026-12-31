@@ -32,7 +32,7 @@ import { COMEBACK, COMEBACK_CSS } from "./comeback";
 import { dayLine, dayWord, heroHead, HOMETOP_CSS } from "./hometop";
 import { EDGE_CSS } from "./charts";
 import { placeSheet, seasonPlaces } from "./gamesheet";
-import { BEFORE_CSS, beforeTip, pidsFor, readTired } from "./gamebefore";
+import { BEFORE_CSS, beforeTip, menFor, pidsFor, readTired } from "./gamebefore";
 import { todaysStars } from "./stars";
 import { readPeople } from "./statspage";
 import { teamsTab, TEAMS_CSS } from "./gameteams";
@@ -451,7 +451,7 @@ function chartBox(g: LiveGame, view: "margin" | "wp", bands: { from: number; to:
     }
     if (best.x + 16 > played || runs.some((x) => Math.abs(x - best.x) < 20)) return ""; // no room yet: the reasons under the graphs still name the run
     runs.push(best.x); put.push([best.x, best.top, 16.5]);
-    return `<span class="an" style="left:${best.x.toFixed(1)}%;top:${best.top}px">${esc(l.text)}</span>`; }).join("") : "";
+    return `<span class="an" style="left:${best.x.toFixed(1)}%;top:${best.top}px">${esc(l.text.replace(g[l.side].abbr, nick(g[l.side])))}</span>`; }).join("") : ""; // saved with the short code: "UTAH 10-0 run" beside a graph that says Jazz
   const { lead, p } = wpNow(g), title = M ? w!.title : wpTitle(g);
   const k = `${M ? "m" : "w"}${esc(g.id)}`, hl = (y: number, o: number) => `<line x1="0" y1="${y.toFixed(1)}" x2="${W}" y2="${y.toFixed(1)}" stroke="var(--fg)" stroke-opacity="${o}" stroke-width="1" vector-effect="non-scaling-stroke"/>`, tail = xy[xy.length - 1];
   const half = (w: "u" | "d", col: string) => `<g clip-path="url(#${k}${w})"><polygon points="${area}" fill="${col}" opacity=".12"/><polyline fill="none" stroke="${col}" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke" points="${pts}"/></g>`;
@@ -465,7 +465,7 @@ const wps = (g: LiveGame) => (g.why && g.why.line.length > 1 ? g.why.line.map((q
 const wpNow = (g: LiveGame) => { const v = wps(g)[wps(g).length - 1] ?? 0.5; return { lead: v >= 0.5 ? g.home : g.away, p: Math.round(Math.max(v, 1 - v) * 100) }; };
 /** Live: where the model stands. Final: how close the loser got, by the model. */
 function wpTitle(g: LiveGame): string {
-  const nm = (s: "home" | "away") => { const t = g[s], x = who({ id: t.id, abbr: t.abbr, name: t.name, short: t.short, score: t.score }); return { n: x.n[0].toUpperCase() + x.n.slice(1), have: x.pl ? "have" : "has", ps: x.n.endsWith("s") ? "'" : "'s" }; };
+  const nm = (s: "home" | "away") => { const t = g[s], x = who(t); return { n: x.n[0].toUpperCase() + x.n.slice(1), have: x.pl ? "have" : "has", ps: x.n.endsWith("s") ? "’" : "’s" }; };
   if (g.state !== "post") { const { lead, p } = wpNow(g), t = nm(lead === g.home ? "home" : "away"); return p <= 52 ? "About a coin flip right now" : `${t.n} ${t.have} ${p === 8 || p === 11 || p === 18 || (p >= 80 && p < 90) ? "an" : "a"} ${p}% chance to win`; }
   const t = nm(g.home.score > g.away.score ? "away" : "home"), best = Math.round(100 * Math.max(...wps(g).map((v) => (g.home.score > g.away.score ? 1 - v : v))));
   return `${t.n}${t.ps} win chance ${best > 50 ? "peaked at" : "never topped"} ${best}%`;
@@ -534,7 +534,8 @@ export function renderGame(g: LiveGame, /** before tip, its three parts; after, 
   }
   // one line, only what changes how a number is read: how fresh it is, and whose the win chance is
   const cite = `${g.state === "in" ? `Updated ${ago(g.fetchedAt)}. ` : ""}${g.baseAsOf ? `Season numbers through ${shortDay(g.baseAsOf)}. ` : ""}${g.wp.length > 1 ? "Win chance is ESPN’s. " : ""}`;
-  return `<div class="gm" data-state="${g.state}"><div class="hdr"><div class="sc${pre0 ? " pre0" : ""}">${back("/", "All games")}<div class="sr${`${nick(g.home)}${nick(g.away)}${g.home.score}${g.away.score}`.length > 18 || pre0 && `${nick(g.home)}${nick(g.away)}`.length > 13 ? " tight" : ""}">${team("away")}<div class="clk">${status}</div>${team("home")}</div></div>${tabBar()}</div>${tabPart("game", part.game)}${tabPart("teams", part.teams)}${tabPart("players", part.players)}${cite && `<p class="src">${cite}</p>`}<a class="er" href="https://www.espn.com/nba/game/_/gameId/${esc(g.id)}" rel="noopener">See it on ESPN</a>${box}</div>`;
+  const note = cite && `<p class="src">${cite}</p>`, espn = `<a class="er" href="https://www.espn.com/nba/game/_/gameId/${esc(g.id)}" rel="noopener">See it on ESPN</a>`; // before tip the page ends in one list of rows, and the note stands under it, never between two of them
+  return `<div class="gm" data-state="${g.state}"><div class="hdr"><div class="sc${pre0 ? " pre0" : ""}">${back("/", "All games")}<div class="sr${`${nick(g.home)}${nick(g.away)}${g.home.score}${g.away.score}`.length > 18 || pre0 && `${nick(g.home)}${nick(g.away)}`.length > 13 ? " tight" : ""}">${team("away")}<div class="clk">${status}</div>${team("home")}</div></div>${tabBar()}</div>${tabPart("game", part.game)}${tabPart("teams", part.teams)}${tabPart("players", part.players)}${pre0 ? espn + note : note + espn}${box}</div>`;
 }
 
 /**
@@ -688,8 +689,8 @@ async function gameView(env: Env, id: string, opts: GameOpts): Promise<{ html: s
     } else if (st?.status === "failed" && g.state !== "post") note = `<div class="src">Pregame read failed to build; live stats are unaffected.</div>`;
     if (before) {
       const p = has ? readParts(has, g, opts.visitor, costs, !!plan, hurt) : null;
-      const [seats, margin, b2b, stars, people, pids, out] = await Promise.all([places, saved, tired, stars0, people0, faces, p ? p.out : whosOut(env, g, now, costs, hurt).catch((e) => { console.warn("who's out:", e); return ""; })]);
-      const game = beforeTip(g, { margin: margin ?? null, b2b: b2b ?? null, asks: (await asks) ?? null, pids: pids ?? {}, stars: stars?.teams ?? null, best: people?.best ?? [], now: teams ?? null, tap: hurt, said: /^.+?[.!?](?=\s+[A-Z]|$)/s.exec(p?.verdict ?? "")?.[0] }, `${p?.verdict ? `<p class="pv">${esc(p.verdict)}</p>` : ""}${plan}${p?.watch ?? ""}${p?.foot ?? ""}`);
+      const [seats, margin, b2b, stars, people, pids, both, out] = await Promise.all([places, saved, tired, stars0, people0, faces, menFor(env, [g.away.id, g.home.id], seasonOf(now)).catch(caught("game page men")), p ? p.out : whosOut(env, g, now, costs, hurt).catch((e) => { console.warn("who's out:", e); return ""; })]);
+      const game = beforeTip(g, { margin: margin ?? null, b2b: b2b ?? null, asks: (await asks) ?? null, pids: pids ?? {}, stars: stars?.teams ?? null, best: people?.best ?? [], now: teams ?? null, men: both ?? null, tap: hurt, said: /^.+?[.!?](?=\s+[A-Z]|$)/s.exec(p?.verdict ?? "")?.[0] }, `${p?.verdict ? `<p class="pv">${esc(p.verdict)}</p>` : ""}${plan}${p?.watch ?? ""}${p?.foot ?? ""}`);
       return { g, html: renderGame(g, { game, teams: placeSheet(g, seats ?? null) + (p?.season ?? "") + matchup(g, (await breaks) ?? null), players: out + (p?.players ?? "") }) };
     }
     return { g, html: renderGame(g, has ? renderRead(has, g, opts.visitor, undefined, !!plan, hurt) : "", null, await boxFor(env, g, opts.fetcher ?? fetch, now), null, plan + (note === WRITING ? `<div class="src">${WRITING}</div>` : note), (await norms) ?? null, await men(g), (await looked)?.get(id)?.margin) };

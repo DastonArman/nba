@@ -204,7 +204,7 @@ export function luckRange(l: LuckScore): [number, number] | null | undefined {
   return m <= z ? null : [Math.max(1, Math.round(m - z)), Math.round(m + z)];
 }
 /** What LuckScore changes, in the words the page shows. */
-const LUCK_NOTE = "What the score would be if both teams had made threes and free throws at their usual rates. A rough estimate: it doesn't account for defense.";
+const LUCK_NOTE = "What the score would be if both teams had made threes and free throws at their usual rates. A rough estimate: it doesn’t account for defense.";
 const MODEL_NOTE = "What the score would be if every shot had been worth its usual value: who took it, from where, what kind of shot and how late in the play. Hot shooting early in a game counts for less than late, because a team that gets ahead tends to ease off. Blocked shots stay misses. Turnovers, rebounds and trips to the line stay as they happened. It can't see how open a shot was, so it comes with a range.";
 export const luckNote = (l: LuckScore) => (l.sd === undefined ? LUCK_NOTE : MODEL_NOTE);
 /**
@@ -235,11 +235,8 @@ export function luckVerdict(l: LuckScore, real: Record<HA, number>, n: Record<HA
 }
 
 /* ---------- words ---------- */
-/** "Cleveland leads" but "The Lakers lead": the two LA teams go by nickname. */
-export function who(s: WhySide): { n: string; pl: boolean } {
-  const city = (s.name.endsWith(s.short) ? s.name.slice(0, -s.short.length) : s.name.replace(/\s+\S+$/, "")).trim().replace(/ Trail$/, "");
-  return !city || /^(LA|Los Angeles)$/i.test(city) ? { n: `the ${s.short}`, pl: true } : { n: city, pl: false };
-}
+/** A team in a sentence: "the Spurs", the name the score, the graphs and the reasons use (his pick "One name", Dec 31 2026: never "San Antonio" on a page that says Spurs). */
+export const who = (s: Pick<WhySide, "short">): { n: string; pl: boolean } => ({ n: `the ${nick(s)}`, pl: true });
 const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
 const has = (w: { pl: boolean }, one: string, many: string) => (w.pl ? many : one);
 const poss = (w: { n: string }) => (w.n.endsWith("s") ? w.n + "'" : w.n + "'s");
@@ -597,7 +594,7 @@ function verdict(g: WhyInput, raw: Record<string, number>, margin: number, frac:
  */
 export function topLines(g: { state: string; home: WhySide; away: WhySide }, edges: Record<HA, string[]>, /** a finished game's biggest fact, from `bigFact`: it takes the headline and the reasons move under it */ fact: BigFact | null = null, /** how the lead got here (his pick "Yes, one headline", Dec 29 2026: one sentence, where the graph's title used to say the lead a second time) */ moved: Moved | null = null): { head: string; under: { label: string; text: string }[] } {
   const m = g.home.score - g.away.score, live = g.state === "in", L: HA = m > 0 ? "home" : "away", n = Math.abs(m), low = (x: string) => (EDGE_WORDS.test(x) ? x[0].toLowerCase() + x.slice(1) : x);
-  const said = (s: HA) => edges[s].filter((x) => !fact?.star || x !== `${fact.star.name}'s ${fact.star.pts} points`), last = (x: string) => +/ (going cold|settling) /.test(x), list = (s: HA) => said(s).slice(0, 2).sort((a, b) => last(a) - last(b)).map(low).join(" and "), line = (s: HA, label: string) => (said(s).length ? [{ label, text: cap(list(s)) }] : []);
+  const said = (s: HA) => edges[s].filter((x) => !fact?.star || x !== `${fact.star.name}'s ${fact.star.pts} points`), last = (x: string) => +/ (going cold|settling) /.test(x), list = (s: HA) => said(s).slice(0, 2).sort((a, b) => last(a) - last(b)).map((x, i, all) => { const t = `${cap(who(g[other(s)]).n)} `; return i && all[0].startsWith(t) && x.startsWith(t) ? x.slice(t.length) : low(x); }).join(" and "), line = (s: HA, label: string) => (said(s).length ? [{ label, text: cap(list(s)) }] : []);
   if (!m) return { head: `Tied game${live && moved?.side === null ? ` ${moved.mid}` : ""}`, under: (["away", "home"] as const).flatMap((s) => line(s, `What's working for ${who(g[s]).n}`)) };
   const l = who(g[L]), t = who(g[other(L)]).n, them = line(other(L), n <= 8 ? `${live ? "Keeping" : "Kept"} ${t} close` : `What${live ? "'s working" : " worked"} for ${t}`);
   if (fact && !live) return { head: fact.text, under: [...line(L, fact.side === L ? "Thanks to" : "What won it"), ...them] };

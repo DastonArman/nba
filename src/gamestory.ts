@@ -188,7 +188,7 @@ How to think
 - A team that won by a lot may simply be better or healthier. Say so when that is the reason.
 
 How to write
-- Plain, specific sentences, like a smart friend. Whole numbers, one to three per point. Compare teams on season stats by rank out of 30, written "8th of 30".
+- Plain, specific sentences, like a smart friend. Call a team by its nickname ("the Spurs"), never by its city: the rest of the page does. Whole numbers, one to three per point. Compare teams on season stats by rank out of 30, written "8th of 30".
 - State it directly. Do not report who said what. Name a coach or player as the speaker only when their own words are the evidence, at most twice. Never name a show or an analyst.
 - Every number must be in the facts at the top, exactly, and belong to the player or team you give it to. A number that only a person said in a clip is not to be used: hosts misremember them. Do not work out new numbers. Write numbers as digits.
 - At most three numbers in a reason, and never a list of stats. Lead with what happened and why; the number comes after, as the proof.

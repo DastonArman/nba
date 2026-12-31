@@ -25,7 +25,7 @@ const CSS = `
 @font-face{font-family:Wix;src:url(${FONT_PATH}) format("woff2");font-weight:400 800;font-display:swap}
 :root{color-scheme:light;--bg:#fff;--card:#fff;--fg:#0c1220;--mut:#5b6474;--body:#3a4352;--line:#e8eaee;--pale:#eef1f5;--chip:#eef1f5;--acc:#0c1220;--warn:#b3261e;--dock:63px}
 @view-transition{navigation:auto}
-*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}html{-webkit-text-size-adjust:100%}body{overflow-wrap:break-word;margin:0;background:var(--bg);color:var(--fg);font:16px/1.45 Wix,system-ui,sans-serif}body:has(>.nav){min-height:100lvh}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}html{-webkit-text-size-adjust:100%}body{overflow-wrap:break-word;text-wrap:pretty;margin:0;background:var(--bg);color:var(--fg);font:16px/1.45 Wix,system-ui,sans-serif}body:has(>.nav){min-height:100lvh}
 main{max-width:640px;margin:0 auto;padding:calc(16px + env(safe-area-inset-top)) 18px calc(var(--dock) + 24px + env(safe-area-inset-bottom))}
 h1,h2,h3{line-height:1.18;letter-spacing:-.02em;text-wrap:balance}h1{font-size:28px;font-weight:700;letter-spacing:-.03em;margin:0 0 6px}h2{font-size:22px;font-weight:700;margin:32px 0 8px}h3{font-size:18px;font-weight:600;margin:22px 0 6px}
 .sub,.meta,footer,.src{color:var(--mut);font-size:16px}.src{font-size:14px;margin-top:24px}

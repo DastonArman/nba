@@ -21,8 +21,8 @@ const SAID = [
   "Almost decided: Wemby has Defensive Player almost locked up. He averages 3.6 blocks a game, and is #1 in the league in Def. EPM.",
   "Real race: Davion Mitchell leads Barnes for Most Improved. He averages 14.8 points and 8.6 assists a game, up from 9.3 and 6.5 last season.",
   "Real race: Holiday leads a three-way race for Sixth Man. He averages 13.7 points and 4.6 assists a game.",
-  "Wide open: Coach of the Year is wide open, and Iisalo leads. The Grizzlies went from #23 to #2 on offense and #27 to #4 on defense since last season.",
-  "Wide open: Clutch Player is wide open, and Luka leads. ",
+  "Wide open: Wide open, with Iisalo ahead. The Grizzlies went from #23 to #2 on offense and #27 to #4 on defense since last season.",
+  "Wide open: Wide open, with Luka ahead. ",
 ];
 (async () => {
   // the list as ESPN sent it on Dec 29: five awards, with the title and the conferences among them
@@ -53,7 +53,7 @@ const SAID = [
 
   // what it says
   const list = text(awardList(b)); ok(list.match(/<a class="pc/g)?.length === 7 && list.includes("from US betting odds, Dec 29.") && list.includes('href="/award/mvp"') && list.includes("70%") && list.includes("<b>Victor Wembanyama</b>"), "seven posters, the day, a way in");
-  ok(!/\bOct\b|\bAug\b/.test(list), "no October in the list (his words)"); ok((list.match(/<br>Dec 23</g) ?? []).length === 1, "only a race with older odds says its day");
+  ok(!/\bOct\b|\bAug\b/.test(list), "no October in the list (his words)"); ok((list.match(/<br>As of Dec 23</g) ?? []).length === 1, "only a race with older odds says its day");
   ok(!/undefined|NaN|null/.test(list), "no holes");
   const words = (x: Awards) => x.races.map((r) => `${verdict(r)}: ${headline(r)}. ${r.why}`), W = words(b); ok(W.join("\n") === SAID.join("\n"), "each race in words, on real odds", W);
   { const n = await awardsNow(), one = (k: string) => headline(race(n, k)); ok(one("ROY") === "Acuff is pulling away for Rookie of the Year" && one("MIP") === "Davion Mitchell came from nowhere to lead Most Improved", "a favorite whose lead grew, and one nobody had in October", n.races.map((r) => `${verdict(r)}: ${headline(r)}`)); }
