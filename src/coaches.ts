@@ -16,7 +16,7 @@ import { teamNick } from "./rows";
 import { shortNames } from "./shortnames";
 
 /** Raise when the counting, the words or what is saved changes. */
-export const COACH_V = 2;
+export const COACH_V = 3;
 const KEY = "coaches:latest", MIN = 10, BOTH = 15, END = 2580, LAST = 10;
 /** ESPN's list of head coaches is saved from this day on; a man it names later starts then. */
 const LISTED = "2026-12-27";
@@ -77,7 +77,7 @@ function says(k: Habit, high: boolean, first: boolean, pair: string): string {
 function under(k: Habit, n: number, avg: number): string {
   if (k === "subs") return `${r0(n)} substitutions a game. The average coach makes ${r0(avg)}.`;
   if (k === "bench") return `His bench gets ${r0(n)}% of all minutes. The average bench gets ${r0(avg)}%.`;
-  return `${k === "none" ? "Both rest at the same time for " : k === "all" ? "No starter is on the floor for " : "All five play together for "}${w(n)} a game. The average is ${w(avg)}.`;
+  return `${k === "none" ? "Both are on the bench at once for " : k === "all" ? "No starter is on the floor for " : "All five play together for "}${w(n)} a game. The average is ${w(avg)}.`;
 }
 const Q = ["1st", "2nd", "3rd", "4th"];
 

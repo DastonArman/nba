@@ -1,6 +1,7 @@
 /**
  * Signs of good coaching: challenges won and what they gained, scoring after timeouts, and the three things Nate Duncan judges coaches on that our data can count (more shots than the opponent, hard shots for the opponent, not fouling).
  * Daston, Dec 31 2026: "I want something sm around ATOs efficiency or other markers of good coaching that Nate Duncan looks for", then "Accuracy on challenges is another, as well as maybe estimated points saved from challenges (we'd need to build model)". His pick the same day: "1. In words".
+ * EVERYTHING IS SAID IN UNITS A FAN KNOWS, AND ONLY CHALLENGES ARE THE COACH'S OWN (his words, Dec 31 2026: "a lot of these these things are not a intuitive as they are for players!", then "I want to be more nuanced and not duy attribute it to the coach like how we attribute play to a player, not AS clear a connection"). The other four (`TEAM_SIGNS`) are how his team plays: a part of their own on every page, said about the team, never a rank of the man.
  * Nate Duncan on Dunc'd On: "how horrible they traditionally have been in the possession game" (Dec 22 2026, on Brian Keefe), "giving up the right shots and then getting every defensive rebound and not fouling" (Sep 7 2026, on Charles Lee).
  *
  * TESTED Dec 31 2026 on 4,160 regular season games since 2023-24, odd against even games of a season. Real: shots against opponents' .47 to .83, how hard opponents' shots are .59 to .77, their free throws .60 to .76, how OFTEN a coach challenges .51 to .67.
@@ -64,28 +65,32 @@ export function signsIn(g: GamePlays): { team: string; row: SignRow }[] {
 
 export const SIGNS = ["ch", "ato", "extra", "hard", "ft"] as const;
 export type Sign = (typeof SIGNS)[number];
-/** ch: points gained by challenges. ato: points per 100 possessions after a timeout. extra: shots per 100 possessions more than opponents, a trip to the line counting as about one. hard: what 100 of the opponents' shots are worth from the spots they come from. ft: opponents' free throws per 100 shots. */
+export const TEAM_SIGNS = ["extra", "hard", "ft", "ato"] as const;
+/** At an average pace, so nobody looks better for playing fast. ch: points gained by challenges this season. ato: points this season above an average team on the same possessions after a timeout. extra: shots a game more than opponents, a trip to the line counting as about one. hard: points a game an average team would score less than usual on the shots his opponents take, by the spots they come from. ft: opponents' free throws a game. */
 export interface Signs { won: number; of: number; v: Record<Sign, number | null>; /** 1 = best */ place: Record<Sign, number | null> }
 /** What's printed is what's ranked, so two who read the same share a place. */
 export const asRead = (k: Sign, n: number) => (k === "extra" || k === "hard" ? Math.round(n * 10) / 10 : Math.round(n));
-export const LOW_FIRST: Record<Sign, boolean> = { ch: false, ato: false, extra: false, hard: true, ft: true };
+export const LOW_FIRST: Record<Sign, boolean> = { ch: false, ato: false, extra: false, hard: false, ft: true };
 export interface SignGame { event: string; team: string; night: string; row: SignRow }
 export type RawSigns = Omit<Signs, "place">;
-/** Each coach's signs from his own games. A coach who took over gets no place for challenges: a total over fewer games. */
+/** The two that are totals over the season: a coach who took over gets no place for them. */
+export const TOTAL: Record<Sign, boolean> = { ch: true, ato: true, extra: false, hard: false, ft: false };
+/** Each coach's signs from his own games. */
 export function signsOf(list: { id: string; team: string; since: string | null }[], games: SignGame[]): { signs: Map<string, RawSigns>; avg: SignAvg } {
   const by = new Map<string, SignGame[]>(); for (const g of games) (by.get(g.event) ?? by.set(g.event, []).get(g.event)!).push(g);
   const sum = (rows: SignRow[]) => rows.reduce((s, r) => s.map((x, i) => x + r[i]), Array<number>(WIDTH).fill(0)), all = sum(games.map((g) => g.row)), per = [0, 1, 2, 3, 4].map((z) => all[SPOT + 5 + z] / (all[SPOT + z] || 1)), poss = (r: SignRow) => r[0] + 0.44 * r[1] + r[2] - r[3], shots = (r: SignRow) => (100 * (r[0] + 0.44 * r[1])) / poss(r);
+  const n = games.length || 1, fga = all[0] / n / 100, trips = poss(all) / n / 100, afterTo = all[5] / (all[4] || 1), worthOf = (r: SignRow) => (100 * per.reduce((s, p, z) => s + p * r[SPOT + z], 0)) / (r[0] || 1), usual = worthOf(all);
   const signs = new Map(list.flatMap((c): [string, RawSigns][] => {
     const mine = games.filter((g) => g.team === c.team && (!c.since || g.night >= c.since)); if (mine.length < MIN_GAMES) return [];
     const us = sum(mine.map((g) => g.row)), them = sum(mine.flatMap((g) => by.get(g.event)!.filter((x) => x.team !== c.team).map((x) => x.row)));
-    return [[c.id, { won: us[7], of: us[6], v: { ch: us[8], ato: us[4] < MIN_ATO ? null : (100 * us[5]) / us[4], extra: shots(us) - shots(them), hard: (100 * per.reduce((s, p, z) => s + p * them[SPOT + z], 0)) / them[0], ft: (100 * them[1]) / them[0] } }]];
+    return [[c.id, { won: us[7], of: us[6], v: { ch: us[8], ato: us[4] < MIN_ATO ? null : us[5] - us[4] * afterTo, extra: (shots(us) - shots(them)) * trips, hard: (usual - worthOf(them)) * fga, ft: ((100 * them[1]) / them[0]) * fga } }]];
   }));
   const whole = list.flatMap((c) => (!c.since && signs.has(c.id) ? [signs.get(c.id)!] : [])), mean = (f: (s: RawSigns) => number) => whole.reduce((n, s) => n + f(s), 0) / (whole.length || 1);
-  return { signs, avg: { won: mean((s) => s.won), of: mean((s) => s.of), ch: mean((s) => s.v.ch!), ato: (100 * all[5]) / (all[4] || 1), extra: 0, hard: (100 * per.reduce((s, p, z) => s + p * all[SPOT + z], 0)) / (all[0] || 1), ft: (100 * all[1]) / (all[0] || 1) } };
+  return { signs, avg: { won: mean((s) => s.won), of: mean((s) => s.of), ch: mean((s) => s.v.ch!), ato: 0, extra: 0, hard: 0, ft: all[1] / n } };
 }
 export type SignAvg = Record<Sign | "won" | "of", number>;
 export function placeSigns(list: { id: string; since: string | null }[], raw: Map<string, RawSigns>): Map<string, Signs> {
-  const ranked = (k: Sign) => list.flatMap((c) => { const n = raw.get(c.id)?.v[k]; return n == null || (k === "ch" && c.since) ? [] : [{ id: c.id, n: asRead(k, n) }]; }), all = Object.fromEntries(SIGNS.map((k) => [k, ranked(k)])) as Record<Sign, ReturnType<typeof ranked>>;
+  const ranked = (k: Sign) => list.flatMap((c) => { const n = raw.get(c.id)?.v[k]; return n == null || (TOTAL[k] && c.since) ? [] : [{ id: c.id, n: asRead(k, n) }]; }), all = Object.fromEntries(SIGNS.map((k) => [k, ranked(k)])) as Record<Sign, ReturnType<typeof ranked>>;
   return new Map([...raw].map(([id, s]) => [id, { ...s, place: Object.fromEntries(SIGNS.map((k) => { const me = all[k].find((x) => x.id === id); return [k, me ? 1 + all[k].filter((x) => (LOW_FIRST[k] ? x.n < me.n : x.n > me.n)).length : null]; })) as Signs["place"] }]));
 }
 
