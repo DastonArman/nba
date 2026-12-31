@@ -41,7 +41,7 @@ export function renderTrade(p: TradePage, pending: boolean, now: Date): string {
   return `<div class="ttl">${back("/news/happened", "Back").replace("<a ", "<a data-any ")}<span class="tl2">${typo(tradeName(p))}</span><h1>${say(p.headline)}</h1>${p.question ? `<p class="tq">${say(p.question)}</p>` : ""}<p class="ts">${dealt(p.agreed, pending, now)}</p></div>
 ${went(p)}<div class="tp">${p.sides.map(block).join("")}</div>${p.sides.map(side).join("")}
 ${talk || (!p.before && lead) ? `<h2>So was it worth it?</h2><p class="tq">${lead}</p>${talk}` : ""}
-${next.length ? `<h2>What’s next</h2><p class="tq">${next.map((x) => say(x.text)).join(" ")}</p>` : ""}
+${next.length ? `<h2>What’s next</h2>${next.map((x) => `<p class="tq">${say(x.text)}</p>`).join("")}` : ""}
 <details class="td"><summary>Sources</summary><p>${p.sources.map((s) => (s.url && /^https:/.test(s.url) ? `<a href="${esc(s.url)}" target="_blank" rel="noopener">${typo(s.title)}</a>, ${typo(s.show)}, ${day(s.date)}` : `${typo(s.title)}, ${typo(s.show)}, ${day(s.date)}`)).join("<br>")}<br>Stats: PBPStats and Dunks &amp; Threes, as of ${day(et(new Date(p.asOf)).day)}.</p></details>`;
 }
 export const TRADE_CSS = `.ttl .tl2{margin-top:4px}.tl2{display:block;font-size:16px;font-weight:600}.ttl h1{font-size:28px;line-height:1.12;letter-spacing:-.02em;margin:2px 0 0;text-wrap:balance}.tq{margin:8px 0 0;font-size:16px;line-height:1.42;text-wrap:pretty}.ts{margin:8px 0 0;font-size:14px;color:var(--mut)}
