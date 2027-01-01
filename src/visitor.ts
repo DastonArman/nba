@@ -45,6 +45,7 @@ import { googleMode } from "./access";
 import { callback, googleReady, inviteCode, inviteCookie, inviteOf, SITE, standIn, standInPage, start, type GEnv } from "./google";
 import { tapRoute } from "./live";
 import { accountsMode, linkId, linkState, personById, type Person } from "./people";
+import { searchPage } from "./search";
 import { cornered, insideApp, invited, signInPage, privacyPage, withSignIn, type Out } from "./signin";
 import { build, emptyPage, goRows, loginPage, nav } from "./ui";
 
@@ -248,6 +249,7 @@ export async function visitorRoutes(req: Request, env: VEnv, ctx: ExecutionConte
   const np = partOf(path); if (np) return asVisitor(await newsPage(env, true, np));
   const td = path.match(/^\/trade\/(\d{1,9})$/); if (td) return asVisitor(await tradePage(env, td[1], true));
   if (path === "/hurt") return asVisitor(await hurtPage(env, true));
+  if (path === "/search") return asVisitor(await searchPage(env));
   if (path === "/history") {
     const before = Number(url.searchParams.get("before")) || 4e9, q = (url.searchParams.get("q") ?? "").trim().slice(0, 100), rows = v || p ? await recentQuestions(env, me.id, q, before, 30) : [];
     return asVisitor(historyPage(rows, q, rows.length === 30 ? rows[rows.length - 1].at : null, p ? "What you’ve asked." : "What you’ve asked on this device."));

@@ -29,7 +29,7 @@ import { back, emptyPage, esc, nav, opens, page, goRows } from "./ui";
 import { AWARD } from "./statnames";
 
 /** In the order of the page. `is`: how ESPN's list names it. */
-const AWARDS: { key: string; name: string; is: RegExp }[] = [
+export const AWARDS: { key: string; name: string; is: RegExp }[] = [
   { key: "MVP", name: "MVP", is: /\bMVP\b|most valuable/i }, { key: "ROY", name: "Rookie of the Year", is: /rookie/i }, { key: "DPOY", name: "Defensive Player of the Year", is: /defensive player/i },
   { key: "MIP", name: "Most Improved", is: /most improved/i }, { key: "6MOY", name: "Sixth Man", is: /sixth man|6th man/i }, { key: "COY", name: "Coach of the Year", is: /coach/i }, { key: "CLUTCH", name: "Clutch Player", is: /clutch/i },
 ];

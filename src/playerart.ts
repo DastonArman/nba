@@ -46,6 +46,13 @@ const drawn = (pid: number, jersey: string, big: boolean) => `<path d="${ART[pid
 const EMPTY = "M27 25C31 24 34 21 35 17L42 15C43 27 57 27 58 15L65 17C66 21 69 24 73 25C71 36 74 45 82 50V122H18V50C26 45 29 36 27 25Z", EMPTY_TRIM = "M27 25C29 36 26 45 18 50V56C30 50 34 37 32 23.2C30 24.4 28.5 24.8 27 25ZM73 25C71 36 74 45 82 50V56C70 50 66 37 68 23.2C70 24.4 71.5 24.8 73 25ZM42 15C43 27 57 27 58 15L63 16.3C61.5 34 38.5 34 37 16.3Z";
 const jerseyOnly = (jersey: string) => `<g transform="translate(9 11) scale(.82)"><path d="${EMPTY}" fill="${jersey}"/><path d="${EMPTY_TRIM}" fill="${trim(jersey)}"/></g>`;
 
+/** Every jersey's shape, for a page that draws faces on the phone (src/search.ts) and would be 200 KB with the shapes in it: one file, kept for good, in one unit of a hundred. "0" is the empty one. Its address changes with the drawings. */
+export const JERSEYS_PATH = `/f/jerseys-${Object.keys(ART).length}-${Object.values(ART).reduce((n, a) => n + a[0].length + a[1].length, 0)}.json`;
+const coarse = (d: string) => d.replace(/-?\d+\.\d+/g, (x) => String(Math.round(+x)));
+export const jerseysFile = (path: string): Response | null => path !== JERSEYS_PATH ? null : new Response(JSON.stringify({ 0: [EMPTY, EMPTY_TRIM], ...Object.fromEntries(Object.entries(ART).filter(([pid]) => !isVoice(+pid)).map(([pid, [a, b]]) => [pid, [coarse(a), coarse(b)]])) }), { headers: { "content-type": "application/json", "cache-control": "public, max-age=31536000, immutable" } });
+/** A team's colors as one draws a face with them: behind him, his jersey, its trim. */
+export const kitOf = (team: string): [back: string, jersey: string, trim: string] => { const [back, jersey] = POSTER_COLORS[team] ?? NO_TEAM; return [back, jersey, trim(jersey)]; };
+
 /** How many players have one. */
 export const POSTERS = Object.keys(ART).length;
 export const hasPoster = (pid: number | null | undefined) => pid != null && Object.hasOwn(ART, pid);

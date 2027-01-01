@@ -1,0 +1,45 @@
+/** One search for the whole app (src/search.ts), on the real names, injuries, games and news of Dec 31 2026, 7:21 PM ET: what comes first, and what it says. Run: npm run test:search. Add each search that finds the wrong thing. */
+import * as fs from "fs";
+process.env.TZ = "America/New_York"; // a phone in New York doesn't say ET
+import { jerseysFile, JERSEYS_PATH } from "../src/playerart";
+import { answerOf, factsFrom, SEARCH_JS, searchHtml, type FindFacts } from "../src/search";
+
+const F = JSON.parse(fs.readFileSync("scripts/fixtures/search-dec31.json", "utf8")), now = new Date(F.at), raw = (x: object = {}) => ({ ...F, played: new Set<string>(F.played), stars: new Map<number, number>(F.stars), ...x });
+let n = 0, bad = 0; const ok = (c: unknown, m: string, got?: unknown) => { n++; if (!c) { bad++; console.log("FAIL", m, got === undefined ? "" : JSON.stringify(got)); } };
+type Hit = { n: string; h: string }; const open = (d: FindFacts) => new Function("D", `${SEARCH_JS}return finder(D)`)(JSON.parse(JSON.stringify(d))) as { found: (q: string) => { tops: Hit[]; rest: Hit[]; news: Hit[] } | null; drawn: (q: string, last?: string[]) => string };
+const facts = factsFrom(raw(), now), S = open(facts), top = (q: string) => S.found(q)?.tops.map((x) => x.n).join(", ") ?? "", words = (q: string) => S.drawn(q).replace(/<svg[\s\S]*?<\/svg>/g, "").replace(/<[^>]+>/g, "|").replace(/\|+/g, "|");
+
+for (const [q, want] of Object.entries({
+  // his own, Jan 1 2027
+  Steph: "Stephen Curry", warriors: "Warriors", injuries: "Everyone who’s hurt", cade: "Cade Cunningham", "when is cade back": "Cade Cunningham", "steph and cade": "Stephen Curry, Cade Cunningham", "is steph playing tonight": "Stephen Curry",
+  curry: "Stephen Curry", "stephen curry": "Stephen Curry", "lakers injuries": "Lakers", injured: "Everyone who’s hurt", "injury report": "Everyone who’s hurt", hurt: "Everyone who’s hurt",
+  jokic: "Nikola Jokić", doncic: "Luka Dončić", sga: "Shai Gilgeous-Alexander", "gilgeous-alexander": "Shai Gilgeous-Alexander", wemby: "Victor Wembanyama", ant: "Anthony Edwards", "de'aaron": "De’Aaron Fox", lebron: "LeBron James",
+  gsw: "Warriors", okc: "Thunder", sixers: "76ers", "golden state": "Warriors", "trail blazers": "Blazers", ny: "Knicks", nets: "Nets", heat: "Heat", magic: "Magic", kings: "Kings", la: "Clippers",
+  kerr: "Steve Kerr", "steve kerr": "Steve Kerr", mvp: "MVP", awards: "Awards", rankings: "Team rankings", trades: "What happened", "next stars": "Next stars", "all star": "All-Stars", "tonight's games": "Tonight’s games", coaches: "Coaches",
+  // one letter off
+  gianis: "Giannis Antetokounmpo", cunnigham: "Cade Cunningham", wariors: "Warriors", jokci: "Nikola Jokić",
+})) { const got = top(q).normalize("NFC"), a = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, ""); ok(a(got) === a(want), `"${q}" should open on ${want}`, got); }
+ok(!top("zzzz") && /Nothing called “zzzz” here/.test(words("zzzz")) && S.drawn("zzzz").includes("/ask#ask=zzzz"), "nobody by that name: says so, and Ask is one tap away");
+ok(!S.drawn('<img src=x onerror="1">').includes("<img src=x"), "what was typed is text, never HTML");
+
+const c = words("steph and cade"); ok(c.includes("Knee. Could play Saturday|Warriors vs Nets, 8:30|"), "Steph: when he may play, and that this is his team's next game", c); ok(c.includes("Knee. Out until at least Jan 9|Will miss tomorrow vs Magic, 7:30|"), "Cade: until when, and the game he misses", c);
+ok(/Hawks|Heat|Bulls/.test(words("warriors")) === false && /\|Warriors\|17-17\|/.test(words("warriors")) && /Hurt\|[\s\S]*Stephen Curry\|Knee\. Could play Saturday\|[\s\S]*Rest of the team/.test(words("warriors")), "a team: its record, next game, who is hurt and the rest", words("warriors"));
+ok(/Not on the injury list/.test(words("jalen brunson")) && !/Not on the injury list/.test(open(factsFrom(raw({ hurt: null }), now)).drawn("jalen brunson")), "a healthy man is said to be off the list only when there is one");
+ok(!/Magic .*tonight|Out tonight/i.test(words("franz wagner")), "his team has already played tonight", words("franz wagner"));
+{ process.env.TZ = "Asia/Kolkata"; ok(open(facts).drawn("steph").includes("vs Nets, 8:30 ET"), "on a phone outside New York a time says whose it is"); process.env.TZ = "America/New_York"; }
+const live = open(factsFrom(raw(), new Date("2027-01-01T01:30:00Z"))); ok(live.drawn("heat").includes("Playing now vs Thunder") || live.drawn("heat").includes("Playing now at Thunder"), "during a game the team's card says so"); ok(/href="\/game\/\d+"/.test(live.drawn("heat")), "and leads to the game");
+for (const p of facts.players) if (p.hurt) { ok(!/undefined|NaN|null|\.\.|\. \.|\.$/.test(p.hurt.line + p.hurt.under), `${p.n}: ${p.hurt.line} / ${p.hurt.under}`); ok(p.hurt.line.length < 72, `${p.n}: short enough for his line`, p.hurt.line); }
+{ const m = { ...F.hurt.men.find((x: { name: string }) => x.name === "Cade Cunningham"), c: "Cunningham (knee) will be re-evaluated in one week.", ra: "2026-12-26T12:00:00Z" }, next = { text: "", href: null, id: "1", live: false, start: "2027-01-03T00:00:00Z", day: "Saturday", who: "vs Magic", at: "7:00" }; ok(!/miss/.test(answerOf(m, "Pistons", next, now).under), "a date before the next game never says he will miss it", answerOf(m, "Pistons", next, now)); }
+
+ok(facts.players.length === F.players.length && facts.teams.length === 30 && facts.coaches.length === 30 && facts.players.every((p) => facts.teams[p.t]), "everyone on a roster, all teams and coaches can be found");
+ok(facts.players.every((p) => S.found(p.n)!.tops[0].n === p.n || facts.players.filter((x) => x.n === p.n).length > 1), "a full name opens on that man", facts.players.filter((p) => S.found(p.n)!.tops[0].n !== p.n).map((p) => p.n));
+ok(facts.pages.every((p) => S.found(p.n)!.tops[0].h === p.h), "a page's name opens on that page", facts.pages.filter((p) => S.found(p.n)!.tops[0].h !== p.h).map((p) => [p.n, S.found(p.n)!.tops[0].n]));
+const first = S.drawn(""), again = S.drawn("", ["/player/3975", "/team/gs", "/player/0"]); ok(!first.includes("You opened") && /You opened[\s\S]*Stephen Curry[\s\S]*Warriors[\s\S]*Go to/.test(again), "before typing: what was opened last, and where to go");
+ok((S.drawn("s").match(/<image/g) ?? []).length <= 8, "few pictures for each letter: the site stops an address that asks for 100 things in 10 seconds");
+
+(async () => {
+  const h = await searchHtml(facts).text(), j = jerseysFile(JERSEYS_PATH)!, shapes = JSON.parse(await j.text()); ok(h.length < 330_000, "the page stays small", h.length); ok(facts.players.every((p) => !p.p || shapes[p.p[0]]?.length === 2) && shapes[0].length === 2 && !shapes["-1000000046"], "every drawn man has his jersey's shape in the file, and so does nobody");
+  ok(jerseysFile("/f/jerseys-1-1.json") === null && /immutable/.test(j.headers.get("cache-control")!), "only its own address, kept for good");
+  if (process.argv[2] === "--html") { fs.mkdirSync(process.argv[3] + "/f", { recursive: true }); for (const [f, q] of [["", ""], ["-player", "steph"], ["-two", "steph and cade"], ["-team", "warriors"], ["-injuries", "injuries"], ["-none", "zzzz"]]) fs.writeFileSync(`${process.argv[3]}/search${f}.html`, h.replace('id="sq"', `id="sq" value="${q}"`)); fs.writeFileSync(process.argv[3] + JERSEYS_PATH, JSON.stringify(shapes)); }
+  console.log(bad ? `${bad} of ${n} FAILED` : `${n}/${n} passed`, `page ${Math.round(h.length / 1024)} KB`); process.exit(bad ? 1 : 0);
+})();
