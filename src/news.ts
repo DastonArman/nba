@@ -26,6 +26,7 @@ import { hurtShort } from "./hurt";
 import { HURT_CARD_CSS, hurtTap } from "./hurtcard";
 import { goFace } from "./nametap";
 import { countHurt, hurtOn } from "./hurtlist";
+import { comingGames, nextFor, type Coming } from "./nextgame";
 import { backOn, pickHurt, soonest, without, withHim, type HurtNote, type HurtRow } from "./newshurt";
 import { playerHref } from "./links";
 import { hasPoster, poster } from "./playerart";
@@ -261,8 +262,8 @@ function row(r: NewsRow, visitor: boolean, page?: string): string {
   return `<li class="ns" data-at="${Date.parse(r.at)}" data-s="${r.size}">${to ? `<a class="${cls}" href="${esc(to)}">${face}</a>` : opens(cls, face, headOf(r), cardOf(r), false, "f")}</li>`;
 }
 const everyone = (all = 0) => (all ? `<a class="er" href="/hurt"><span>Everyone who’s hurt<u>${all}</u></span></a>` : "");
-function table(hurt: HurtRow[], rows: NewsRow[], visitor: boolean, now: Date, all = 0): string {
-  const tap = hurtTap(hurt.flatMap((h) => h.man ?? []), now, visitor);
+function table(hurt: HurtRow[], rows: NewsRow[], visitor: boolean, now: Date, all = 0, coming: Coming[] = []): string {
+  const tap = hurtTap(hurt.flatMap((h) => h.man ?? []), now, visitor, (t) => nextFor(coming, t, now)?.text);
   const line = (h: HurtRow) => {
     const s = rows.find((r) => r.id === h.story), inside = `${poster({ pid: h.pid, team: h.team }, 40, true, true)}<b>${typo(h.name)}${h.what ? `<small>${typo(h.what[0].toUpperCase() + h.what.slice(1))}</small>` : ""}</b><span>${esc(h.back)}</span><i>${h.rec}${h.rec && h.on ? `<small>${h.on} with</small>` : ""}</i>`;
     // the injury first, whoever he is; a story about him adds its line and its article
@@ -293,9 +294,9 @@ export function renderFront(d: News, now: Date, brief: Partial<BriefNews> = {}, 
 export const PARTS = { happened: "What happened", hurt: "Who’s hurt", said: "What players said" } as const;
 export type Part = keyof typeof PARTS;
 export const partOf = (path: string): Part | null => { const p = /^\/news\/(\w+)$/.exec(path)?.[1]; return p && Object.hasOwn(PARTS, p) ? (p as Part) : null; };
-export function renderPart(part: Part, d: News, now: Date, visitor: boolean, brief: Partial<BriefNews> = {}): string {
+export function renderPart(part: Part, d: News, now: Date, visitor: boolean, brief: Partial<BriefNews> = {}, coming: Coming[] = []): string {
   const top = `${back("/news", "News")}<h1>${PARTS[part]}</h1>`;
-  if (part === "hurt") return `${top}${table(d.hurt ?? [], d.rows, visitor, now, d.all) || `<p class="sub">Nobody in the news is hurt right now.</p>${everyone(d.all)}`}`;
+  if (part === "hurt") return `${top}${table(d.hurt ?? [], d.rows, visitor, now, d.all, coming) || `<p class="sub">Nobody in the news is hurt right now.</p>${everyone(d.all)}`}`;
   // What players said this morning (src/pquotes.ts), drawn by src/pressquotes.ts. Each is a sentence or two with a link to its article, so a visitor sees them too
   if (part === "said") return `${top}${d.quotes?.length ? `<section id="qs">${pressQuotes(d.quotes)}</section>` : `<p class="sub">Nothing worth repeating today.</p>`}`;
   const { rows, own, extra } = storiesOf(d, now, brief), big = extra ? `<li class="ns" data-at="${extra.at}" data-s="${TOP - 1}"><a class="nr" href="${esc(extra.href)}"><span class="nx"><span class="nh">${typo(extra.head)}</span>${extra.why ? `<span class="nf">${typo(extra.why)}</span>` : ""}</span></a></li>` : "";
@@ -320,7 +321,7 @@ const FRONT_JS = `try{${since("newsFront", "newsSeen")}if(from)document.querySel
 const LIST_JS = `{const L=document.getElementById("nl");try{${since("newsSeen")}
 if(from&&L){const S=[...L.children],old=s=>s.classList.contains("old");S.forEach(s=>s.classList.toggle("old",+s.dataset.at<=from));if(!S.every(old))L.replaceChildren(...S.filter(s=>!old(s)).sort((a,b)=>b.dataset.s-a.dataset.s||b.dataset.at-a.dataset.at),...S.filter(old));else S.forEach(s=>s.classList.remove("old"))}}catch(e){}}`;
 
-export const newsHtml = (d: News, now: Date, visitor: boolean, brief?: Partial<BriefNews>, part: Part | null = null, idea = ""): Response => part
-  ? page(PARTS[part], `${nav("news")}${renderPart(part, d, now, visitor, brief)}`, { css: CSS + (part === "hurt" ? HURT_CARD_CSS : part === "said" ? PRESS_CSS : ""), ...(part === "happened" ? { script: LIST_JS } : {}) })
+export const newsHtml = (d: News, now: Date, visitor: boolean, brief?: Partial<BriefNews>, part: Part | null = null, idea = "", coming: Coming[] = []): Response => part
+  ? page(PARTS[part], `${nav("news")}${renderPart(part, d, now, visitor, brief, coming)}`, { css: CSS + (part === "hurt" ? HURT_CARD_CSS : part === "said" ? PRESS_CSS : ""), ...(part === "happened" ? { script: LIST_JS } : {}) })
   : page("News", `${nav("news")}${renderFront(d, now, brief, idea)}`, { css: CSS + MISSED_CSS + FRONT_CSS + (idea ? TILE_CSS : ""), script: FRONT_JS });
-export const newsPage = async (env: Env, visitor: boolean, part: Part | null = null, now = new Date()): Promise<Response> => { const [d, brief, idea] = await Promise.all([savedNews(env), part === "hurt" || part === "said" ? undefined : briefNews(env, now), part ? undefined : readIdea(env, now).catch(caught("news week idea"))]); return newsHtml(d, now, visitor, brief, part, ideaTile(idea ?? null)); };
+export const newsPage = async (env: Env, visitor: boolean, part: Part | null = null, now = new Date()): Promise<Response> => { const [d, brief, idea, coming] = await Promise.all([savedNews(env), part === "hurt" || part === "said" ? undefined : briefNews(env, now), part ? undefined : readIdea(env, now).catch(caught("news week idea")), part === "hurt" ? comingGames(env, now).catch(caught("news next games")) : undefined]); return newsHtml(d, now, visitor, brief, part, ideaTile(idea ?? null), coming ?? []); };
