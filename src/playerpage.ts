@@ -167,7 +167,7 @@ export function renderPlayer(v: PlayerView): string {
   const e = m?.epm, asOf = e && /^\d{4}-\d\d-\d\d$/.test(e.asOf) ? day(e.asOf) : "";
   const places = e ? ratingBox(([["epm", e.tot], ["oepm", e.off], ["depm", e.def]] as const).map(([k, x], i) => [x.place, METRIC[k][0], signed(x.v), [METRIC[k][0], epmCard(k, x.v, signed(x.v), placeMark(x.place, e.of), e.of, asOf, who, v.ends?.[i], placeP(x.place, e.of), signed) + (!i && x.place < Math.min(e.off.place, e.def.place) && x.place <= e.of / 2 ? `<p>Few players are good on both offense and defense, so he ranks higher overall than in either one.</p>` : "")]]), e.of) : "";
   const l = L?.regular ? goodAndBad(L) : null, mark = (x: [MarkKey, number][]) => x.map(([k, p]) => rowTap(PLAYER[k], pctMark(p), statCard(PLAYER[k][1], shown(k, L!.s[k]!, late ? {} : v.cuts, who))));
-  const lists = l && (l.good.length || l.bad.length) ? twoLists([HEADS[0], mark(l.good)], [HEADS[1], mark(l.bad)]) : m && !m.regular ? `<p>He hasn’t played enough this season to rank.</p>` : "";
+  const lists = l && (l.good.length || l.bad.length) ? twoLists([HEADS[0], mark(l.good)], [HEADS[1], mark(l.bad)], "Percentile") : m && !m.regular ? `<p>He hasn’t played enough this season to rank.</p>` : "";
   // while seasons are being worked out again (MARKS_V raised), a saved mark can lack its rate: every number stays per game, as saved, until all of his are in
   const rated = v.seasons.every((s) => STATS.some(([k]) => (s.m.s[k]?.length ?? 0) > 2));
   const cols = v.seasons.every((s) => s.m.s.load) ? COLUMNS : BEFORE;
