@@ -4,7 +4,8 @@
  * 78 of the 127 at 2.5 or more were All-Stars, and 1 of the 501 under 0.5 was. As many players reach each level every year (4 to 5, 11 to 14, 30 to 35), so a level means the same in each season.
  * EPM gets no award words: it counts this season alone, and for a few men the two would disagree by two levels on one page (3 of 257; Derrick White was #12 by EPM and a strong role player here). It keeps its place. Awards say nothing about one end of the floor, so offense and defense have plain words that say what the colors say: the top ten, then the league in fifths.
  */
-export const LEVELS = [["MVP", "MVP level"], ["All-NBA", "All-NBA level"], ["All-Star", "All-Star level"], ["Strong role", "Strong role player"], ["Rotation", "Rotation player"], ["Deep bench", "Deep bench"]] as const;
+/** Beside the graph, and in a sentence. Whole words in both, never "Strong role" (Daston, Jan 1 2027: "Don't just say "strong role" lol"). */
+export const LEVELS = [["MVP", "MVP level"], ["All-NBA", "All-NBA level"], ["All-Star", "All-Star level"], ["Strong role player", "Strong role player"], ["Rotation player", "Rotation player"], ["Deep bench player", "Deep bench player"]] as const;
 export const ENDS = [["Elite", "Elite"], ["Great", "Great"], ["Above average", "Above average"], ["Average", "Average"], ["Below average", "Below average"], ["Weak", "Weak"]] as const;
 export type End = "all" | "off" | "def";
 export const CUTS: Record<End, number[]> = { all: [5.5, 4, 2.5, 0.5, -1], off: [4, 1.5, 0.5, -0.2, -1.1], def: [2.2, 0.9, 0.3, -0.3, -0.9] };
@@ -31,5 +32,5 @@ export function careerTale(v: (number | null)[], seasons: { y: string; age: numb
   const r = from(now); if (best === now && r > 0 && r < last) return cap(`${low(now)}${on} ${since(r)}`);
   if (L.every((x) => x === now)) return cap(`${low(now)}${on} his whole career`);
   for (const k of [now, now + 1]) { const i = from(k); if (k > (end === "all" ? 4 : 2)) break; if (!i) return cap(`${low(k)} or better${on} his whole career`); if (last - i >= 2) return cap(`${low(k)} or better${on} ${since(i)}`); }
-  let p = last; while (p > 0 && L[p] === now) p--; const was = L[p]; return cap(`${low(now)}${on} now, ${was > now ? "up" : "down"} from ${end === "all" && (was === 3 || was === 4) ? "a " : end === "all" && was === 5 ? "the " : ""}${low(was)}`);
+  let p = last; while (p > 0 && L[p] === now) p--; const was = L[p]; return cap(`${low(now)}${on} now, ${was > now ? "up" : "down"} from ${end === "all" && was > 2 ? "a " : ""}${low(was)}`);
 }
