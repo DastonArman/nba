@@ -1166,9 +1166,10 @@
    "kind": "page",
    "state": "meets",
    "bar": 3, "exceptions": [{"line": "B1", "why": "The lists come before any analysis: it is a tool for looking things up. Teams says what the injuries cost each team", "whose": "his words", "day": "2026-12-31"}],
-   "proof": "Jan 1, two views, drawn on the real report of Dec 31 at 320 and 390 px and read cold: Players by when they may be back, with healthy men found in search, and Teams with faces that slide (tested: groups, order, a checkup is no return date). Dec 31, a row opened in full also says when his team plays next (tested). Dec 31, nobody is \"Out tonight\" any more once his team's game is over (tested). Dec 31, a tap on a row opens the injury under it instead of a card over the page (his picks, src/tapopen.ts); tried at 390 px in Chromium. Dec 31, held up against docs/standard.md: the first two screens drawn at 390 px and looked at by a thread that did not build it. Dec 31, opens with search, one line on the team that misses most, then the stars (his pick \"1. Names right away\", which ended the five stories of that morning), drawn on that day's real injury report at 320 and 390 px.",
+   "proof": "Jan 1, Season: all thirty teams in one graph, counted on every game through Dec 30 (16 tests) and every team drawn at 320 and 390 px with no words over each other, read cold. Jan 1, two views, drawn on the real report of Dec 31 at 320 and 390 px and read cold: Players by when they may be back, with healthy men found in search, and Teams with faces that slide (tested: groups, order, a checkup is no return date). Dec 31, a row opened in full also says when his team plays next (tested). Dec 31, nobody is \"Out tonight\" any more once his team's game is over (tested). Dec 31, a tap on a row opens the injury under it instead of a card over the page (his picks, src/tapopen.ts); tried at 390 px in Chromium. Dec 31, held up against docs/standard.md: the first two screens drawn at 390 px and looked at by a thread that did not build it. Dec 31, opens with search, one line on the team that misses most, then the stars (his pick \"1. Names right away\", which ended the five stories of that morning), drawn on that day's real injury report at 320 and 390 px.",
    "checked": "2027-01-01",
    "estimates": [
+    {"what": "Season: wins lost next to an average team come from each man's EPM and DARKO today, and nights off count as missed games", "since": "2027-01-01", "ends": "Counted from injury reports once a whole season of them is saved"},
     {
      "what": "\"Within a month\" counts the earliest date a note gives; \"weeks\" with no number counts as a month",
      "since": "2026-12-29",
@@ -1176,9 +1177,11 @@
     }
    ],
    "daston": [
+    {"day": "2027-01-01", "words": "I don't want just a bunch of straight lines for each team, that's not that helpful differentiator and doesn't put into relative context well", "about": "Season, before he picked all teams in one graph"},
+    {"day": "2027-01-01", "words": "I don't like creating distinct buckets of time frames that you distinctly color as chunks, I prefer continuous", "about": "Season: one line over time"},
     {"day": "2027-01-01", "words": "But iterate on faces per team, it needs lots of small polish wins", "about": "Teams; after that round he picked \"2. Big faces you slide\" (card)"},
     {"day": "2027-01-01", "words": "1. List by when (card)", "about": "Players; he wasn't sure a view of return dates was needed, so it is gone"},
-    {"day": "2027-01-01", "words": "For season, 2+3 and keep playing with those ideas to make it clear which teams have been hit worse by injury", "about": "the third view, not built yet: his pick is open"},
+    {"day": "2027-01-01", "words": "For season, 2+3 and keep playing with those ideas to make it clear which teams have been hit worse by injury", "about": "the third view: then \"3. Wins adding up\" and \"1. All teams, one graph\" (cards)"},
     {"day": "2026-12-31", "words": "Injuries page doesn't need stories because it should be utilitarian tool for understanding the day to day injuries", "about": "what the page is for: injured stars, looking up anyone, each team's injuries, which teams lose the most; mocks of that come next"},
     {"day": "2026-12-31", "words": "1. Names right away (card)", "about": "how the page opens"},
     {"day": "2026-12-31", "words": "But I do see how injuries doesn't perfectly fit into either news or stats really. It's an imperfect compromise", "about": "his pick \"2. News only\" for where the page is opened from"},
@@ -1218,7 +1221,7 @@
    "files": [
     "src/hurtlist.ts",
     "src/hurtcard.ts",
-    "src/hurtteams.ts"
+    "src/hurtteams.ts", "src/hurtseason.ts", "src/hurtseasonview.ts"
    ],
    "pages": [
     "/hurt"
