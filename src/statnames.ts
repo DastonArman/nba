@@ -39,7 +39,7 @@ export const TEAM = {
   shots100: [SHOTS, "How many tries to score they get for every 100 times they have the ball. Getting their own misses back adds tries, turnovers take them away. A trip to the line counts as about one."], oshots100: [OPP(SHOTS), "How many tries to score opponents get for every 100 times they have the ball. A trip to the line counts as about one. Lower is better."],
 } as const satisfies Record<TeamKey, Named>;
 
-/** The ratings that carry a name of their own, always called by it (Daston, Dec 29 2026: "I also want to more clearly mark DARKO or EPM or whatever as what they are (ie DARKO not "Overall" or something)"). Never "impact" or "one model" in its place. The box on top of a player's page says Overall, Offense and Defense with EPM beside the number (`ratingBox` in src/posterpage.ts, his pick, Jan 1 2027). */
+/** The ratings that carry a name of their own, always called by it (Daston, Dec 29 2026: "I also want to more clearly mark DARKO or EPM or whatever as what they are (ie DARKO not "Overall" or something)"). Never "impact" or "one model" in its place. The box on top of a player's page, Best players and the graph under a ranking in Ask say Overall, Offense and Defense with EPM beside the number (`ratingBox` in src/posterpage.ts, his pick, Jan 1 2027). */
 const EPM = (side = "") => `Points his team gains${side} over a whole game with him in place of an average player. It counts what he does himself and how his team does with him on the floor. Short for Estimated Plus-Minus, from Dunks & Threes.`, DPM = "An estimate of how many points he adds over a whole game right now, compared with an average player";
 export const METRIC = {
   epm: ["EPM", EPM()], oepm: ["Off. EPM", EPM(" on offense")], depm: ["Def. EPM", EPM(" on defense")],
@@ -80,7 +80,8 @@ export const BOX = { Min: ["Min", "Minutes he played."], Pts: ["Pts", "Points he
 /** Two teammates with and without each other: the rows of their page (src/pairpage.ts) and the lists of With and without. */
 export const PAIR = { pts: ["Points", "Points he scores in a full game, about 36 minutes."], load: ["Off. load", "Share of the offense that runs through him: shots, set-ups and turnovers."], fga: ["Shots", "Shots he takes in a full game, about 36 minutes, made or missed."], fta: ["FTA", "Free throws he takes in a full game, about 36 minutes, made or missed."], ast: ["Assists", "Passes that led straight to a basket, in a full game of about 36 minutes."] } as const satisfies Record<string, Named>;
 /** What a table's numbers are, over one line under its headings, once it is sorted by one: a tap there sorts, so it can't open a card. */
-export const SORTED = { epm: "Points a player adds over a whole game, compared with an average player.", oepm: "Points a player adds on offense over a whole game, compared with an average player.", depm: "Points a player saves on defense over a whole game, compared with an average player." } as const;
+const SORT = (name: string, does: string) => (of: number) => `His place among ${of} players. Under it, his ${name}: points he ${does} over a whole game.`;
+export const SORTED = { epm: SORT("EPM", "adds"), oepm: SORT("Off. EPM", "adds on offense"), depm: SORT("Def. EPM", "saves on defense") };
 /** The one sign that a page's numbers open a card (his pick "1. One line on top", Dec 30 2026, over a small "i" beside the hard names and over plain words under them): once a page, above the first numbers. */
 export const TAP_LINE = `<p class="tap">Tap any number to see what it means.</p>`;
 /** A heading in a table that opens its card. Goes with HEAD_CSS. */

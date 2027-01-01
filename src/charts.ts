@@ -267,9 +267,7 @@ export const numMark = (text: string, p: number): string => `<b class="pl"${behi
 /** Which of the five steps a place gets, for a script that draws one itself (a rank inside a sentence, src/chatui.ts). */
 export const placeStep = (n: number, of = 30): number => stepOf(placeP(n, of));
 export const placeMark = (n: number, of = 30): string => { const p = placeP(n, of); return `<b class="pl"${behind(p)}>#${n}</b>`; };
-/** A real number on the color of its place: the table of players' EPM (Stats), as on Dunks & Threes. */
-export const valueMark = (text: string, n: number, of: number): string => shareMark(text, Math.round((100 * (of - n)) / Math.max(1, of - 1)));
-/** The same, on the color of a percentile. */
+/** A real number on the color of a percentile. */
 export const shareMark = (text: string, p: number): string => `<em${behind(p)}>${text}</em>`;
 /** A number that is on a color only when it is among the best or the worst fifth, and plain otherwise: a game's numbers (`standing` in src/norms.ts), where most of a page is normal and should look it. */
 export const edgeMark = (text: string, p: number | null): string => (p === null || (p >= 20 && p < 80) ? text : `<em class="cx"${behind(p)}>${text}</em>`);
