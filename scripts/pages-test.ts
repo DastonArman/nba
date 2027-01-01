@@ -11,7 +11,7 @@ import { boxGames, playerGames, teamGames } from "../src/gamelog";
 import { nextFor, nextTick, type Coming } from "../src/nextgame";
 import { ageIn, gameStats, goodAndBad, playerPage, starPage, playerView, renderPlayer, shown, tradedFrom } from "../src/playerpage";
 import type { Known } from "../src/whoishe";
-import { careerTale, endWord, levelOf } from "../src/levels";
+import { careerTale, endWord, levelOf, pctWord } from "../src/levels";
 import { epmSaid, scaleLine } from "../src/statcard";
 import { artPath, heroColors } from "../src/playerart";
 import { ART } from "../src/playerart.data";
@@ -21,7 +21,7 @@ import { pairPage } from "../src/pairpage";
 import { isReal, type Pairs } from "../src/pairs";
 import { POSTER_CSS } from "../src/posterpage";
 import { bestAndWorst, renderTeam, teamGameStats, teamPage, teamView, whyPage } from "../src/teampage";
-import { placeMark, pctMark } from "../src/charts";
+import { placeMark, placeP, pctMark } from "../src/charts";
 import { placeOf, teamNumbers } from "../stats/src/teamnums";
 import { MARKS_V } from "../stats/src/seasonmarks";
 import { ENDS, HEADS, PLAYER, TEAM, unsplit } from "../src/statnames";
@@ -102,10 +102,10 @@ const plain = (h: string) => h.replace(/<template>[\s\S]*?<\/template>/g, "");
   ok(flagg.games.length === log.games.length && flagg.games.every((g, i) => g.line.pts === log.games[i].pts && g.night === log.games[i].night), "his page and his trend chart count the same games", [flagg.games.length, log.games.length]);
   const F = renderPlayer({ ...flagg, why: null }); /* the page of a man without a poster (src/starwhy.ts); his own is tested below */ console.log("  Flagg:", F.replace(/<svg[\s\S]*?<\/svg>/g, "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").slice(0, 420));
   ok(F.includes(">Cooper<br>Flagg<") && F.includes('href="/team/dal"><span>Mavs<i') && plain(F).includes("Per game</span>") && [["27", "points"], ["7", "rebounds"], ["8", "assists"]].every(([x, w]) => F.includes(`aria-haspopup="dialog"><b>${x}</b> ${w}</span><template><h3>`)) && !F.split('<section class="gp"')[0].includes("at Kings") && F.includes(artPath(113, true)) && F.includes('height="214"') && F.includes('<span class="say">'), "the block says who, his team and his averages, and no next game");
-  const fm = flagg.seasons.at(-1)!.m, gb = goodAndBad(fm); ok(F.includes(`${placeMark(8, 255)}<span>Overall<small>of 255 players</small></span><em>+5.3<small>EPM</small></em></button><template><h3>EPM</h3>`) && F.includes(`${placeMark(57, 255)}<span>Defense</span><small>Above average</small></button><template><h3>Def. EPM</h3>`) && F.indexOf(">Overall<") < F.indexOf("Made up of") && F.includes("of 255 players") && F.includes("his team would be about 5 points better than with an average player in his place") && F.includes("Best: Wemby +11.7") && !/NaN|undefined/.test(F), "his places by EPM, and the card behind each says what it is worth");
+  const fm = flagg.seasons.at(-1)!.m, gb = goodAndBad(fm); ok(F.includes(`${placeMark(8, 255)}<span>Overall<small>of 255 players</small></span><em>+5.3<small>EPM</small></em></button><template><h3>EPM</h3>`) && F.includes(`${placeMark(57, 255)}<span>Defense</span><small>Good</small></button><template><h3>Def. EPM</h3>`) && F.indexOf(">Overall<") < F.indexOf("Made up of") && F.includes("of 255 players") && F.includes("his team would be about 5 points better than with an average player in his place") && F.includes("Best: Wemby +11.7") && !/NaN|undefined/.test(F), "his places by EPM, and the card behind each says what it is worth");
   ok(gb.good.every(([x]) => F.includes(`<span>${unsplit(PLAYER[x][0])}</span>${pctMark(fm.s[x]![1]!)}</button><template><h3>${PLAYER[x][0]}</h3><div class="cv">`)) && Object.values({ ...PLAYER, ...TEAM }).every((x) => x[1].endsWith(".")), "a tap on a stat's name says what it is");
   ok(Object.values(PLAYER).every((x) => textWidth(x[0], 16, 400) <= 112 || x[0] === PLAYER.self[0]), "a player's stat names stay on one line at 390 px, but for the one he worded himself", Object.values(PLAYER).filter((x) => textWidth(x[0], 16, 400) > 112).map((x) => x[0]));
-  ok(gb.good[0][0] === "fta" && gb.good.length === 7 && gb.bad.map((x) => x[0]).join() === "tp" && F.split("Tap any number to see what it means.").length === 2 && F.indexOf("Tap any number") < F.indexOf("<h2>" + HEADS[0]) && !F.includes("Percentiles:") && F.includes("95th percentile: better than 95% of players with regular minutes."), "good at, not good at; what a percentile means is in its card and never a line on the page", gb);
+  ok(gb.good[0][0] === "fta" && gb.good.length === 7 && gb.bad.map((x) => x[0]).join() === "tp" && F.split("Tap any number to see what it means.").length === 2 && F.indexOf("Tap any number") < F.indexOf("<h2>" + HEADS[0]) && !F.includes("Percentiles:") && F.includes("95 is his percentile among players with regular minutes: 99 is the best, 50 is the middle."), "good at, not good at; what a percentile means is in its card and never a line on the page", gb);
   ok((["pts", "tp", "tov", "load", "made", "oreb", "dreb", "stl", "blk", "tpa", "ts"] as const).every((k) => (F.split("By season")[1].includes(pctMark(fm.s[k]![1]!)))) && gb.good.every(([k, p]) => fm.s[k]![1] === p), "the lists and the season table say the same percentile");
   // the cards: what an EPM is worth, in points and the right way round at each end; a line whose best end is always on the right; and every number on the page has one
   ok(epmSaid("depm", 1.2).includes("opponents would score about 1 fewer point than") && epmSaid("depm", -2).includes("2 more points") && epmSaid("oepm", -3.1).includes("his team would score about 3 fewer points") && epmSaid("epm", -2).includes("about 2 points worse") && epmSaid("epm", 0.3).includes("about as well as with"), "what an EPM is worth, in points", epmSaid("depm", 1.2));
@@ -113,7 +113,8 @@ const plain = (h: string) => h.replace(/<template>[\s\S]*?<\/template>/g, "");
   ok(plain(F).includes('<table class="ht" data-cols>') && [...F.matchAll(/<th scope="col">(.{0,40})/g)].every((m) => m[1].startsWith('<button type="button" class="hb"') || m[1].startsWith("With") || m[1].startsWith("<span")), "every heading of his seasons opens a card");
   ok(!/What experts say|“/.test(F) && !F.includes("Last 5 games"), "no quotes and no list of games");
   // a mark is a percentile or a place, a real number never sits on a color
-  const marks = [...F.matchAll(/<b class="pl"[^>]*>([^<]+)/g)].map((m) => m[1]); ok(marks.length > 30 && marks.every((m) => /^(#\d+|\d+(st|nd|rd|th))$/.test(m)), "only a place or a percentile sits on a color", marks.slice(0, 5));
+  const marks = [...F.matchAll(/<b class="pl"[^>]*>([^<]+)(<i>(?:st|nd|rd|th)<\/i><span class="vh"> percentile, <\/span><\/b><small>([^<]+)<)?/g)].map((m) => [m[1], m[3]]); ok(marks.length > 30 && marks.every(([m, w]) => /^#\d+$/.test(m) || (/^\d+$/.test(m) && w === pctWord(+m))), "only a place or a percentile sits on a color, and a percentile always has its word under it", marks.slice(0, 5));
+  ok([99, 95, 94, 80, 79, 60, 59, 40, 39, 20, 19, 1].map(pctWord).join() === "Elite,Elite,Great,Great,Good,Good,Average,Average,Below average,Below average,Weak,Weak" && [1, 10, 30, 90, 128, 180, 257].every((n) => endWord(n, 257) === pctWord(placeP(n, 257))), "a place and a percentile are said in the same words");
   { // a finger on the last chart: every game once, with its own points and the side that won first
     const un = (x: string) => JSON.parse(x.replaceAll("&quot;", '"')), G = un(/data-games="([^"]*)"/.exec(F)![1]), V = un(/data-of="gPoints" data-v="([^"]*)"/.exec(F)![1]), e = flagg.games.at(-1)!; ok(G.length === V.length && +V.at(-1)[0] === e.line.pts && G.at(-1).join() === `Dec 26,vs Suns,won ${Math.max(e.us, e.them)}-${Math.min(e.us, e.them)}` && V[0][1] === "" && V.at(-1)[1] === gameStats(flagg, null)[0].val, "a finger on his chart reads his games", [G.at(-1), V.at(-1)]); }
   const gs = gameStats(flagg, "#0064b1"), full = flagg.games.filter((g) => g.line.fga != null), ten = flagg.games.slice(-10), sum = (k: "pts" | "tpm" | "tpa") => ten.reduce((a, g) => a + g.line[k]!, 0);
