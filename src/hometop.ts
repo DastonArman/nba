@@ -14,7 +14,7 @@
  */
 import { NAME } from "./appicon";
 import { FUR, INK, LION, lion, NOSE, PALE, STRIPE, UNIT, type Pose } from "./lion";
-import { esc, FIND, ME } from "./ui";
+import { esc, ME } from "./ui";
 import { calButton, pastNights, type Week } from "./week";
 
 const at12 = (night: string) => new Date(`${night.slice(0, 4)}-${night.slice(4, 6)}-${night.slice(6)}T12:00:00Z`);
@@ -30,9 +30,9 @@ export function dayWord(night: string, from: string): string {
 }
 /** The line on top. `from` = the night home is about, `on` = the one shown, `begun` = its first game has started. Without a saved week there is no day to pick, so it only says the date. */
 export function dayLine(w: Week | null, from: string, on: string, begun = false): string {
-  if (!w || !w.strip.nights.some((n) => n.night === from)) return `<div class="top dayl"><h1>${NAME}</h1><span>${esc(fmt(on, { weekday: "short", month: "short", day: "numeric" }))}</span>${FIND}${ME}</div>`;
+  if (!w || !w.strip.nights.some((n) => n.night === from)) return `<div class="top dayl"><h1>${NAME}</h1><span>${esc(fmt(on, { weekday: "short", month: "short", day: "numeric" }))}</span>${ME}</div>`;
   const eve = pastNights(w, from).at(-1) ?? "";
-  return `<div class="top dayl" data-now="${from}" data-eve="${eve}"><h1>${NAME}</h1><button type="button" class="dayw" data-word aria-expanded="false" aria-label="${esc(`${dayName(on, from, begun)}, ${fmt(on, { weekday: "long", month: "long", day: "numeric" })}. Other days`)}"><b>${esc(dayName(on, from, begun))}</b><i></i></button><div class="dayo" role="group" aria-label="Days">${calButton(w, from)}</div>${FIND}${ME}</div>`;
+  return `<div class="top dayl" data-now="${from}" data-eve="${eve}"><h1>${NAME}</h1><button type="button" class="dayw" data-word aria-expanded="false" aria-label="${esc(`${dayName(on, from, begun)}, ${fmt(on, { weekday: "long", month: "long", day: "numeric" })}. Other days`)}"><b>${esc(dayName(on, from, begun))}</b><i></i></button><div class="dayo" role="group" aria-label="Days">${calButton(w, from)}</div>${ME}</div>`;
 }
 
 /** The headline beside Lion, on the line that turns into her. Without a pose there is nothing to say with one, so only the line is there. `more` = attributes for the headline. */
@@ -115,9 +115,9 @@ const lineAgain=()=>{if(lineIn(L)&&!L.querySelector("[data-ahead]"))nowWord=line
 
 export const HOMETOP_CSS = `.dayl{position:relative;gap:8px;height:44px;min-height:44px;margin-bottom:0}.dayl h1,#name .dayl>b{flex:1;margin:0;font-size:18px;line-height:1.3;font-weight:700;letter-spacing:-.02em;white-space:nowrap;transition:opacity .14s,transform .2s}.dayl button{min-height:0;height:44px;margin:0;background:none;border-radius:0;color:var(--fg);-webkit-tap-highlight-color:transparent}
 .dayw{flex:none;position:relative;z-index:2;display:flex;align-items:center;padding:0 8px 0 4px;font-size:16px;white-space:nowrap}.dayw b{font-weight:600}.dayw i{width:7px;height:7px;border:solid var(--mut);border-width:0 2px 2px 0;transform:rotate(45deg);margin:0 3px 4px 8px;transition:transform .2s,margin .2s}.open .dayw i{transform:rotate(225deg);margin-bottom:-3px}
-.dayl .mag{z-index:1;margin:0 -4px 0 -10px}.dayl .mag:last-child{margin-right:0}.dayl .me1{z-index:1;margin-left:-8px}#days[data-ask] .me1:after{content:"";position:absolute;right:8px;top:7px;width:9px;height:9px;border-radius:50%;background:var(--fg);border:2px solid var(--bg);box-sizing:content-box}
+.dayl .me1{z-index:1;margin-left:-8px}#days[data-ask] .me1:after{content:"";position:absolute;right:8px;top:7px;width:9px;height:9px;border-radius:50%;background:var(--fg);border:2px solid var(--bg);box-sizing:content-box}
 .dayo{position:absolute;left:0;top:0;bottom:0;padding-right:2px;display:flex;align-items:center;justify-content:space-between;pointer-events:none;visibility:hidden;transition:visibility 0s .16s}.dayl .dayo button{position:relative;flex:none;padding:0;font-size:16px;font-weight:500;color:var(--mut);white-space:nowrap;opacity:0;transform:translateX(26px);transition:opacity .13s,transform .2s cubic-bezier(.2,.7,.2,1)}.dayl .dayo .rb{width:38px}.dayo [data-day]:after{content:"";position:absolute;inset:0 -7px}
-.open .dayo{visibility:visible;pointer-events:auto;transition:none}.dayl.open .dayo button{opacity:1;transform:none}.dayl.open h1,#name .dayl.open>b{opacity:0;transform:translateX(-10px)}#name :is(.dayw,.mag,.me1,.cin,.open .dayo){pointer-events:auto}#live:has([data-ahead])~.last{display:none}
+.open .dayo{visibility:visible;pointer-events:auto;transition:none}.dayl.open .dayo button{opacity:1;transform:none}.dayl.open h1,#name .dayl.open>b{opacity:0;transform:translateX(-10px)}#name :is(.dayw,.me1,.cin,.open .dayo){pointer-events:auto}#live:has([data-ahead])~.last{display:none}
 .zh{height:100px;margin-top:6px}.lh.zh h2.gh,.zw p{display:block;position:absolute;left:0;bottom:22px;width:calc(100% - var(--cw) - 12px);margin:0;color:var(--fg);font-size:28px;line-height:1.12;font-weight:700;letter-spacing:-.03em;text-wrap:balance}.zh h2.gh:last-child{width:100%}.zh+.none{margin-top:12px}
 .zo{position:absolute;inset:0;pointer-events:none}.zw{position:absolute;left:-18px;right:0;top:-10px;bottom:14px;overflow:hidden;-webkit-mask:linear-gradient(90deg,#000 calc(100% - 70px),#0000 calc(100% - 46px));mask:linear-gradient(90deg,#000 calc(100% - 70px),#0000 calc(100% - 46px))}.zw p{left:18px;bottom:8px}.zl{position:absolute;left:0;bottom:2.8px;width:100%;height:14px;overflow:visible}.zl path{fill:none;stroke:${INK};stroke-width:1.9px}.zc{position:absolute;left:0;bottom:0;will-change:transform}.zc svg{display:none;overflow:visible}.zc :is(.ldv,.ldv2,.ltc){display:none}
 .hop>h2{visibility:hidden}.hopc>.lion{visibility:hidden}.hopc:before{opacity:0}.znew .zh~*{animation:znew .18s}@keyframes znew{from{opacity:.2}}
