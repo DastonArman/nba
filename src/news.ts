@@ -185,7 +185,7 @@ async function newsData(env: Env, now: Date, old: News | null): Promise<News & {
       let got = kept.get(n.pid); if (!got) { const g = await teamNights(qk, seasonOf(now), n.espn, n.abbr).catch(caught("news record")) ?? [], rec = without(g); got = { rec, on: rec ? withHim(g) : undefined }; }
       hurt.push({ pid: n.pid, espn: n.espn, name: n.name, team: n.team, back: backOn(n, now), what: hurtShort(n.c, n.lc, 16), rec: got.rec, ...(got.on ? { on: got.on } : {}), ...(story ? { story } : {}) });
     }
-    const men = (await hurtOn(env, hurt.map((h) => h.team)).catch(caught("news injury cards"))) ?? []; for (const h of hurt) h.man = men.find((m) => m.pid === h.pid);
+    const men = (await hurtOn(env, hurt.map((h) => h.team)).catch(caught("news injury cards"))) ?? []; for (const h of hurt) { h.man = men.find((m) => m.pid === h.pid); const n = notes.find((x) => x.pid === h.pid); if (h.man?.done && n) h.back = backOn({ ...n, done: h.man.done }, now); }
     hurt.sort((a, b) => soonest(a.back, now) - soonest(b.back, now));
   }
   for (const r of rows) {
