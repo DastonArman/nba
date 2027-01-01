@@ -44,7 +44,7 @@ const isStar = (f: Facts): boolean => { const k = f.known, won = [...k.allstar, 
 export function does(f: Facts): { fam: string; w: number; say: string }[] {
   const m = f.m; if (!m) return [];
   const p = (k: MarkKey) => m.s[k]?.[1] ?? -1, was = (k: MarkKey) => (f.before?.regular ? f.before.s[k]?.[1] ?? null : null), out: { fam: string; w: number; say: string }[] = [], big = f.known.pos === "C" || (p("blk") >= 85 && p("dreb") >= 85);
-  const add = (fam: string, w: number, say: string, same?: RegExp) => out.push({ fam, w: w - (same && f.told.some((t) => same.test(t)) ? 20 : 0), say }), ran = f.told.some((t) => /offense runs|Runs the offense/.test(t));
+  const add = (fam: string, w: number, say: string, same?: RegExp) => out.push({ fam, w: w - (same && f.told.some((t) => same.test(t)) ? 20 : 0), say }), ran = f.told.some((t) => /offense runs|Runs the offense|carrying the offense/.test(t));
   const P = p("pts"), many = p("tpm") >= 95, anywhere = P >= 85 && ((p("rimP") >= 50 && p("midP") >= 50 && p("tp") >= 50) || (p("rimA") >= 45 && p("tpa") >= 45 && p("ts") >= 65));
   if (many && !(anywhere && p("tpm") < 99)) add("three", 97, "makes more threes than almost anyone", /threes all night/);
   if (anywhere && !out.length) add("score", P + 6, "scores from anywhere");

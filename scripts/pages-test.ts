@@ -8,7 +8,7 @@ import { expertsSay, heardRight, MOST_WORDS, pickSaid, standsAlone } from "../sr
 import { FONT_PATH, fontFile } from "../src/font";
 import { boxGames, playerGames, teamGames } from "../src/gamelog";
 import { nextFor, nextTick, type Coming } from "../src/nextgame";
-import { ageIn, gameStats, goodAndBad, playerPage, playerView, renderPlayer, shown, tradedFrom } from "../src/playerpage";
+import { ageIn, gameStats, goodAndBad, playerPage, starPage, playerView, renderPlayer, shown, tradedFrom } from "../src/playerpage";
 import type { Known } from "../src/whoishe";
 import { epmSaid, scaleLine } from "../src/statcard";
 import { artPath, heroColors } from "../src/playerart";
@@ -98,7 +98,7 @@ const plain = (h: string) => h.replace(/<template>[\s\S]*?<\/template>/g, "");
   // one player, one set of numbers: his page and the charts read the same games
   const flagg = (await playerView(env, "5041939", now))!, log = await playerGames(qk, "2026-27", "5041939");
   ok(flagg.games.length === log.games.length && flagg.games.every((g, i) => g.line.pts === log.games[i].pts && g.night === log.games[i].night), "his page and his trend chart count the same games", [flagg.games.length, log.games.length]);
-  const F = renderPlayer(flagg); console.log("  Flagg:", F.replace(/<svg[\s\S]*?<\/svg>/g, "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").slice(0, 420));
+  const F = renderPlayer({ ...flagg, why: null }); /* the page of a man without a poster (src/starwhy.ts); his own is tested below */ console.log("  Flagg:", F.replace(/<svg[\s\S]*?<\/svg>/g, "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").slice(0, 420));
   ok(F.includes(">Cooper<br>Flagg<") && F.includes('href="/team/dal"><span>Mavs<i') && plain(F).includes("Per game</span>") && [["27", "points"], ["7", "rebounds"], ["8", "assists"]].every(([x, w]) => F.includes(`aria-haspopup="dialog"><b>${x}</b> ${w}</span><template><h3>`)) && !F.split('<section class="gp"')[0].includes("at Kings") && F.includes(artPath(113, true)) && F.includes('height="214"') && F.includes('<span class="say">'), "the block says who, his team and his averages, and no next game");
   const fm = flagg.seasons.at(-1)!.m, gb = goodAndBad(fm); ok(F.includes(`${placeMark(8, 255)}<span>EPM</span><small>+5.3</small></button><template><h3>EPM</h3>`) && F.includes(`${placeMark(57, 255)}<span>Def. EPM</span>`) && F.includes("of 255 players") && F.includes("his team would be about 5 points better than with an average player in his place") && F.includes("Best: Wemby +11.7") && !/NaN|undefined/.test(F), "his places by EPM, and the card behind each says what it is worth");
   ok(gb.good.every(([x]) => F.includes(`<span>${unsplit(PLAYER[x][0])}</span>${pctMark(fm.s[x]![1]!)}</button><template><h3>${PLAYER[x][0]}</h3><div class="cv">`)) && Object.values({ ...PLAYER, ...TEAM }).every((x) => x[1].endsWith(".")), "a tap on a stat's name says what it is");
@@ -180,6 +180,10 @@ const plain = (h: string) => h.replace(/<template>[\s\S]*?<\/template>/g, "");
   { const w = upWorld();
     const v = (await teamView(w.env, "DAL", now))!, P = renderTeam(v), W = await (await whyPage(w.env, "dal", now)).text(); console.log("  why the Mavs:", v.why?.title, "|", JSON.stringify(v.seasons.at(-1)!.m.s, ["off", "def", "oreb", "otov"]), v.men.map((m) => m.pid).join());
     ok(v.why && P.includes('href="/team/dal/why"') && P.indexOf('class="wy') > P.indexOf('class="trio') && W.includes("Will it last?") && W.includes('href="/team/dal/season"'), "a poster says why, and its page opens"); }
+  // what is going on with a star (src/starwhy.ts), the same way: one poster in the place of the headline and the lines, gone when he is traded
+  { const w = world(), v = (await playerView(w.env, "5041939", now))!, P = renderPlayer(v), W = await (await starPage(w.env, "5041939", now)).text();
+    ok(v.why && P.includes('href="/player/5041939/why"') && P.split(v.why.title).length === 2 && P.indexOf('/why"') > P.indexOf('class="trio') && W.includes(v.why.ask), "a star's poster, and its page opens", v.why);
+    w.s.exec("UPDATE players SET team_espn_id = '8' WHERE player_id = 113"); ok(!(await playerView(w.env, "5041939", now))!.why && (await starPage(w.env, "5041939", now)).status === 404, "traded: his words are gone"); }
   const w2 = world(); w2.k.exec("DELETE FROM game_reports"); const empty = renderTeam((await teamView(w2.env, "DET", now))!); ok(!/NaN|undefined|null|Infinity/.test(empty), "before the first game: still a page");
   ok((await teamPage(env, "zzz", now)).status === 404 && (await playerPage(env, "1", now)).status === 404 && (await playerPage(env, "1;x", now)).status === 404, "a made-up address is said to be one");
 

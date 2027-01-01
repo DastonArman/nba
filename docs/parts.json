@@ -2037,6 +2037,47 @@
    ]
   },
   {
+   "id": "starwhy",
+   "name": "What is going on with a star: the poster on his page and the page it opens",
+   "kind": "page",
+   "state": "meets",
+   "pages": [
+    "/player/ID",
+    "/player/ID/why"
+   ],
+   "files": [
+    "src/starwhy.ts",
+    "src/starwhy.data.ts",
+    "src/starwhypage.ts"
+   ],
+   "tests": [
+    "scripts/starwhy-test.ts",
+    "scripts/pages-test.ts"
+   ],
+   "bar": 3,
+   "checked": "2026-12-31",
+   "proof": "Dec 31: ten stars checked by rule on the season through Dec 30; every number is filled in from their saved seasons, and each expert's words were read in the transcript before they were put in ours. All ten drawn at 390 px and read, then by a fresh reader, who named about 30 lines; the ones that didn't hold up were reworded.",
+   "estimates": [
+    {
+     "what": "The words were written by hand from takes of December, for ten stars so far; nothing renews them yet, and each leaves by itself when it stops being true, he is traded, or the takes are 45 days old",
+     "since": "2026-12-31"
+    }
+   ],
+   "next": "The rest of the stars he picks on the card. An expert without a drawing (Grant Hughes) leaves his row starting further left than the one beside it. Then the monthly cost of renewing the words, on the same card as the teams.",
+   "daston": [
+    {
+     "day": "2026-12-31",
+     "words": "1. Poster with the number (card)",
+     "about": "how the why shows on a star's page (recommended)"
+    },
+    {
+     "day": "2026-12-31",
+     "words": "Nobody care Joe Shmoe said whatever, they want to know the reasoning why",
+     "about": "the experts' rows"
+    }
+   ]
+  },
+  {
    "id": "styles",
    "name": "How teams play: all 30 by kind, How they play on a team’s page, and how two styles match up before a game",
    "kind": "page",

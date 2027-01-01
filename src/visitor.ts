@@ -22,7 +22,7 @@ import { boardFragment, weekBoards, gameFragment, gamePage, previewPage, gamesPa
 import { newsPage, partOf } from "./news";
 import { tradePage } from "./tradeview";
 import { hurtPage } from "./hurtlist";
-import { playerPage } from "./playerpage";
+import { playerPage, starPage } from "./playerpage";
 import { statsPage, viewPage } from "./statspage";
 import { awardPage } from "./awards";
 import { pairPage } from "./pairpage";
@@ -229,6 +229,7 @@ export async function visitorRoutes(req: Request, env: VEnv, ctx: ExecutionConte
   const aw = path.match(/^\/award\/(\w{3,6})$/); if (aw) return asVisitor(await awardPage(env, aw[1]));
   if (path === "/rankings") return Response.redirect(new URL("/stats/teams", url).href, 302);
   const pp = path.match(/^\/player\/(\d{1,12})$/); if (pp) return asVisitor(await playerPage(env, pp[1], undefined, true));
+  const sy = path.match(/^\/player\/(\d{1,12})\/why$/); if (sy) return asVisitor(await starPage(env, sy[1]));
   const tp = path.match(/^\/team\/([a-z]{2,4})$/i); if (tp) return asVisitor(await teamPage(env, tp[1], undefined, true));
   const ts = path.match(/^\/team\/([a-z]{2,4})\/season$/i); if (ts) return asVisitor(await seasonPage(env, ts[1]));
   const ty = path.match(/^\/team\/([a-z]{2,4})\/why$/i); if (ty) return asVisitor(await whyPage(env, ty[1]));
