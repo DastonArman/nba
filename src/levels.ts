@@ -24,7 +24,7 @@ export function careerTale(v: (number | null)[], seasons: { y: string; age: numb
   const N = namesOf(end), L = S.map((s) => s.l), now = L[last], best = Math.min(...L), aged = S.every((s) => s.age != null), on = end === "all" ? "" : ` on ${end === "off" ? "offense" : "defense"}`;
   const low = (k: number) => (k < 3 && end === "all" ? N[k][1] : N[k][1].toLowerCase()), cap = (s: string) => `${s[0].toUpperCase()}${s.slice(1)}.`, since = (i: number) => (aged ? `since he was ${S[i].age}` : `since ${S[i].y}`);
   const from = (k: number) => { let i = last; while (i > 0 && L[i - 1] <= k) i--; return i; }, a = L.indexOf(best), z = L.lastIndexOf(best), solid = L.slice(a, z + 1).every((x) => x === best);
-  if (best < now && (now - best > 1 || (solid && z - a >= 2))) return cap(`${low(best)}${on} ${!solid ? "at his best" : a === z ? (aged ? `at ${S[a].age}` : `in ${S[a].y}`) : `from ${aged ? `age ${S[a].age}` : S[a].y} to ${aged ? S[z].age : S[z].y}`}, ${low(now)} now`);
+  if (best < now && (now - best > 1 || (solid && z - a >= 2))) return cap(`${low(best)}${on} ${!solid ? "at his best" : a === z ? (aged ? `at ${S[a].age}` : `in ${S[a].y}`) : `from ${aged ? `age ${S[a].age}` : S[a].y}\u00a0to\u00a0${aged ? S[z].age : S[z].y}`}, ${low(now)} now`);
   const r = from(now); if (best === now && r > 0 && r < last) return cap(`${low(now)}${on} ${since(r)}`);
   if (L.every((x) => x === now)) return cap(`${low(now)}${on} his whole career`);
   for (const k of [now, now + 1]) { const i = from(k); if (k > (end === "all" ? 4 : 2)) break; if (!i) return cap(`${low(k)} or better${on} his whole career`); if (last - i >= 2) return cap(`${low(k)} or better${on} ${since(i)}`); }
