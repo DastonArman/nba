@@ -9,7 +9,7 @@
 import { facesOf, gameScore, HUGE, type Faces } from "./bestfive";
 import { findReports } from "./gamereport";
 import type { Env } from "./ingest";
-import { dotOf } from "./gamelist";
+import { logoFor } from "./gamelist";
 import { nightOf, seasonOf, type LiveGame, type PlayerLine } from "./live";
 import { heroHead } from "./hometop";
 import { bigFact } from "./livewhy";
@@ -87,7 +87,7 @@ const by = (g: Final) => Math.abs(g.home.score - g.away.score);
  * Every score of a night, two side by side, the closest game first (his pick "1. Scores under the story", Dec 31 2026, over one row to tap and over last night's full list above today's, after "I was having a harder time than I thought to
  * go catch up on last night's games"). The one list of games without faces beside the teams, said on the card he tapped: the same games with faces are Last night in the line on top. Each score opens its game.
  */
-export const scoreGrid = (l: Final[]) => `<div class="mg">${[...l].sort((a, b) => by(a) - by(b) || a.start.localeCompare(b.start) || a.id.localeCompare(b.id)).map((g) => `<a href="/game/${esc(g.id)}">${(["away", "home"] as const).map((s) => `<span${g[s].score > g[other(s)].score ? ' class="w1"' : ""}>${dotOf(g, s)}<b>${esc(nick(g[s]))}</b><i>${g[s].score}</i></span>`).join("")}</a>`).join("")}</div>`;
+export const scoreGrid = (l: Final[]) => `<div class="mg">${[...l].sort((a, b) => by(a) - by(b) || a.start.localeCompare(b.start) || a.id.localeCompare(b.id)).map((g) => `<a href="/game/${esc(g.id)}">${(["away", "home"] as const).map((s) => `<span${g[s].score > g[other(s)].score ? ' class="w1"' : ""}>${logoFor(g, s)}<b>${esc(nick(g[s]))}</b><i>${g[s].score}</i></span>`).join("")}</a>`).join("")}</div>`;
 const KEY = "night:stories", dash = (ymd: string) => ymd.replace(/^(\d{4})(\d\d)(\d\d)$/, "$1-$2-$3"), before = (now: Date) => new Date(Date.parse(`${dash(nightOf(now))}T12:00:00Z`) - 86400_000).toISOString().slice(0, 10);
 /** Cron, every five minutes: last night's stories, worked out again when one of its games was added or corrected, so home reads one small row. */
 export async function nightStoriesTick(env: Env, now = new Date()): Promise<boolean> {
@@ -108,7 +108,7 @@ export async function storiesMorning(env: Env, now = new Date()): Promise<string
   return `${heroHead(d.l.length > 1 ? "Last night’s biggest stories" : "Last night’s biggest story", "sniff")}${drawAll(d.l)}${all && `<h2 class="gh">${title}</h2>${all}`}`;
 }
 export const STORIES_CSS = `/* the scores are on the page once: over today's games in the morning, under them from late afternoon until the first tip */
-.mg{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:28px;margin-bottom:10px}#live:has(.mg)~.last .mgs{display:none}.mg a{display:block;padding:9px 0;border-top:1px solid var(--line);text-decoration:none;color:var(--body);touch-action:manipulation}.mg a:active{opacity:.55}.mg a:nth-child(-n+2){border-top:0}.mg span{display:flex;align-items:center;gap:8px;font-size:16px;line-height:24px}.mg b{flex:1;min-width:0;font-weight:500}.mg span>i:last-child{font-style:normal;font-variant-numeric:tabular-nums}.mg .w1{color:var(--fg)}.mg .w1 :is(b,i){font-weight:700}
+.mg{--lg:24px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:28px;margin-bottom:10px}#live:has(.mg)~.last .mgs{display:none}.mg a{display:block;padding:9px 0;border-top:1px solid var(--line);text-decoration:none;color:var(--body);touch-action:manipulation}.mg a:active{opacity:.55}.mg a:nth-child(-n+2){border-top:0}.mg span{display:flex;align-items:center;gap:8px;font-size:16px;line-height:24px}.mg b{flex:1;min-width:0;font-weight:500}.mg span>i:last-child{font-style:normal;font-variant-numeric:tabular-nums}@media(max-width:350px){.mg{--lg:20px;column-gap:20px}.mg span{gap:6px;font-size:14px}}.mg .w1{color:var(--fg)}.mg .w1 :is(b,i){font-weight:700}
 .s3{display:grid;grid-template-columns:72px minmax(0,1fr);gap:14px;align-items:center;padding:13px 0;border-top:1px solid var(--line);text-decoration:none;color:inherit}.s3:active{opacity:.55}.lh+.s3{border-top-color:transparent}.s3 b{display:block;font-size:22px;line-height:1.18;letter-spacing:-.02em;text-wrap:balance}.s3 small{display:block;margin-top:3px;font-size:16px;line-height:1.35;color:var(--body)}
 .t3{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:7px;margin:12px 0 8px}.t3 a{position:relative;display:block;overflow:hidden;height:196px;padding:12px 7px 12px 9px;border-radius:16px;text-decoration:none;touch-action:manipulation;-webkit-tap-highlight-color:transparent;transition:transform .18s}.t3 a:active{transform:scale(.96);filter:brightness(.93);opacity:1}.t3 b{position:relative;z-index:1;display:block;font-size:16px;line-height:1.2;font-weight:700;letter-spacing:-.035em;text-wrap:balance}.t3 svg{position:absolute;left:50%;bottom:-6px;transform:translateX(-50%)}
 @media(max-width:380px){.t3 b{font-size:14px}}@media(prefers-reduced-motion:reduce){.t3 a{transition:none}.t3 a:active{transform:none}}`;
