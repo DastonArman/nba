@@ -11,7 +11,7 @@ import { playerHref, previewRow, teamHref } from "./links";
 import { shortNames } from "./shortnames";
 import { caught } from "./log";
 import type { Env } from "./ingest";
-import { back, emptyPage, esc, FIND, goRows, ME, nav, opens, page, teamDot } from "./ui";
+import { back, emptyPage, esc, goRows, ME, nav, opens, page, teamDot } from "./ui";
 import { LION_CSS, lionAsleep, lionHead, lionBall, lionMark } from "./lion";
 import { livePart } from "./offline";
 import { MOTION_CSS, MOTION_JS } from "./motion";
@@ -591,7 +591,7 @@ every(tick,20000);every(ages,5000);ages();motion.pull(el.closest("main"),${JSON.
 /** A game's page: the live updates, and the ask box. */
 export const GAME_JS = `${POLL}{const el=document.getElementById("live");${TAIL_JS}${PERSON_JS}${ASK_BOX_JS}}`;
 
-const errBox = (e: unknown) => `<div data-state="in"><div class="top dayl"><h1>${NAME}</h1>${FIND}${ME}</div><div class="err"><b>ESPN isn't answering.</b> This page tries again every 20 seconds by itself. (${esc(String((e as Error)?.message ?? e))})</div></div>`;
+const errBox = (e: unknown) => `<div data-state="in"><div class="top dayl"><h1>${NAME}</h1>${ME}</div><div class="err"><b>ESPN isn't answering.</b> This page tries again every 20 seconds by itself. (${esc(String((e as Error)?.message ?? e))})</div></div>`;
 
 const etHour = (d: Date) => +new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hour: "numeric", hourCycle: "h23" }).format(d);
 const nextDay = (ymd: string) => { const d = new Date(`${ymd.slice(0, 4)}-${ymd.slice(4, 6)}-${ymd.slice(6)}T12:00:00Z`); d.setUTCDate(d.getUTCDate() + 1); return d.toISOString().slice(0, 10).replace(/-/g, ""); };
