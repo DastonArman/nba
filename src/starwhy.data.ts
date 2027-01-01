@@ -210,4 +210,69 @@ export const STARS: Record<number, Star> = {
     rows: [{ title: "He gets to the rim less", text: "{rimA} shots a game there, down from {rimA-}. He makes {rimP}.", if: "rimA<=3.8 rimP<=61" }, { title: "He sets up teammates, too", text: "{ast} assists a game.", if: "p.ast>=90 ast>=6" }],
     ask: "What if the three is real?", verdict: "Then he may be the best partner for Wembanyama.",
     said: [s("Ben Taylor", "Wembanyama gets more room", "He already throws him lobs all the time. If defenders have to guard his three as well, there’s space for both.", TB, "23"), s("Mike Shearer", "Nobody saw this coming so soon", "He takes a lot of them and still makes them. If it lasts, he can score from anywhere, even if he never becomes a full point guard.", REAL, "16")], men: [476] },
+  // Shai Gilgeous-Alexander
+  360: { team: "25", title: "He scores as much as ever, but misses more", say: "{pts} points a game, among the most in the league.", if: "pts>=29 p.pts>=95 ts<=61", nums: { cap: "TS%", key: "ts" },
+    rows: [{ title: "His midrange shot isn’t automatic anymore", text: "He makes {midP} of his twos away from the rim, down from {midP-}.", if: "midP<=49.5" }, { title: "Few players help their team more", text: "#{#epm} in the league by EPM. And he loses the ball only {tov} times a game.", if: "#epm<=8 p.tov>=88" }],
+    ask: "Why does he miss more?", verdict: "Defenses crowd him more than they did last season.",
+    said: [s("Nate Duncan", "He shoots in traffic now", "Last season he shook off his defender so well that many of his twos were open. This season someone is there.", DUNC, "26"), s("Nekias Duncan", "Help comes before he even starts", "A big defender is on him, a second one leans his way early, and then they double him. Teams accept that someone else is open.", DUNKER, "15")] },
+  // Donovan Mitchell
+  97: { team: "5", title: "He’s good, but not as good as last season", say: "Still #{#off} in the league by Off. EPM.", if: "pts<=26.5 #off<=17", nums: { cap: "Points a game", key: "pts" },
+    rows: [{ title: "Few shoot better from midrange", text: "He makes {midP} of his twos away from the rim.", if: "p.midP>=88 midP>=50" }, { title: "His threes go in less", text: "{tp} of them, down from {tp-}.", if: "tp<=35.8" }],
+    ask: "Does he fit with James Harden?", verdict: "The experts don’t agree. So far they take turns too much.",
+    said: [s("Sam Vecenie", "When Harden takes over, Mitchell wants his turn", "One has the ball, then the other, and neither helps the other score. By mid-December the Cavs were outscored with both out there.", "Game Theory", "16"), s("Zach Lowe", "Next to Harden they need a scorer", "Someone like Jamal Murray passes better than Mitchell. But Harden already does that, so a man who wants to score fits better.", LOWE, "14")], men: [94] },
+  // Derrick White
+  34: { team: "2", title: "He misses a lot, and still helps like a star", say: "#{#epm} in the league by EPM, with only {pts} points a game.", if: "#epm<=20 pts<=15.5 p.ts<=35",
+    rows: [{ title: "His three doesn’t go in", text: "He makes {tp}, on {tpa} tries a game.", if: "tp<=34.8 tpa>=5" }, { title: "Very few defend better", text: "#{#def} in the league by Def. EPM.", if: "#def<=18" }],
+    ask: "How does he help without scoring?", verdict: "Mostly on defense, by helping his teammates.",
+    said: [s("Ben Taylor", "White is the one they want near the basket", "In the Cup final he and Paul George were about to trade places. George told him to stay, since White helps better there.", TB, "16"), s("Nekias Duncan", "They still need him to make threes", "He sets up plays, sets screens and defends well. But many of those plays end with his shot.", DUNKER, "2026-12-01")] },
+  // Tyrese Maxey
+  403: { team: "20", title: "His three isn’t falling, but he finishes better", say: "He makes {rimP} at the rim, up from {rimP-}.", if: "tp<=33 rimP>=67.3", nums: { cap: "Threes that go in", key: "tp" },
+    rows: [{ title: "He gets to the line more", text: "{fta} free throws a game, up from {fta-}.", if: "fta>=6.6 p.fta>=88" }, { title: "He scores less", text: "{pts} points a game, down from {pts-}. He also plays {min} minutes instead of {min-}.", if: "pts<=26.3 min<=36.7" }],
+    ask: "Should he take the most shots?", verdict: "Yes. He’s the hardest one to guard.",
+    said: [s("Tim Legler", "Scoring is what sets him apart", "He isn’t their best passer or defender. So he should take the most shots on most nights, and the others can rebound and defend.", ALLNBA, "18"), s("Zach Lowe", "Some nights he just stands in the corner", "The Sixers know how their offense should look. But that takes work, and some nights they don’t do it and he waits.", LOWE, "14")] },
+  // Kyrie Irving
+  116: { team: "6", title: "He misses a lot, and Dallas still needs him", say: "His TS% is {ts}. Most regulars do better.", if: "p.ts<=36 ts<=57",
+    rows: [{ title: "He almost never loses the ball", text: "{tov} turnovers a game. Very few who have it this much lose it less.", if: "p.tov>=92" }, { title: "He shoots from far away", text: "{tpa} threes a game, and only {rimA} shots at the rim.", if: "p.tpa>=85 p.rimA<=50" }],
+    ask: "What does Dallas lose without him?", verdict: "Someone defenders follow everywhere, even when he misses.",
+    said: [s("Mike Shearer", "Without him they can’t score in the half court", "That’s offense without a fast break. By mid-December they scored 9 more points per 100 of those possessions with him.", REAL, "17"), s("Nekias Duncan", "He can’t get all the way to the rim", "He drives less than he did two years ago. Defenses crowd the paint against him and Cooper Flagg, so his shots are harder.", DUNKER, "2026-12-04")], men: [113] },
+  // De'Aaron Fox
+  465: { team: "24", title: "He scores far less, and still helps a lot", say: "#{#epm} in the league by EPM.", if: "pts<=15.5 #epm<=27", nums: { cap: "Points a game", key: "pts" },
+    rows: [{ title: "His threes don’t go in", text: "He makes {tp} of them, on {tpa} tries a game.", if: "tp<=29 tpa<=4.5" }, { title: "He sets up teammates and defends", text: "{ast} assists a game, and #{#def} in the league by Def. EPM.", if: "p.ast>=84 #def<=33" }],
+    ask: "How much do the Spurs need him?", verdict: "A lot, even if he’s not the scorer he was.",
+    said: [s("Tim MacMahon", "They lose the ball less with him", "He gives their offense order. You don’t see that in his own numbers, but without him they turn it over much more.", HOOP, "23"), s("Jason Timpf", "He isn’t the athlete he was", "In his old Kings highlights he looks like a different player. So late in games, Victor Wembanyama may be the one to shoot.", ALLNBA, "14")], men: [476] },
+  // Jalen Johnson
+  10: { team: "1", title: "His three doesn’t go in anymore", say: "He still tries {tpa} a game.", if: "tp<=27.5 tpa>=3.4", nums: { cap: "Threes that go in", key: "tp" },
+    rows: [{ title: "He’s strong at the rim", text: "{rimA} shots a game there, and he makes {rimP}.", if: "p.rimA>=82 rimP>=65" }, { title: "He sets up teammates less", text: "{ast} assists a game, down from {ast-}.", if: "ast<=7.2" }],
+    ask: "Can he be a good team’s best player?", verdict: "Maybe. First he has to score when there’s no fast break.",
+    said: [s("Nekias Duncan", "He’s getting better at scoring that way", "Early on he missed a lot. By December his floaters and jumpers off the dribble looked much more comfortable.", DUNKER, "2026-12-08"), s("Nate Duncan", "His defense is a worry, too", "The Hawks rarely get confused on that end. When they do, he’s almost always the one involved.", PRIME, "2026-12-05")] },
+  // Trae Young
+  529: { team: "27", title: "He sets up everyone, but rarely gets to the rim", say: "{ast} assists a game. Hardly anyone has more.", if: "p.ast>=95 p.rimA<=14",
+    rows: [{ title: "He misses a lot, but he gets fouled", text: "He makes {fg} of his shots, and takes {fta} free throws a game.", if: "p.fg<=14 p.fta>=82" }, { title: "The numbers don’t like his defense", text: "#{#def} of the league’s regulars by Def. EPM.", if: "#def>=165" }],
+    ask: "Does he help the young Wizards?", verdict: "Not the way they hoped, the experts say.",
+    said: [s("Grant Hughes", "He dribbles while they wait", "Half the shot clock is gone before anything happens, and AJ Dybantsa probably hasn’t touched the ball yet.", "Hardwood Knocks", "2026-12-02"), s("Dan Feldman", "He doesn’t push the ball anymore", "He was supposed to feed them on fast breaks. He does that far less now, and when he does, they rarely score.", DUNC, "10")], men: [517] },
+  // Cade Cunningham
+  143: { team: "8", title: "Everything the Pistons do starts with him", say: "{pts} points and {ast} assists a game.", if: "p.ast>=93 p.load>=92 pts>=22.5",
+    rows: [{ title: "His midrange shot got better", text: "He makes {midP} of his twos away from the rim, up from {midP-}.", if: "midP>=46.7 p.midP>=72" }, { title: "His three got worse", text: "He makes {tp}, down from {tp-}.", if: "tp<=32.6" }],
+    ask: "How good is he?", verdict: "One of the best, if his knee holds up.",
+    said: [s("Nate Duncan", "He does more than Anthony Edwards", "He’s the better passer and defender, and he plays a position that matters more. Both have a bad knee, but Edwards needed surgery.", PRIME, "24"), s("Daniel Li", "Without the ball in his hands, they get stuck", "Most of the others are there to play off him. They need one more man who can hit tough jumpers and make the right pass.", "Coach Daniel", "29")] },
+  // Jaylen Brown
+  394: { team: "20", title: "He scores far less than he did in Boston", say: "He misses more at the rim, too: {rimP} go in, down from {rimP-}.", if: "pts<=24 rimP<=65.3", nums: { cap: "Points a game", key: "pts" },
+    rows: [{ title: "His free throws go in less", text: "He makes {ft}, down from {ft-}.", if: "ft<=75" }, { title: "He sets up teammates less", text: "{ast} assists a game, down from {ast-}.", if: "ast<=4.2" }],
+    ask: "What do the Sixers need from him?", verdict: "Good shots and hard defense, more than points.",
+    said: [s("Zach Lowe", "He has to be great at a smaller job", "With so many stars, about 22 points on good shots are enough. Then he has the energy to defend and run.", LOWE, "24"), s("Jason Timpf", "He can look too relaxed", "Against the Suns he stood there and didn’t box out. The ball bounced long, and the Suns hit the three that won it.", ALLNBA, "31")] },
+  // Desmond Bane
+  375: { team: "19", title: "He shoots far more threes now, and makes them", say: "{tp} go in. Hardly anyone does better.", if: "tpa>=8.3 tp>=40.5 p.tp>=90", nums: { cap: "Threes tried a game", key: "tpa" },
+    rows: [{ title: "He hardly goes to the rim", text: "{rimA} shots a game there, down from {rimA-}.", if: "rimA<=2.4" }, { title: "Others set him up more", text: "{self} of his baskets come without a pass, down from {self-}.", if: "self<=28" }],
+    ask: "Why does he shoot so many?", verdict: "The Magic have a new coach who gets him open.",
+    said: [s("Mike Shearer", "The new plays find him good shots", "The last coach couldn’t get his shooters open. Sean Sweeney can, so Bane traded his twos for threes.", REAL, "16"), s("Zach Lowe", "Only Curry has ever shot like this", "Nine threes a game for a whole season, and at least 43% of them in: Steph Curry did it twice, and nobody else did.", LOWE, "24")] },
+  // Lauri Markkanen
+  505: { team: "26", title: "He hardly goes to the rim anymore", say: "{pts} points a game, down from {pts-}.", if: "rimA<=3 pts<=22.5", nums: { cap: "Shots at the rim a game", key: "rimA" },
+    rows: [{ title: "His threes do go in", text: "He makes {tp}, on {tpa} tries a game.", if: "tp>=37.2 p.tpa>=88" }, { title: "He gets fewer free throws", text: "{fta} a game, down from {fta-}.", if: "fta<=5.3" }],
+    ask: "Is it him, or the Jazz?", verdict: "A bit of both, and he has been hurt.",
+    said: [s("Dan Favale", "The Jazz play too slowly for him", "He’s best on the run, or when the ball moves fast. Their best passer is Keyonte George, and that isn’t enough.", "Hardwood Knocks", "26"), s("Zach Lowe", "He and Jackson haven’t worked yet", "In their first 112 minutes together, he and Jaren Jackson Jr. were outscored by 20.", LOWE, "21")], men: [500, 504] },
+  // Immanuel Quickley
+  490: { team: "28", title: "He passes more, but his shots don’t go in", say: "{ast} assists a game, up from {ast-}.", if: "ast>=6.5 ts<=56.8", nums: { cap: "TS%", key: "ts" },
+    rows: [{ title: "He almost never gets to the rim", text: "He makes {rimP} of the few shots he takes there.", if: "p.rimA<=16 rimP<=58" }, { title: "He takes care of the ball", text: "{tov} turnovers a game, few for someone who has it this often.", if: "p.tov>=86" }],
+    ask: "Can he run their offense?", verdict: "He hasn’t shown it yet this season.",
+    said: [s("Nate Duncan", "He can’t finish near the basket", "With a defender on him he makes only 37% there. And the Raptors have almost nobody else who gets that close.", DUNC, "21"), s("Nekias Duncan", "He picks the wrong moment to shoot or pass", "His points and assists look better than he has played, and he misses his threes.", LOWE, "2027-01-01")] },
 };
