@@ -6,13 +6,15 @@
  */
 /** Beside the graph, and in a sentence. Whole words in both, never "Strong role" (Daston, Jan 1 2027: "Don't just say "strong role" lol"). */
 export const LEVELS = [["MVP", "MVP level"], ["All-NBA", "All-NBA level"], ["All-Star", "All-Star level"], ["Strong role player", "Strong role player"], ["Rotation player", "Rotation player"], ["Deep bench player", "Deep bench player"]] as const;
-export const ENDS = [["Elite", "Elite"], ["Great", "Great"], ["Above average", "Above average"], ["Average", "Average"], ["Below average", "Below average"], ["Weak", "Weak"]] as const;
+export const ENDS = [["Elite", "Elite"], ["Great", "Great"], ["Good", "Good"], ["Average", "Average"], ["Below average", "Below average"], ["Weak", "Weak"]] as const;
 export type End = "all" | "off" | "def";
 export const CUTS: Record<End, number[]> = { all: [5.5, 4, 2.5, 0.5, -1], off: [4, 1.5, 0.5, -0.2, -1.1], def: [2.2, 0.9, 0.3, -0.3, -0.9] };
 /** 0 is the best level. Judged on the number as it is printed, so "+5.5" is never under 5.5. */
 export const levelOf = (v: number, end: End = "all"): number => { const r = Math.round(v * 10) / 10, i = CUTS[end].findIndex((c) => r >= c); return i < 0 ? CUTS[end].length : i; };
 export const namesOf = (end: End) => (end === "all" ? LEVELS : ENDS);
 
+/** A percentile in the same words: 95 and up, then the league in fifths, the steps of the color behind it (his pick "1. Number and a word", Jan 1 2027). */
+export const pctWord = (p: number): string => ENDS[p >= 95 ? 0 : 5 - Math.max(0, Math.min(4, Math.floor(p / 20)))][1];
 /** Where a place at one end of the floor stands, in the words of the chart and the steps of the color behind it. */
 export const endWord = (place: number, of: number): string => ENDS[place <= 10 ? 0 : 5 - Math.max(0, Math.min(4, Math.floor((100 * (of - place)) / Math.max(1, of - 1) / 20)))][1];
 

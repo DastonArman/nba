@@ -27,7 +27,7 @@
  *
  * Say the stat, the season and the last day counted, and which way is better in the line above the chart: the caller writes it.
  */
-import { CUTS, levelOf, namesOf, type End } from "./levels";
+import { CUTS, levelOf, namesOf, pctWord, type End } from "./levels";
 import { esc, opens, tapNote } from "./ui";
 import { readable } from "./gameline";
 import type { ShotMap } from "../stats/src/shotmap";
@@ -213,9 +213,9 @@ function drawLevels(c: Career, W: number): string {
 }
 function drawCareer(c: Career, W: number, id: string): string {
   if (c.end) return drawLevels(c, W);
-  const pct = c.color == null, H = 222, top = 12, bot = H - 28, L = 38, R = W - 10, n = (x: number) => String(+x.toFixed(1)), n0 = c.x[0], N = c.x.length, X = (i: number) => L + 8 + ((c.x[i] - n0) / Math.max(1, c.x[N - 1] - n0)) * (R - L - 16);
+  const pct = c.color == null, H = 222, top = 12, bot = H - 28, /* the words of the mark above the line: bare numbers here were read as the stat itself */ L = pct ? Math.ceil(textWidth("Average", 14)) + 7 : 38, R = W - 10, n = (x: number) => String(+x.toFixed(1)), n0 = c.x[0], N = c.x.length, X = (i: number) => L + 8 + ((c.x[i] - n0) / Math.max(1, c.x[N - 1] - n0)) * (R - L - 16);
   const seen = c.v.filter((v): v is number => v != null), lo = pct ? 0 : Math.min(-2, Math.floor(Math.min(...seen) / 2) * 2), hi = pct ? 100 : Math.max(4, Math.ceil(Math.max(...seen) / 2) * 2), Y = (v: number) => bot - ((v - lo) / (hi - lo)) * (bot - top), step = hi - lo > 8 ? 4 : 2;
-  const ticks: [number, string][] = pct ? [[90, "90th"], [50, "50th"], [10, "10th"]] : [...Array((hi - lo) / 2 + 1)].map((_, k) => lo + 2 * k).filter((v) => v % step === 0).map((v) => [v, careerSigned(v, 0)]);
+  const ticks: [number, string][] = pct ? [90, 50, 10].map((v) => [v, pctWord(v)]) : [...Array((hi - lo) / 2 + 1)].map((_, k) => lo + 2 * k).filter((v) => v % step === 0).map((v) => [v, careerSigned(v, 0)]);
   let g = ""; for (const [v, t] of ticks) g += `<path class="${v === (pct ? 50 : 0) ? "md" : "gr"}" d="M${L} ${n(Y(v))}H${R}"/><text x="${L - 7}" y="${n(Y(v) + 5)}" text-anchor="end">${t}</text>`;
   if (pct) g += `<linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="${n(Y(0))}" y2="${n(Y(100))}">${DEEP.map((q, k) => `<stop offset="${k / 5}" stop-color="${q}"/><stop offset="${(k + 1) / 5}" stop-color="${q}"/>`).join("")}</linearGradient>`;
   const ink = pct ? `url(#${id})` : readable(c.color!); let d = "", gap = "", last = -1; c.v.forEach((v, i) => { if (v == null) return; const at = `${n(X(i))} ${n(Y(v))}`, on = last >= 0 && c.x[i] - c.x[last] === 1; if (last >= 0 && !on) gap += `M${n(X(last))} ${n(Y(c.v[last]!))}L${at}`; d += (on ? "L" : "M") + at; last = i; });
@@ -254,11 +254,11 @@ export const TINT_CSS = BEHIND.map((c, i) => (c ? `.tn${i}{background:${c};color
 const behind = (p: number) => { const c = BEHIND[stepOf(p)]; return c ? ` style="background:${c};color:#0c1220"` : ""; };
 /**
  * Three kinds of number, three looks, everywhere (Daston, Dec 29 2026: "How can we be more clear when someone sees a number it is a percentile or absolute value?").
- * A percentile is always "97th" on its color (his pick over "Top 3%" and a circle). A place is always "#8" on its color (`placeMark`). A real number is plain ink with its unit,
+ * A percentile is always the number on its color with a word under it, "98" over "Elite" (his pick "1. Number and a word", Jan 1 2027, after he wanted percentiles "as intuitive as league places"; over 98/100 and a line. Never "better than 98%" or "Top 2%" as its label). A place is always "#8" on its color (`placeMark`). A real number is plain ink with its unit,
  * and sits on a color only where that says how it compares with the league: a color behind a number always means where it stands (his picks the same day, so that anyone can tell high from low "without needing to see a hundred examples of that number before").
- * Where percentiles first appear on a page, one line above them says what they mean: readers took "13th" for a place without it.
+ * Without the word readers took "13th" for a place and a bare 19 beside 3P% for 19%.
  */
-export const pctMark = (p: number): string => `<b class="pl"${behind(p)}>${nth(p)}<span class="vh"> percentile</span></b>`;
+export const pctMark = (p: number): string => `<span class="pw"><b class="pl"${behind(p)}>${p}<span class="vh">${nth(p).slice(String(p).length)} percentile, </span></b><small>${pctWord(p)}</small></span>`;
 /** A place as a percentile: 1st is 100. */
 export const placeP = (n: number, of = 30): number => Math.round((100 * (of - n)) / Math.max(1, of - 1));
 /** A real number on the color of where it stands, in the shape of the marks beside it. */
@@ -274,7 +274,7 @@ export const shareMark = (text: string, p: number): string => `<em${behind(p)}>$
 /** A number that is on a color only when it is among the best or the worst fifth, and plain otherwise: a game's numbers (`standing` in src/norms.ts), where most of a page is normal and should look it. */
 export const edgeMark = (text: string, p: number | null): string => (p === null || (p >= 20 && p < 80) ? text : `<em class="cx"${behind(p)}>${text}</em>`);
 export const EDGE_CSS = ".cx{display:inline-block;box-sizing:border-box;min-width:46px;text-align:center;border-radius:7px;padding:3px 7px;font-size:18px;font-style:normal;font-weight:700;line-height:1;letter-spacing:0}";
-export const MARK_CSS = `.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.pl{color:var(--fg);display:inline-block;box-sizing:border-box;flex:none;min-width:44px;text-align:center;border-radius:7px;padding:5px 7px;font-size:16px;font-weight:700;line-height:1;white-space:nowrap;letter-spacing:0}.rd .pl{font-size:22px;padding:12px 8px;min-width:64px;border-radius:10px}`;
+export const MARK_CSS = `.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.pl{color:var(--fg);display:inline-block;box-sizing:border-box;flex:none;min-width:44px;text-align:center;border-radius:7px;padding:5px 7px;font-size:16px;font-weight:700;line-height:1;white-space:nowrap;letter-spacing:0}.pw{flex:none;display:inline-block;width:64px;text-align:center}.pw small{display:block;margin-top:4px;font-size:14px;font-weight:400;line-height:1.1;letter-spacing:0;white-space:normal;color:var(--mut)}.rd .pw{width:92px}.rd .pw small{white-space:nowrap}.rd .pl{font-size:22px;padding:7px 8px;min-width:64px;border-radius:10px}`;
 export const SHOT_AREAS = ["Rim", "Short twos", "Long twos", "Threes"];
 const hexagon = (x: number, y: number, r: number) => { const n = (v: number) => String(+v.toFixed(2)); return `M${[0, 1, 2, 3, 4, 5].map((i) => { const t = Math.PI / 6 + (i * Math.PI) / 3; return `${n(x + r * Math.cos(t))} ${n(y + r * Math.sin(t))}`; }).join("L")}Z`; };
 
@@ -298,8 +298,8 @@ function shotRows(m: ShotMap, W: number): string {
   const gap = small ? 12 : 20, L = small ? 76 : 84, G = (W - L - gap) / 2, B = L + G + gap, tail = textWidth("100%", 15) + 2, H = 44, top = 62; g += text(L, 50, "Share of shots", ' class="h"') + text(B, 50, small ? "Pts per shot" : "Points per shot", ' class="h"');
   const cell = (x: number, y: number, p: number | null, v: string) => {
     if (p === null) { g += text(x, y + 27, "too few shots"); return; }
-    const R = x + G - tail, X = (q: number) => x + 6 + (q / 100) * (R - x - 12), at = X(p), mid = X(50), Y = y + 30, c = percentColor(p), half = textWidth(nth(p), 14, 700) / 2;
-    g += `<path class="tk" d="M${n(x + 2)} ${Y}H${n(R - 2)}"/><path class="md" d="M${n(mid)} ${Y - 8}V${Y + 8}"/><path stroke="${c}" stroke-width="6" d="M${n(mid)} ${Y}H${n(at)}"/><circle cx="${n(at)}" cy="${Y}" r="7" fill="${c}"/>` + text(Math.max(x + half, Math.min(R - half, at)), Y - 12, nth(p), ' class="p" text-anchor="middle"') + text(x + G, Y + 5, v, `${END} class="v"`);
+    const R = x + G - tail, X = (q: number) => x + 6 + (q / 100) * (R - x - 12), at = X(p), mid = X(50), Y = y + 30, c = percentColor(p), half = textWidth(String(p), 14, 700) / 2;
+    g += `<path class="tk" d="M${n(x + 2)} ${Y}H${n(R - 2)}"/><path class="md" d="M${n(mid)} ${Y - 8}V${Y + 8}"/><path stroke="${c}" stroke-width="6" d="M${n(mid)} ${Y}H${n(at)}"/><circle cx="${n(at)}" cy="${Y}" r="7" fill="${c}"/>` + text(Math.max(x + half, Math.min(R - half, at)), Y - 12, String(p), ' class="p" text-anchor="middle"') + text(x + G, Y + 5, v, `${END} class="v"`);
   };
   m.areas.forEach((a, i) => { const y = top + i * H; g += `<path class="ru" d="M0 ${y}H${W}"/>` + text(0, y + 30, SHOT_AREAS[i], small ? ' class="a s"' : ' class="a"'); cell(L, y, a.share.p, `${a.share.n}%`); cell(B, y, a.pps?.p ?? null, a.pps?.n.toFixed(2) ?? ""); });
   return `<svg viewBox="0 0 ${W} ${top + 4 * H}" role="img" aria-label="${esc(shotsSaid(m))}">${g}</svg>`;
@@ -324,7 +324,7 @@ export function shotTitle(name: string, m: ShotMap, about: ShotAbout = {}): stri
   return b.k === "pps" ? `${name} ${where}: ${up ? "more" : "fewer"} points per shot than ${who}` : `${name} takes a ${up ? "bigger" : "smaller"} share of his shots ${where} than ${who}`;
 }
 /** What the table under the court means, opened by a tap anywhere on it (`data-row`, src/ui.ts). */
-const SHOT_ROWS_TAP = `<span hidden>${opens("", "", "Where he shoots from", "<p>Share of shots: how many of his shots he takes from there.</p><p>Pts per shot: points he scores each time he shoots from there, free throws included.</p><p>The bold number is his percentile among all players: 95th is higher than 95% of them.</p>")}</span>`;
+const SHOT_ROWS_TAP = `<span hidden>${opens("", "", "Where he shoots from", "<p>Share of shots: how many of his shots he takes from there.</p><p>Pts per shot: points he scores each time he shoots from there, free throws included.</p><p>The bold number is his percentile among all players: 99 is the highest and 50 is the middle.</p>")}</span>`;
 export const shotChart = (m: ShotMap): string => `<div class="sw"${m.spots ? ` data-s="${esc(m.spots)}"` : ""}>${court(m.hex)}<div class="ls sh" data-row>${STRIP_WIDTHS.map((w) => shotRows(m, w)).join("")}${SHOT_ROWS_TAP}</div></div>`;
 
 /** Goes after STRIP_CSS, which picks the table that fits. */
