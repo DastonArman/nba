@@ -37,5 +37,9 @@ for (const p of facts.players) {
 console.log(`one slip: ${first} of ${facts.players.length} first, ${wrong} wrong cards`);
 if (first < facts.players.length * 0.98 || wrong > 1) fail("names with one slip are found worse than before");
 if (R.found("steph and cade")!.rest.some((x) => x.n === "Dean Wade")) fail("Wade is listed for \"cade\"");
+// a first name many share: every one of them before a name that only looks like it ("jalen" had Jaren Jackson Jr. in the middle and no Jalen Green)
+const jalens = R.found("jalen")!.rest.map((x) => flat(x.n)), called = facts.players.filter((p: Hit) => /^Jalen /.test(p.n)).map((p: Hit) => flat(p.n));
+if (jalens.slice(0, Math.min(12, called.length)).some((n) => !called.includes(n)) || jalens.some((n) => /^Jaren /.test(n))) fail(`"jalen" lists ${jalens}`);
+if (R.found("serbian center")!.rest.some((x) => x.h[0] === "/" && x.h.startsWith("/stats"))) fail("a page is listed under the Serbian centers");
 for (const q of ["", " ", "a", "'", "<b>", "é", "🏀", "a".repeat(400), "the the the"]) try { R.found(q); } catch (e) { fail(`"${q.slice(0, 10)}" breaks it: ${e}`); }
 process.exit(failed ? 1 : 0);
