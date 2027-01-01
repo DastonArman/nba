@@ -31,13 +31,16 @@ export function rankTopics(near: Map<number, number>, worded: number[], topics: 
   }).filter((t) => t.score >= ENOUGH).sort((a, b) => b.score - a.score).filter((t) => !seen.has(t.item) && seen.add(t.item)).slice(0, SHOW_MOST);
 }
 
+/** Always joined to the topics themselves: the word index still holds a few that were deleted, and sorting one of those fails the whole search ("warriors", "trade" and "defense" did on the real site, Jan 1 2027). */
+export const WORDED = "SELECT b.id FROM topic_blocks_fts JOIN topic_blocks b ON b.id = topic_blocks_fts.rowid WHERE topic_blocks_fts MATCH ? ORDER BY bm25(topic_blocks_fts) LIMIT 12";
+
 /** What the shows said about these words, four at most. `names`: who the phone understood was meant ("Warriors"). Empty when nothing fits or a part is down: search works without it. */
 export async function heardAbout(env: Env, typed: string, names: string[], now = new Date()): Promise<Heard[]> {
   const q = typed.trim().slice(0, 120), vec = (env as any).VEC, list = (x: number[]) => JSON.stringify([...new Set(x)]); if (q.length < 3) return [];
   const match = wordsOf(q).map((w) => `"${w}"`).join(" AND ");
   const [hits, worded] = await Promise.all([
     embedQuery(env, q).then((at) => (at && vec ? vec.query(at, { topK: 50, returnMetadata: "all" }) : null)).then((x: any) => (x?.matches ?? []) as { score: number; metadata?: { k: string; r: number } }[]).catch((e: unknown) => { caught("search by meaning")(e); return []; }),
-    match ? env.DB.prepare("SELECT rowid id FROM topic_blocks_fts WHERE topic_blocks_fts MATCH ? ORDER BY bm25(topic_blocks_fts) LIMIT 12").bind(match).all<{ id: number }>().then((x) => x.results.map((y) => y.id)).catch((e: unknown) => { caught("search by words")(e); return [] as number[]; }) : [],
+    match ? env.DB.prepare(WORDED).bind(match).all<{ id: number }>().then((x) => x.results.map((y) => y.id)).catch((e: unknown) => { caught("search by words")(e); return [] as number[]; }) : [],
   ]);
   const takes = hits.filter((h) => h.metadata?.k === "p").map((h) => h.metadata!.r), near = new Map<number, number>(), put = (id: number | undefined, s: number) => { if (id && !(near.get(id)! >= s)) near.set(id, s); };
   const home = takes.length ? new Map((await env.DB.prepare("SELECT id, block_id b FROM positions WHERE id IN (SELECT value FROM json_each(?))").bind(list(takes)).all<{ id: number; b: number }>()).results.map((x) => [x.id, x.b])) : new Map<number, number>();

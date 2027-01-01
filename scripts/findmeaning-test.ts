@@ -1,5 +1,6 @@
 /** What search finds in the shows by meaning (src/findmeaning.ts): the order, what is left out, and that it is silent when nothing fits. Topics and how close they were are real, read on Jan 1 2027. Run: npm run test:findmeaning */
-import { heardAbout, rankTopics, wordsOf, type Topic } from "../src/findmeaning";
+import { DatabaseSync } from "node:sqlite";
+import { heardAbout, rankTopics, WORDED, wordsOf, type Topic } from "../src/findmeaning";
 let n = 0, bad = 0; const ok = (c: boolean, m: string, got?: unknown) => { n++; if (!c) { bad++; console.log("FAIL", m, got ?? ""); } };
 const T = (id: number, title: string, show: string, day: string, outline = "", item = id): Topic => ({ id, item, seg: id * 10, title, outline, episode: "", show, day }), today = "2027-01-01";
 const run = (near: [number, number][], worded: number[], topics: Topic[], names: string[], typed = "") => rankTopics(new Map(near), worded, topics, names, today, typed).map((t) => t.id);
@@ -14,6 +15,15 @@ ok(run([[6, 0.7], [7, 0.69]], [], [T(6, "A (1)", "x", today, "", 9), T(7, "A (2)
 ok(run([], [8], [T(8, "Contender tiers and Luka Doncic conditioning", "The ALL NBA Podcast", "2026-12-08", "Luka")], ["Luka"], "luka conditioning").length === 1, "the very words count without being close by meaning");
 ok(run([1, 2, 3, 4, 5, 6].map((i) => [i, 0.7]), [], [1, 2, 3, 4, 5, 6].map((i) => T(i, `t${i}`, "x", today)), []).length === 4, "four at most");
 ok(wordsOf("should the warriors blow it up").join() === "warriors,blow" && wordsOf('a" OR b*').length === 0, "only the words that carry it, never a mark", wordsOf("should the warriors blow it up"));
+
+// a topic that is gone and still in the word index, as on the real site: the search for its word goes on without it
+const db = new DatabaseSync(":memory:");
+db.exec(`CREATE TABLE topic_blocks (id INTEGER PRIMARY KEY, title TEXT, outline TEXT); CREATE VIRTUAL TABLE topic_blocks_fts USING fts5(title, outline, content='topic_blocks', content_rowid='id');
+  INSERT INTO topic_blocks VALUES (1, 'Warriors outlook', ''), (2, 'Warriors trade', ''), (3, 'Nets', ''); INSERT INTO topic_blocks_fts(rowid, title, outline) SELECT id, title, outline FROM topic_blocks;
+  DELETE FROM topic_blocks WHERE id = 1; DELETE FROM topic_blocks_fts_docsize WHERE id = 1`);
+let broke = false; try { db.prepare("SELECT rowid id FROM topic_blocks_fts WHERE topic_blocks_fts MATCH ? ORDER BY bm25(topic_blocks_fts)").all('"warriors"'); } catch { broke = true; }
+ok(broke, "the index here is broken the way the real one was");
+ok((db.prepare(WORDED).all('"warriors"') as { id: number }[]).map((x) => x.id).join() === "2", "a deleted topic left in the word index doesn't stop the search");
 
 (async () => {
   const rows = (sql: string) => (/FROM positions/.test(sql) ? [{ id: 50, b: 2 }] : /fts/.test(sql) ? [] : /FROM topic_blocks/.test(sql) ? [{ id: 2, item: 77, seg: 900, title: "Warriors' free throw struggles (2)", outline: "", episode: "e", show: "Dunc'd On Prime (audio)", day: "2026-12-30" }] : []);

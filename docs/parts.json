@@ -9,7 +9,7 @@
    "bar": 1,
    "estimates": [],
    "daston": [{"day": "2027-01-01", "words": "Making a great search on the backend and indexing and making it state of the art quality to find what a user needs semantically as well", "about": "the ask, after two picks: the answer on top, and a magnifier in the top corner"}],
-   "next": "Learn from searches that found nothing, once real ones exist. Who someone is to another man (brother, old team) isn't known. The speed on a real iPhone.",
+   "next": "Clear the deleted topics still in the word index (topic_blocks_fts, about 830 on Jan 1 2027; harmless to search since it joins the topics). Learn from searches that found nothing, once real ones exist. Who someone is to another man (brother, old team) isn't known. The speed on a real iPhone.",
    "files": ["src/find.ts", "src/findmeaning.ts"],
    "pages": ["/api/find"],
    "tests": ["scripts/find-test.ts", "scripts/findmeaning-test.ts"]
