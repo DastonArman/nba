@@ -51,9 +51,11 @@ export const three = (x: [place: number, what: string, small: string, /** the ca
  * A player's rating by EPM: the whole on top, offense and defense inside it under "Made up of" (his pick "1. One and its parts", Jan 1 2027, after Deanna couldn't tell that EPM "is the basic stat of an overall rating and then split by offense and defense").
  * Plain words on the page, EPM named once beside its number, the two ends' own numbers on a tap. Same order and cards as `three`.
  */
-export const ratingBox = (x: Parameters<typeof three>[0], of: number): string => {
-  const [all, off, def] = x, part = ([n, , , [t, html]]: (typeof x)[number], w: string) => opens("eend", `${placeMark(n, of)}<span>${w}</span><small>${endWord(n, of)}</small>`, esc(t), html);
-  return `<section class="era"><h2>His overall rating</h2><div>${opens("eall", `${placeMark(all[0], of)}<span>Overall<small>of ${of} players</small></span><em>${esc(all[2])}<small>${esc(all[1])}</small></em>`, esc(all[3][0]), all[3][1])}<p>Made up of</p><div>${part(off, "Offense")}${part(def, "Defense")}</div></div></section>`;
+/** A team's box has the same shape (`teamBox` in src/teamlevels.ts): `o` is its own words. */
+export interface BoxWords { title: string; /** beside the big place, and under that */ overall: [string, string]; /** how good a place at one end is */ end: (place: number) => string; /** between the whole and its parts, safe HTML */ scale?: string }
+export const ratingBox = (x: Parameters<typeof three>[0], of: number, o: BoxWords = { title: "His overall rating", overall: ["Overall", `of ${of} players`], end: (n) => endWord(n, of) }): string => {
+  const [all, off, def] = x, part = ([n, , , [t, html]]: (typeof x)[number], w: string) => opens("eend", `${placeMark(n, of)}<span>${w}</span><small>${o.end(n)}</small>`, esc(t), html);
+  return `<section class="era"><h2>${o.title}</h2><div>${opens("eall", `${placeMark(all[0], of)}<span>${o.overall[0]}<small>${o.overall[1]}</small></span>${all[2] ? `<em>${esc(all[2])}<small>${esc(all[1])}</small></em>` : ""}`, esc(all[3][0]), all[3][1])}${o.scale ?? ""}<p>Made up of</p><div>${part(off, "Offense")}${part(def, "Defense")}</div></div></section>`;
 };
 /** Good on the left, bad on the right; each row is one button (`rowTap` in src/statcard.ts). A side with nothing on it says so in `none`, so a one-sided man doesn't leave a hole. */
 export const twoLists = (a: [head: string, rows: string[]], b: [head: string, rows: string[]]) => `<div class="two">${[a, b].map(([h, r]) => `<div><h2>${h}</h2>${r.length ? `<ul>${r.map((x) => `<li>${x}</li>`).join("")}</ul>` : `<p class="note">Nothing stands out.</p>`}</div>`).join("")}</div>`;

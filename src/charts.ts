@@ -95,6 +95,7 @@ export interface Trend {
   mul?: number; seasons?: boolean; color?: string | null; pct?: boolean; signed?: boolean; /** decimals on the numbers */ dec?: number; /** the least the scale covers */ span: number;
   /** what it is measured against: one number, or one per season */ ref?: { name: string; v: number | number[]; /** the name says it all ("even") */ bare?: boolean } | null;
   /** read out before the numbers */ label: string;
+  /** a team's graph: the value its ten games have to beat for a place in the top 10, and in the top 20 (`thirdsOf` in src/teampage.ts). The line then runs through Top 10, Middle 10 and Bottom 10, best on top, and single games are left out (his pick "1. Top, middle, bottom", Jan 1 2027: nobody knows if 116 points is good) */ thirds?: [top: number, middle: number];
 }
 /** Games behind each point of the line, and so the fewest a trend needs before it can start. */
 export const TREND_OVER = 10;
@@ -105,7 +106,18 @@ const written = (t: Trend, v: number) => { const s = v.toFixed(t.dec ?? 0).repla
 
 /** Each point as a finger reads it: the game's own number and the average up to then, "" where there is none. */
 export const trendRead = (t: Trend): [string, string][] => t.pts.map((p, i) => { const v = ((t.mul ?? 1) * p.n) / (p.k ?? 1), a = i >= TREND_OVER - 1 ? averageOf(t, i + 1 - TREND_OVER, i + 1) : NaN; return [Number.isFinite(v) ? written(t, v) : "", Number.isFinite(a) ? written(t, a) : ""]; });
+const THIRDS = [["Top 10", "#fcdcc3"], ["Middle 10", "#f1f3f6"], ["Bottom 10", "#dfeaf6"]] as const;
+function drawThirds(c: Trend, W: number): string {
+  const [a, b] = c.thirds!, up = a >= b ? 1 : -1, n = (x: number) => String(+x.toFixed(1)), ink = c.color ? readable(c.color) : "#0c1220", P = c.pts.flatMap((p, i) => (i < TREND_OVER - 1 ? [] : [{ t: dayOf(p.at), at: p.at, v: averageOf(c, i + 1 - TREND_OVER, i + 1) * up }])).filter((p) => Number.isFinite(p.v));
+  const hi = a * up, lo = b * up, gap = Math.max(hi - lo, 1e-6), y1 = Math.max(hi + gap, ...P.map((p) => p.v + gap * 0.25)), y0 = Math.min(lo - gap, ...P.map((p) => p.v - gap * 0.25)), L = Math.ceil(Math.max(...THIRDS.map((x) => textWidth(x[0], 14, 700)))) + 9, top = 8, bot = 196, base = bot + 21, e = P[P.length - 1];
+  const X = (t: number) => L + 10 + ((t - P[0].t) / (e.t - P[0].t || 1)) * (W - L - 20), Y = (v: number) => bot - ((v - y0) / (y1 - y0)) * (bot - top), E = [y1, hi, lo, y0], at = e.v >= hi ? 0 : e.v >= lo ? 1 : 2, d = P.map((p, i) => `${i ? "L" : "M"}${n(X(p.t))} ${n(Y(p.v))}`).join("");
+  let g = THIRDS.map(([w, fill], k) => `<rect x="${L}" y="${n(Y(E[k]))}" width="${n(W - L)}" height="${n(Math.max(2, Y(E[k + 1]) - Y(E[k]) - 1.5))}" rx="3" fill="${fill}"/><text x="0" y="${n((Y(E[k]) + Y(E[k + 1])) / 2 + 5)}"${k === at ? ' class="on"' : ""}>${w}</text>`).join("") + `<path class="ax th" d="M${L} ${bot}H${W}"/><path class="ln" stroke="#fff" stroke-width="5.5" d="${d}"/><path class="ln" stroke="${ink}" stroke-width="2.8" d="${d}"/><circle cx="${n(X(e.t))}" cy="${n(Y(e.v))}" r="5.5" fill="${ink}" stroke="#fff" stroke-width="1.5"/>`;
+  // a month stands under its first game, and under nothing when there is no room
+  let end = -99; P.forEach((p, i) => { const m = p.at.slice(5, 7); if (i && P[i - 1].at.slice(5, 7) === m) return; const s = MONTHS[+m - 1], w = textWidth(s, 14), x = Math.min(W - w, Math.max(L, X(p.t) - w / 2)); if (x < end + 10) return; g += `<text x="${n(x)}" y="${base}">${s}</text>`; end = x + w; });
+  return `<svg viewBox="0 0 ${W} ${base + 7}" role="img" aria-label="${esc(`${c.label}: ${written(c, e.v * up)} over the last ${TREND_OVER} games, ${THIRDS[at][0].toLowerCase()} in the league.`)}">${g}<text class="f" x="${W}" y="0"></text></svg>`;
+}
 function drawTrend(c: Trend, W: number): string {
+  if (c.thirds) return drawThirds(c, W);
   const one = !!c.seasons, ink = c.color ? readable(c.color) : "#0c1220", n = (x: number) => String(+x.toFixed(1)), num = (v: number) => written(c, v);
   const G = c.pts.map((p, i) => ({ t: one ? i : dayOf(p.at), v: ((c.mul ?? 1) * p.n) / (p.k ?? 1), r: one ? averageOf(c, i, i + 1) : i >= TREND_OVER - 1 ? averageOf(c, i + 1 - TREND_OVER, i + 1) : NaN })).filter((g) => one || Number.isFinite(g.t));
   const roll = G.filter((g) => Number.isFinite(g.r)), seen = G.filter((g) => Number.isFinite(g.v)), refs = !c.ref ? [] : Array.isArray(c.ref.v) ? c.ref.v : G.map(() => c.ref!.v as number), ref = refs.at(-1) ?? null, few = G.length < 50, e = roll[roll.length - 1];
@@ -218,10 +230,10 @@ export const careerChart = (c: Career, id: string): string => c.v.filter((v) => 
 export const CAREER_CSS = `.ls.cr{margin:0}.ls.cr text.on{font-weight:700;fill:var(--fg)}.cr .gr{stroke:#e3e7ec;fill:none}.cr .md{stroke:#a9b1bd;fill:none}.cr .cl{fill:none;stroke-width:2.6;stroke-linejoin:round;stroke-linecap:round}.cr circle{stroke:#fff;stroke-width:1.2}`;
 
 /** Empty when there are too few games for a line. `alone`: a finger reads it by itself; on a player's or team's page the line of words above it does that (src/overtime.ts). */
-export const trendChart = (t: Trend, alone = false): string => t.pts.length < (t.seasons ? 2 : TREND_OVER + 1) ? "" : `${t.seasons ? "" : `<p class="tr-k"><i></i>one game<b style="background:${t.color ? readable(t.color) : "#0c1220"}"></b>average of the last ${TREND_OVER}</p>`}<div class="ls tr"${alone ? trendTold(t) : ""}>${STRIP_WIDTHS.map((w) => drawTrend(t, w)).join("")}</div>`;
+export const trendChart = (t: Trend, alone = false): string => t.pts.length < (t.seasons ? 2 : TREND_OVER + 1) ? "" : `${t.seasons ? "" : `<p class="tr-k">${t.thirds ? "" : "<i></i>one game"}<b style="background:${t.color ? readable(t.color) : "#0c1220"}"></b>average of ${t.thirds ? `${TREND_OVER} games` : `the last ${TREND_OVER}`}</p>`}<div class="ls tr"${alone ? trendTold(t) : ""}>${STRIP_WIDTHS.map((w) => drawTrend(t, w)).join("")}</div>`;
 
 /** Goes after STRIP_CSS, which picks the drawing that fits. */
-export const TREND_CSS = `.ls.tr{margin:0}.tr text{paint-order:stroke;stroke:#fff;stroke-width:3.5px;stroke-linejoin:round}.tr text.st{font-size:16px;font-weight:600;fill:var(--body)}.tr path{fill:none;stroke-linejoin:round;stroke-linecap:round}.tr .gr{stroke:#e3e7ec}.tr .ax{stroke:#8a94a3;stroke-width:1.5;stroke-linecap:butt}.tr .rf{stroke:var(--mut);stroke-width:1.5;stroke-dasharray:5 4;stroke-linecap:butt}.tr .gm{stroke:#b4bbc7}.tr-k{display:flex;align-items:center;font-size:14px;color:var(--mut);margin:0 0 12px}.tr-k i{width:8px;height:8px;border-radius:4px;background:#b4bbc7;margin-right:7px}.tr-k b{width:20px;height:3px;border-radius:2px;margin:0 7px 0 14px}`;
+export const TREND_CSS = `.ls.tr{margin:0}.tr text{paint-order:stroke;stroke:#fff;stroke-width:3.5px;stroke-linejoin:round}.tr text.st{font-size:16px;font-weight:600;fill:var(--body)}.tr path{fill:none;stroke-linejoin:round;stroke-linecap:round}.tr .gr{stroke:#e3e7ec}.tr .ax{stroke:#8a94a3;stroke-width:1.5;stroke-linecap:butt}.tr .rf{stroke:var(--mut);stroke-width:1.5;stroke-dasharray:5 4;stroke-linecap:butt}.tr .gm{stroke:#b4bbc7}.tr-k{display:flex;align-items:center;font-size:14px;color:var(--mut);margin:0 0 12px}.tr-k i{width:8px;height:8px;border-radius:4px;background:#b4bbc7;margin-right:7px}.tr-k b{width:20px;height:3px;border-radius:2px;margin:0 7px 0 14px}.tr-k b:first-child{margin-left:0}.tr text.on{font-weight:700;fill:var(--fg)}.tr .ax.th{stroke:none}`;
 
 
 // ---------- a player's shots ----------
