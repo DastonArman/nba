@@ -1,5 +1,5 @@
 /**
- * A team's logo, in the list that picks a team and in front of each team of a game's row (`logoFor` in src/gamelist.ts) (Daston, Dec 31 2026, on names with colored dots: "not very easy or intuitive, we might need to finally bring in team logos or something?", then his pick "1. Logos"). A pick of two or three teams in an answer, a graph or a game's page stays color and name.
+ * A team's logo, in the list that picks a team and in front of each team of a game's row (`logoFor` in src/gamelist.ts), and in the table of all 30 records (src/recordspage.ts) (Daston, Dec 31 2026, on names with colored dots: "not very easy or intuitive, we might need to finally bring in team logos or something?", then his pick "1. Logos"). A pick of two or three teams in an answer, a graph or a game's page stays color and name.
  * Always the current one: read from ESPN when first asked for and kept a week, so a rebrand arrives by itself. The NBA owns these marks and its terms ask for written permission (docs/sources.json, `team-logos`): this file is the one place to take them out.
  * No answer from ESPN = a round block of the team's color beside its name (LIST_FIND_JS), never a broken picture.
  */

@@ -345,3 +345,7 @@ ways | long range bombers | ~/stats/best/shooting
 ways | pizza delivery | -
 ways | weather tomorrow | -
 ways | stock price | -
+ways | paper tigers | ~/stats/records
+ways | who is a fraud | ~/stats/records
+ways | luckiest team | ~/stats/records
+ways | overrated teams | ~/stats/records
