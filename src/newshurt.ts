@@ -45,11 +45,15 @@ export function backOn(n: Pick<HurtNote, "c" | "lc" | "ra" | "done"> & { status?
   if (long && today - from < (long === "weeks" ? 28 : 120)) return `${cap(long)} from ${say(from)}`;
   return /day-to-day/i.test(all) || sure ? "Day to day" : /week-to-week/i.test(c) ? "Week to week" : n.status === "Day-To-Day" ? "Day to day" : none;
 }
+/** The day of his next checkup when that is all the note names ("will be re-evaluated in one week"): nobody has said he plays then, and a fresh reader took "Jan 9 or later" for a return date (Jan 1 2027). "" when the date is about playing. */
+export function nextCheck(b: string, note: string | null | undefined): string {
+  return /^[A-Z][a-z]{2} \d+ or later$/.test(b) && /re-?evaluat|re-?examin|\bupdat|\bchecked\b/i.test(note ?? "") && !/\bat least\b|\bor longer\b|\bexpected to (?:miss|return|be out)\b|\bwill miss\b/i.test(note ?? "") ? b.slice(0, -9) : "";
+}
 /** What `backOn` says as a short sentence, on his card. "Back" is never a label beside it: under "Knee" it reads as the body part (Daston, Dec 31 2026: "confusing between the body part and generally when a player is healthy again"; he found "Not tonight" weird too). `note` = the report, which says whether he is aiming for it. */
 export function whenSaid(b: string, note = ""): string {
   const d = /^(Out|Maybe|Likely|Doubtful) (.+)$/.exec(b); if (d) return d[1] === "Out" ? `Out ${d[2]}. No return date yet.` : d[1] === "Maybe" ? `Could play ${d[2]}.` : d[1] === "Likely" ? `Likely to play ${d[2]}.` : `Probably won’t play ${d[2]}.`;
   if (b === "No date yet") return "No return date yet."; if (b === "Next season") return "Out for the season."; if (/^All-Star/.test(b)) return "Out until at least the All-Star break."; if (/^(Day|Week) to /.test(b)) return `${b}.`;
-  const long = /^(Weeks|Months) from (.+)$/.exec(b); if (long) return `Out for ${long[1].toLowerCase()}, as of ${long[2]}.`; if (/ or later$/.test(b)) return `Out until at least ${b.slice(0, -9)}.`;
+  const long = /^(Weeks|Months) from (.+)$/.exec(b); if (long) return `Out for ${long[1].toLowerCase()}, as of ${long[2]}.`; const check = nextCheck(b, note); if (check) return `No return date yet. Next update ${check}.`; if (/ or later$/.test(b)) return `Out until at least ${b.slice(0, -9)}.`;
   return `${/\b(aim|hop|target)/i.test(note) ? "Aiming to" : "Could"} return ${/^[A-Z][a-z]{2} \d/.test(b) ? b.replace(/^(.*) to /, "between $1 and ") : `in ${b[0].toLowerCase()}${b.slice(1)}`}.`;
 }
 const MOST = 8, FRESH = 3 * DAY, REGULAR = 1, STAR = 2.5;

@@ -7,7 +7,7 @@ import { esc } from "./ui";
 
 export const LOGO_TEAMS = ["ATL", "BKN", "BOS", "CHA", "CHI", "CLE", "DAL", "DEN", "DET", "GS", "HOU", "IND", "LAC", "LAL", "MEM", "MIA", "MIL", "MIN", "NO", "NY", "OKC", "ORL", "PHI", "PHX", "POR", "SA", "SAC", "TOR", "UTAH", "WSH"];
 /** Raise it to make every phone ask again. */
-const LOGO_V = 1, PATH = new RegExp(`^/f/logo-${LOGO_V}-([a-z]{2,4})\\.png$`);
+export const LOGO_V = 1; const PATH = new RegExp(`^/f/logo-${LOGO_V}-([a-z]{2,4})\\.png$`);
 export const logoOf = (abbr: string, color: string): string => `<span class="lgo" style="--c:${esc(color)}">${LOGO_TEAMS.includes(abbr) ? `<img src="/f/logo-${LOGO_V}-${abbr.toLowerCase()}.png" width="40" height="40" alt="">` : ""}</span>`;
 
 /** Answers `/f/logo-...`, without a login like every picture of the site; null = not a logo's address. */
