@@ -35,10 +35,10 @@ const and = (l: string[]) => (l.length < 2 ? l.join("") : `${l.slice(0, -1).join
 
 /** The places, one to a line. */
 function ranks(d: TeamsNow, t: TeamNow): string {
-  const p = placesHurt(d, t), q = doubt(t), e = q && eitherWay(d, t, q), row = (l: string, n: number) => `<div class="wr"><span>${esc(l)}</span>${placeMark(n)}</div>`, all = "NBA rank with everyone";
+  const p = placesHurt(d, t), q = doubt(t), e = q && eitherWay(d, t, q), row = (l: string, n: number) => `<div class="wr"><span>${esc(l)}</span>${placeMark(n)}</div>`, all = "If nobody were hurt";
   if (!big(t).length) return row("NBA rank", p.full);
   if (q && e && e.sits !== e.plays) return `${big(t).length > 1 ? row(all, p.full) : ""}${row(`NBA rank if ${q.name} plays`, e.plays)}${row("If he sits", e.sits)}`;
-  return `${row(all, p.full)}${row(`NBA rank without ${t.men.filter((m) => m.cost > 0).length > 1 ? "them" : "him"}`, p.hurt)}`;
+  return `${row(all, p.full)}${row(`Without ${t.men.filter((m) => m.cost > 0).length > 1 ? "them" : "him"}`, p.hurt)}`;
 }
 /** Who is missing, biggest loss first: pictures for those who matter, everyone else on a line. A man in doubt is never called out. */
 function missing(men: Man[], extra: string[], team: string | number, faces = STAR, tap: HurtTap = (_, x) => x): string {
