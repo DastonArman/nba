@@ -2626,6 +2626,7 @@
    "next": "Look at it on his phone once live: the keyboard over the list of names, and the map on a 320 px screen. Read the five stories on a few January mornings: a rule that says the same thing every day is no news.",
    "files": [
     "src/rankings.ts",
+   "src/records.ts",
     "src/ranklists.ts",
     "src/teamlevels.ts",
     "src/statspage.ts",
