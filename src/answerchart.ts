@@ -17,7 +17,7 @@ import { TOUCH_CSS } from "./touch";
 import { placeIn, placeOf, teamNumbers, type Counts, type TeamNums } from "../stats/src/teamnums";
 
 type Qs = (sql: string, binds?: unknown[]) => Promise<any[]>;
-export interface Point { x: string; y: number; hi?: boolean; label?: string; /** what the page calls it, when `x` is short for it */ name?: string }
+export interface Point { x: string; y: number; hi?: boolean; label?: string; /** what the page calls it, when `x` is short for it */ name?: string; /** his place in the league: said first, with the number small behind it */ at?: number }
 export interface Chart { /** made from the finished answer, so it stands under its list */ under?: boolean; form: "line" | "cols" | "rows" | "trend" | "shots" | "places"; /** teams side by side, each number's place among all of them (form "places"); `pts` is then empty */ places?: { teams: string[]; of: number; rows: { what: string; places: number[] }[] }; /** where a player shoots from and how well (form "shots"); `pts` is then his share of shots by area */ shots?: ShotMap; /** game by game (form "trend"); `pts` is then where it started and where it is now */ trend?: Trend; /** the line under a trend's title */ sub?: string; title: string; pts: Point[]; other?: { name: string; pts: Point[] }; name?: string; unit: "" | "%"; dec: number; note?: string; source: string; as_of: string | null; /** the team's color */ color?: string | null }
 
 const n = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : 0);
@@ -167,19 +167,19 @@ export function rankedIn(answer: string, names: string[]): string[] | null {
  * "Who is best sophomore" got Wembanyama, Curry and one sophomore (Dec 29 2026). The numbers are those of Best players on the Stats tab (`readPeople`), regular minutes included: Kawhi Leonard stood eighth after 52 minutes.
  * One player without the minutes is named under the chart; with more, or fewer than three to compare, there is none.
  */
-export function rankedChart(question: string, plan: Plan, answer: string, people: Pick<People, "players" | "best" | "asOf"> | null): Chart | null {
+export function rankedChart(question: string, plan: Plan, answer: string, people: Pick<People, "players" | "best" | "asOf" | "of"> | null): Chart | null {
   if (!people || plan.kind !== "rank" || !["players", "rookies"].includes(plan.rank_pool ?? "") || plan.rank_by === "worst" || plan.days > 0 || LOOKS_BACK.test(question)) return null; // EPM is this season's, so it says nothing about two weeks or a career
   if ([DEF, OFF, THREE, ONE_SKILL].some((r) => r.test(question))) return null;
   const who = rankedIn(answer, people.players.map((p) => p[1])); if (!who || who.length > 12) return null;
-  const has = new Map(people.best.map((b) => [b.name, b.epm[0]])), none = who.filter((w) => !has.has(w)), pts = who.filter((w) => has.has(w)).map((w) => ({ x: w, y: has.get(w)!, hi: true })).sort((a, b) => b.y - a.y);
+  const has = new Map(people.best.map((b) => [b.name, b])), none = who.filter((w) => !has.has(w)), pts = who.filter((w) => has.has(w)).map((w) => ({ x: w, y: has.get(w)!.epm[0], at: has.get(w)!.place[0], hi: true })).sort((a, b) => b.y - a.y);
   if (pts.length < 3 || none.length > 1) return null;
-  return { form: "rows", under: true, title: "Their EPM: points added per 100 possessions", pts, unit: "", dec: 1, note: `${none.length ? `${none[0]} has played too few minutes this season. ` : ""}EPM is one way to rate players, so its order can differ from the answer’s.`, source: "Dunks & Threes", as_of: people.asOf };
+  return { form: "rows", under: true, title: `Their overall rank among ${people.of} players`, pts, unit: "", dec: 1, note: `${none.length ? `${none[0]} has played too few minutes this season. ` : ""}The small number is his EPM: points he adds over a whole game. It’s one way to rate players, so its order can differ from the answer’s.`, source: "Dunks & Threes", as_of: people.asOf };
 }
 const ordinal = (i: number) => `${i}${i % 100 > 10 && i % 100 < 14 ? "th" : ["th", "st", "nd", "rd"][i % 10] ?? "th"}`;
 
 /** What the chart shows, for the writer, so the words never contradict it ("no past seasons to compare" above a ten-season chart did happen). */
 export function chartNote(c: Chart): { title: string; text: string } {
-  const f = (p: Point) => `${p.x} ${p.y.toFixed(c.dec)}${c.unit}`, hi = c.pts.filter((p) => p.hi && p.label);
+  const f = (p: Point) => `${p.x} ${p.at ? `#${p.at}, EPM ` : ""}${p.y.toFixed(c.dec)}${c.unit}`, hi = c.pts.filter((p) => p.hi && p.label);
   const main = c.places ? c.places.rows.map((r) => `${r.what}: ${r.places.map((p, i) => `${c.places!.teams[i]} ${ordinal(p)}`).join(", ")}`).join("; ") : c.shots ? shotsSaid(c.shots) : hi.length ? hi.map((p) => `${p.label}: ${p.y.toFixed(1)}${c.unit}`).join("; ") : c.pts.map(f).join(", ");
   return { title: "Chart shown under your answer", text: `${c.title}. ${c.trend ? `${c.sub} A dot for each game and a line for the average of the last ${TREND_OVER}. ` : ""}${c.name ? `${c.name}: ` : ""}${main}.${c.other ? ` ${c.other.name}: ${c.other.pts.map(f).join(", ")}.` : ""}${c.note ? ` ${c.note}` : ""} Source: ${c.source}. The reader sees it, so use what it shows if it matters, don't list its numbers, and never say this comparison is missing.` };
 }
@@ -204,10 +204,10 @@ export function chartSvg(c: Chart): string {
   const t = (x: number, y: number, s: string, o = "") => `<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" font-size="${bars ? 14 : 12}" fill="${M}" ${o}>${esc(s)}</text>`;
   let H = 170, g = "";
   if (c.form === "rows") {
-    const pad = Math.min(175, Math.round(Math.max(...c.pts.map((p) => p.x.length)) * 7.6) + 12), rh = c.other ? 44 : 30, /* names as large as the text around them */ max = Math.max(...c.pts.map((p) => p.y), ...(c.other?.pts.map((p) => p.y) ?? []), 1e-9), w = (y: number) => Math.max(1, (Math.max(0, y) / max) * (W - pad - 44)); H = c.pts.length * rh + 4;
+    const pad = Math.min(175, Math.round(Math.max(...c.pts.map((p) => p.x.length)) * 7.6) + 12), rh = c.other ? 44 : 30, /* names as large as the text around them */ max = Math.max(...c.pts.map((p) => p.y), ...(c.other?.pts.map((p) => p.y) ?? []), 1e-9), w = (y: number) => Math.max(1, (Math.max(0, y) / max) * (W - pad - (c.pts.some((p) => p.at) ? 88 : 44))); H = c.pts.length * rh + 4;
     c.pts.forEach((p, i) => {
       const y = i * rh + 4, o = c.other?.pts[i]; g += t(pad - 8, y + (o ? 21 : 13), p.x, 'text-anchor="end"');
-      g += `<rect x="${pad}" y="${y}" width="${w(p.y).toFixed(1)}" height="15" rx="2" fill="${A}"/>${t(pad + w(p.y) + 5, y + 12, f(p.y), 'font-weight="600"')}`;
+      g += `<rect x="${pad}" y="${y}" width="${w(p.y).toFixed(1)}" height="15" rx="2" fill="${A}"/>${p.at ? `<text x="${(pad + w(p.y) + 5).toFixed(1)}" y="${y + 12}" font-size="14" fill="${M}"><tspan font-weight="700" style="fill:var(--fg)">#${p.at}</tspan><tspan dx="6">${f(p.y, true)}</tspan></text>` : t(pad + w(p.y) + 5, y + 12, f(p.y), 'font-weight="600"')}`;
       if (o) g += `<rect x="${pad}" y="${y + 17}" width="${w(o.y).toFixed(1)}" height="13" rx="2" fill="${M}" opacity=".4"/>${t(pad + w(o.y) + 5, y + 28, f(o.y))}`;
     });
   } else if (c.form === "cols") {
@@ -221,7 +221,7 @@ export function chartSvg(c: Chart): string {
     if (lo < 0) g += `<line x1="0" x2="${W}" y1="${Y(0).toFixed(1)}" y2="${Y(0).toFixed(1)}" stroke="${M}" stroke-width="1" opacity=".6"/>`;
   }
   const key = c.other && c.name ? `<div class="chk"><span style="color:${A}">■</span> ${esc(c.name)} &nbsp; <span style="opacity:.6">■</span> ${esc(c.other.name)}</div>` : "";
-  const d = niceDate(c.as_of), alt = `${c.title}: ${c.pts.map((p) => `${p.x} ${f(p.y)}`).join(", ")}`;
+  const d = niceDate(c.as_of), alt = `${c.title}: ${c.pts.map((p) => `${p.x} ${p.at ? `#${p.at}, ` : ""}${f(p.y)}`).join(", ")}`;
   return `<figure class="ch"><figcaption>${esc(c.title)}</figcaption>${key}<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(alt)}">${g}</svg><div class="chn">${c.note ? `${esc(c.note)} ` : ""}${esc(c.source)}${d ? `, through ${d}` : ""}.</div></figure>`;
 }
 export const CHART_CSS = `${STRIP_CSS}${TREND_CSS}${SHOT_CSS}${MARK_CSS}${TOUCH_CSS}.vs{width:100%;border-collapse:collapse;font-size:16px}.vs th,.vs td{border:0;font-size:16px;padding:7px 0;background:none;text-align:center;font-weight:400;color:var(--fg)}.vs tr:first-child th{font-weight:600}.v3 tr:first-child th{font-size:14px}.vs th[scope=row]{text-align:left}.vs tr+tr{border-top:1px solid var(--line)}.ch.hc{max-width:560px}.hc .chn{font-size:14px}.ch.hc figcaption{font-size:18px;font-weight:700;line-height:1.2;letter-spacing:-.015em;margin:0;text-wrap:balance}.chs{color:var(--mut);font-size:16px;line-height:1.4;margin:4px 0 10px}.ch{margin:18px 0 6px;max-width:460px}.ch figcaption{font-weight:650;font-size:16px;margin-bottom:6px}.ch>svg{display:block;width:100%;height:auto;overflow:visible;font-family:inherit}.chk,.chn{font-size:14px;color:var(--mut,#75695a)}.chk{margin-bottom:6px}.chn{margin-top:6px}`;
