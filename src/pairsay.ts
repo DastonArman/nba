@@ -20,9 +20,9 @@ export function pairSay(p: Pair, cuts: Cuts = {}): PairSay {
   const min = Math.round(p.cells[0].min / 10) * 10, few = p.cells[0].min < FEW ? ` Only ${min} minutes together, so this can still change.` : "";
   const up = (q: Side) => q.without > q.with, pts = (q: Side) => q.real && q.stat === "pts", P = (q: Side, k: "on" | "off") => Math.round(q.half[k].pts);
   const same = (q: Side) => (P(q, "on") === P(q, "off") ? `${q.name} scores ${P(q, "on")} either way.` : `${q.name} scores about the same, ${P(q, "on")} with ${q === x ? y.name : x.name} and ${P(q, "off")} without.`);
-  if (!x.real) return { kind: "none", cap: "", sides: l, title: `Their scoring barely changes without each other`, under: `Points in 36 minutes.${few}` };
-  if (pts(x) && pts(y) && up(x) === up(y) && x.without - x.with < 2 * (y.without - y.with)) return { kind: "both", cap: "", sides: l, title: up(x) ? `Both score more without the other` : `Both score less without the other`, under: `Points in 36 minutes.${few}` };
+  if (!x.real) return { kind: "none", cap: "", sides: l, title: `Their scoring barely changes without each other`, under: `Points per 75 possessions.${few}` };
+  if (pts(x) && pts(y) && up(x) === up(y) && x.without - x.with < 2 * (y.without - y.with)) return { kind: "both", cap: "", sides: l, title: up(x) ? `Both score more without the other` : `Both score less without the other`, under: `Points per 75 possessions.${few}` };
   const star = pts(x) && up(x) && (standsAt(cuts, "pts", x.half.off.pts) ?? 0) >= STAR && (standsAt(cuts, "pts", x.half.on.pts) ?? 100) < STAR;
   const title = x.stat === "pts" ? `${x.name} scores ${star ? "like a star" : up(x) ? "more" : "less"} without ${y.name}` : x.stat === "ast" ? `${x.name} passes ${up(x) ? "more" : "less"} without ${y.name}` : `${x.name} runs ${up(x) ? "more" : "less"} of the offense without ${y.name}`;
-  return { kind: "one", sides: l, title, cap: x.stat === "load" ? "Plays he runs, out of every 100" : `${WORD[x.stat][0].toUpperCase()}${WORD[x.stat].slice(1)} in 36 minutes`, under: `${pts(y) ? `${y.name} ${up(y) === up(x) ? "also " : ""}scores ${up(y) ? "more" : "less"} without ${x.name}, ${y.without} instead of ${y.with}.` : same(y)}${few}` };
+  return { kind: "one", sides: l, title, cap: x.stat === "load" ? "Plays he runs, out of every 100" : `${WORD[x.stat][0].toUpperCase()}${WORD[x.stat].slice(1)} per 75 possessions`, under: `${pts(y) ? `${y.name} ${up(y) === up(x) ? "also " : ""}scores ${up(y) ? "more" : "less"} without ${x.name}, ${y.without} instead of ${y.with}.` : same(y)}${few}` };
 }

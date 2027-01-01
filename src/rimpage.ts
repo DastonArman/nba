@@ -25,7 +25,7 @@ const SORTED: Record<RimKey, string> = {
   att: "Who cuts opponents’ shots at the rim the most, compared with when he sits.",
   fg: "Who lowers opponents’ FG% at the rim the most, compared with when he sits.",
   blk: "Who blocks the largest share of opponents’ shots at the rim.",
-  foul: "Who commits the fewest shooting fouls at the rim, in 36 minutes.",
+  foul: "Who commits the fewest shooting fouls at the rim, per 75 possessions.",
 };
 const orderOf = (men: RimMan[], k: RimKey) => men.map((_, i) => i).sort((a, b) => men[a].place[k] - men[b].place[k] || men[a].place.pts - men[b].place.pts);
 
@@ -55,7 +55,7 @@ const r0 = Math.round;
 export function rimLines(x: RimHim | null): string {
   if (!x) return ""; const m = x.man, by = r0(m.off.pts) - r0(m.on.pts), line = (k: RimKey, real: string) => `<div class="rmi" data-row><span>${nameTap(RIM_NAMES[k])}<small>${real}</small></span>${placeMark(m.place[k], x.of)}</div>`;
   const say = by ? `Opponents score ${Math.abs(by)} ${by > 0 ? "fewer" : "more"} point${Math.abs(by) === 1 ? "" : "s"} at the rim with him on the floor` : "Opponents score as much at the rim with him as without him";
-  return `<h2 class="big">${TITLE}</h2><div class="rmd">${placeMark(m.place.pts, x.of)}<div><b>${say}</b><small>Per 100 possessions: ${r0(m.on.pts)} with him, ${r0(m.off.pts)} without him.</small></div></div>${line("att", `${r0(m.on.att)} per 100 possessions, ${r0(m.off.att)} without him`)}${line("fg", `${r0(m.on.fg)}%, ${r0(m.off.fg)}% without him`)}${line("blk", `He blocks ${r0(m.blk)}% of them`)}${line("foul", `${m.foul.toFixed(1)} in 36 minutes`)}${tapNote(`Ranks among ${x.of} centers, last season and this one`, TITLE, "How good his backup is counts too, except in blocks and fouls.")}<p class="me"><a class="er" href="/stats/rim">All ${x.of} centers</a></p>`;
+  return `<h2 class="big">${TITLE}</h2><div class="rmd">${placeMark(m.place.pts, x.of)}<div><b>${say}</b><small>Per 100 possessions: ${r0(m.on.pts)} with him, ${r0(m.off.pts)} without him.</small></div></div>${line("att", `${r0(m.on.att)} per 100 possessions, ${r0(m.off.att)} without him`)}${line("fg", `${r0(m.on.fg)}%, ${r0(m.off.fg)}% without him`)}${line("blk", `He blocks ${r0(m.blk)}% of them`)}${line("foul", `${m.foul.toFixed(1)} per 75 possessions`)}${tapNote(`Ranks among ${x.of} centers, last season and this one`, TITLE, "How good his backup is counts too, except in blocks and fouls.")}<p class="me"><a class="er" href="/stats/rim">All ${x.of} centers</a></p>`;
 }
 export const RIM_LINES_CSS = ".rmd{display:flex;gap:14px;align-items:flex-start;padding:12px 0 14px}.rmd div>b{display:block;font-size:18px;line-height:1.3}.rmd small,.rmi small{display:block;font-size:14px;line-height:1.4;color:var(--mut)}.rmd small{margin-top:4px}.rmi{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:0 0 10px;border-top:1px solid var(--line)}.rmi>span{flex:1;min-width:0}.rmi .nmb{width:100%;font-weight:600;min-height:44px;margin-bottom:-8px}.rmi .pl{margin-top:10px}";
 export const RIM_JS = `{const l=document.getElementById("rl"),w=document.getElementById("rw");if(l){const A=[...l.children],b=[...document.getElementById("rs").children];b.forEach((x,i)=>x.addEventListener("click",()=>{b.forEach((y,j)=>y.setAttribute("aria-pressed",String(i===j)));w.textContent=x.dataset.w;const at=(r,k)=>+r.dataset.o.split(",")[k];l.replaceChildren(...A.slice().sort((p,q)=>at(p,i)-at(q,i)||at(p,0)-at(q,0)))}))}}`;

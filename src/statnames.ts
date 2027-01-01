@@ -97,5 +97,5 @@ export const NAME_CSS = ".tap{margin:0 0 14px;font-size:16px;line-height:1.4;col
 const SITS = "Ranked by how much lower it is than when he sits.";
 export const RIM_NAMES = {
   pts: ["Opp. rim points", `Points opponents score right at the basket with him on the floor, per 100 possessions. ${SITS}`], att: [`Opp. rim attempts`, `Shots opponents take right at the basket with him on the floor, per 100 possessions. ${SITS}`], fg: [OPP(RIM), `The share of opponents’ shots right at the basket that go in with him on the floor. ${SITS}`],
-  blk: ["Rim shots blocked", "The share of opponents’ shots right at the basket he blocks."], foul: ["Rim fouls", "Shooting fouls he commits right at the basket in 36 minutes, counted per 75 possessions. Fewer is better."],
+  blk: ["Rim shots blocked", "The share of opponents’ shots right at the basket he blocks."], foul: ["Rim fouls", "Shooting fouls he commits right at the basket, per 75 possessions. Fewer is better."],
 } as const satisfies Record<"pts" | "att" | "fg" | "blk" | "foul", Named>;

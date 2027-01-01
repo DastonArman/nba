@@ -18,7 +18,7 @@ import { back, emptyPage, goRows, nav, page, tapNote } from "./ui";
 /** The stats this list has: one saved before Off. load came has no line for it. */
 const tabsOf = (d: Stories): Tabled[] => TABLED.filter((k) => d.all[k]?.length);
 const RATE: Record<Told, (n: number) => string> = { pts: (n) => `Scores at a rate of ${n} points a game`, ast: (n) => `Passes at a rate of ${n} assists a game`, fga: (n) => `Shoots at a rate of ${n} shots a game`, fta: (n) => `Gets to the line at a rate of ${n} free throws a game` };
-const NOUN: Record<Told, string> = { pts: "Points in 36 minutes", ast: "Assists in 36 minutes", fga: "Shots in 36 minutes", fta: "Free throws in 36 minutes" };
+const NOUN: Record<Told, string> = { pts: "Points per 75 possessions", ast: "Assists per 75 possessions", fga: "Shots per 75 possessions", fta: "Free throws per 75 possessions" };
 /** What the number under a title means, whole. */
 export const under = (s: Story): string => (s.stat === "threes" ? `Threes are ${s.with}% of their shots with him on the floor, ${s.without}% without him` : `${RATE[s.stat](s.without)} without ${s.b!.short} on the floor, ${s.with} with him`);
 const hrefOf = (s: Story) => (s.b ? pairHref(s.a.espn, s.b.espn) : `${playerHref(s.a.espn)}#shots`), face = (pid: number, team: string, size: number) => `<span class="fc">${poster({ pid, team }, size, true, true)}</span>`;

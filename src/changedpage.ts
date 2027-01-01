@@ -14,8 +14,8 @@ const NAME: Record<Tracked, string> = { pts: "Points", ts: TS, load: PAIR.load[0
 const MEANS: Record<Tracked, string> = { pts: PAIR.pts[1], ts: "Short for true shooting: how well he shoots, threes and free throws counted.", load: PAIR.load[1], made: "Good shots he gets for teammates in a full game, about 36 minutes. An estimate." };
 const face = (pid: number, team: string, size: number) => `<span class="fc">${poster({ pid, team }, size, true, true)}</span>`, then = (s: Shift) => `last season${s.from ? ` with the ${s.from}` : ""}`;
 /** What the number under a title means, whole. */
-export const under = (s: Shift): string => (s.stat === "load" ? `Part of ${s.now}% of his team’s plays when he’s on the floor, ${s.was}% ${then(s)}` : s.stat === "pts" ? `${s.now} points in 36 minutes, ${s.was} ${then(s)}` : `Creates about ${s.now} shots for teammates per 75 possessions, ${s.was} ${then(s)}`);
-const LEAD: Record<Shift["stat"], string> = { pts: "Points in 36 minutes", load: "Share of his team’s plays he runs", made: "Shots he creates in 36 minutes" };
+export const under = (s: Shift): string => (s.stat === "load" ? `Part of ${s.now}% of his team’s plays when he’s on the floor, ${s.was}% ${then(s)}` : s.stat === "pts" ? `${s.now} points per 75 possessions, ${s.was} ${then(s)}` : `Creates about ${s.now} shots for teammates per 75 possessions, ${s.was} ${then(s)}`);
+const LEAD: Record<Shift["stat"], string> = { pts: "Points per 75 possessions", load: "Share of his team’s plays he runs", made: "Shots he creates per 75 possessions" };
 function lead(s: Shift): string {
   const rank = s.place && s.place <= 10 ? (s.place === 1 ? "Nobody in the league scores at a higher rate." : `Only ${s.place - 1} player${s.place > 2 ? "s" : ""} in the league score${s.place > 2 ? "" : "s"} at a higher rate.`) : "", x = (n: number) => `${n}${UNIT[s.stat]}`;
   return leadStory({ href: playerHref(s.espn), pid: s.pid, team: s.team, title: s.title, say: [rank, s.from ? `He played for the ${s.from} last season.` : ""].filter(Boolean).join(" "), nums: { cap: LEAD[s.stat], rows: [["Last season", x(s.was), false], ["This season", x(s.now), true]] } });

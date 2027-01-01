@@ -27,7 +27,7 @@ export function rimStories(men: RimMan[]): RimStory[] {
   // few blocks, and still nobody goes there
   tell("away", (m) => m.place.att <= 5 && diff(m, "att") <= -REAL.att && m.place.blk > n / 2, (m) => m.place.att, (a) => `${a} scares shots away`, (m) => `Opponents take ${r0(m.on.att)} shots there with him on the floor, ${r0(m.off.att)} without him. He blocks only ${r0(m.blk)}% of them`);
   tell("miss", (m) => m.place.fg <= 5 && diff(m, "fg") <= -REAL.fg, (m) => m.place.fg, (a) => `${a} makes opponents miss`, (m) => `They hit ${r0(m.on.fg)}% of their shots there with him on the floor, ${r0(m.off.fg)}% without him`);
-  tell("foul", (m) => m.place.foul === 1 && m.foul <= fouls * 0.7, (m) => m.place.foul, (a) => `${a} rarely fouls at the rim`, (m) => `${m.foul.toFixed(1)} shooting fouls at the rim in 36 minutes. A typical center has ${fouls.toFixed(1)}`);
+  tell("foul", (m) => m.place.foul === 1 && m.foul <= fouls * 0.7, (m) => m.place.foul, (a) => `${a} rarely fouls at the rim`, (m) => `${m.foul.toFixed(1)} shooting fouls at the rim per 75 possessions. A typical center has ${fouls.toFixed(1)}`);
   tell("fool", (m) => m.place.blk <= 10 && m.place.pts > (2 * n) / 3 && diff(m, "pts") > -1, (m) => -m.place.pts, (a) => `${own(a)} blocks don’t tell the whole story`, (m) => `He’s ${ord(m.place.blk)} in blocks, but opponents score ${r0(m.on.pts)} points there with him on the floor, ${r0(m.off.pts)} without him`);
   tell("more", (m) => m.place.att > n - 5 && diff(m, "att") >= REAL.att, (m) => -diff(m, "att"), (a) => `Teams go at the rim against ${a}`, (m) => `They take ${r0(m.on.att)} shots there with him on the floor, ${r0(m.off.att)} without him`);
   return out;
