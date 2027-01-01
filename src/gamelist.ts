@@ -20,6 +20,7 @@ import { manPage } from "./nametap";
 import { onWhite } from "./gameline";
 import { heroColors, poster } from "./playerart";
 import { inksOf, nick } from "./rows";
+import { logoOf } from "./teamlogo";
 import { esc, opens, teamDot } from "./ui";
 import { CAL_JS } from "./week";
 import { tvChips } from "./watch";
@@ -39,6 +40,11 @@ const starList = (l: Star[], team: string, tap: HurtTap | null = (_, x) => x) =>
 /** The dot beside a team: its own color, the same on every night, whoever it plays. Only over a drawn lead do both dots take the line's colors, where a visitor in nearly the same one wears its second (`inksOf`). */
 export const dotColor = (team: string) => { const c = heroColors(team); return onWhite(c.back) < 1.5 ? c.jersey /* the Bucks' cream is lost on white */ : c.back; };
 export const dotOf = (g: Pick<GameRow, "home" | "away">, s: "home" | "away", line = false) => teamDot(line ? inksOf(g)[s] : dotColor(g[s].id));
+/**
+ * What a game's row opens with: the team's logo, large enough to find a game by while scrolling (Daston, Dec 31 2026: "it's so hard to scroll and find a game I know I want to find since its not clear what team is which without reading a ton of words"; his pick "2. Big logo, smaller faces"). It takes the dot's place.
+ * Only over a drawn lead does the dot stay, on the corner of the logo so no row gets wider, because it says which side of the line is whose.
+ */
+export const logoFor = (g: Pick<GameRow, "home" | "away">, s: "home" | "away", line = false) => `${logoOf(g[s].abbr, dotColor(g[s].id))}${line ? dotOf(g, s, true) : ""}`;
 /** The whole row opens the game. The link lies over the words and not around them, because a button can't sit inside a link. */
 const go = (g: GameRow) => `<a class="rowgo" href="/game/${esc(g.id)}" aria-label="${esc(`${nick(g.away)} at ${nick(g.home)}`)}"></a>`;
 
@@ -67,7 +73,7 @@ function ball(g: GameRow, ours: boolean, today: Today | null, who: string | null
     attrs: ` data-g="${esc(g.id)}" data-p="${ours ? 1 : 0}" data-v="${last?.[0] === who ? last[1] : 0}" data-me="${nameOf(who)}" data-x="${other?.[1] ?? 0}" data-by="${other ? nameOf(other[0]) : ""}"` };
 }
 /** One team of a game that hasn't started, with its stars beside it. */
-export const tipLine = (g: Pick<GameRow, "home" | "away">, s: "home" | "away", stars: Star[], record = "", tap?: HurtTap | null) => `<span class="pt"><span class="w">${dotOf(g, s)}<b>${esc(nick(g[s]))}</b>${record ? `<small>${esc(record)}</small>` : ""}</span><span class="ps">${starList(stars, g[s].id, tap)}</span></span>`;
+export const tipLine = (g: Pick<GameRow, "home" | "away">, s: "home" | "away", stars: Star[], record = "", tap?: HurtTap | null) => `<span class="pt"><span class="w">${logoFor(g, s)}<b>${esc(nick(g[s]))}</b>${record ? `<small>${esc(record)}</small>` : ""}</span><span class="ps">${starList(stars, g[s].id, tap)}</span></span>`;
 type Full = Map<string, Pick<LiveGame, "why" | "players">>;
 /** A team's stars in a game that has started. The box score beats the injury report: someone with minutes is playing, and someone without any after a quarter isn't. */
 export function starsIn(g: GameRow, s: "home" | "away", today: Today | null, full: Full): Star[] {
@@ -81,7 +87,7 @@ const score = (g: Pick<GameRow, "home" | "away">, s: "home" | "away") => `<stron
 
 /** Both teams of a game that has started, home on the bottom: the score, then each team's stars, gray when not playing. Every list of games is made of this, tonight's and an earlier night's (Daston, Dec 29 2026: "I don't like seeing games without knowing the stars info on them"). `line` = the lead is drawn under it. */
 export function bothTeams(g: Pick<GameRow, "id" | "state" | "home" | "away">, stars: (s: "home" | "away") => Star[], tap?: HurtTap, line = false): string {
-  const team = (s: "home" | "away") => `<span class="pt"><span class="w">${dotOf(g, s, line)}<b>${esc(nick(g[s]))}</b>${score(g, s)}</span><span class="ps">${starList(stars(s), g[s].id, tap)}</span></span>`;
+  const team = (s: "home" | "away") => `<span class="pt"><span class="w">${logoFor(g, s, line)}<b>${esc(nick(g[s]))}</b>${score(g, s)}</span><span class="ps">${starList(stars(s), g[s].id, tap)}</span></span>`;
   return `<span class="duo">${team("away")}${team("home")}</span>`;
 }
 /** Every game in its group, and whether its ball is orange if nobody taps (`sure`). Home and the iPhone widget (src/gamewidget.ts) both read this, so they never sort a night differently. */
@@ -164,14 +170,15 @@ export function injuryNote(today: Today | null, now: number): string {
  * The ball and the name under it, on home and on an earlier night. IT STANDS HALFWAY BETWEEN THE TWO TEAMS (Daston, Dec 31 2026: "isn't centered and is looking a little lost given all the played circles, we shouldn't let this decay it's really key").
  * `.tap` is exactly as tall as the two team lines, so the ball follows when those change; in a big row it stands beside the clock. scripts/look-check.mjs measures both. `--b` = how large it is: a little larger than a face, so it is the largest circle in the row (his pick "1. Bigger ball", Dec 31 2026, over a button around it and square faces).
  */
-export const MARK_CSS = `.tap{--b:38px;position:absolute;right:-9px;width:56px;height:calc(2*var(--f) + 16px)}.tap button,.tap>span{position:relative;width:100%;height:100%;padding:0 14px 0 0;display:grid;place-items:center end}.tap i,.tap .mb{display:block;width:var(--b);height:var(--b)}.tap :not(.hit)>i circle{fill:#fff;stroke:#8b94a3;stroke-width:5.5}.tap :not(.hit)>i path{stroke:#8b94a3}
+export const MARK_CSS = `.tap{--b:38px;position:absolute;right:-9px;width:56px;height:calc(2*var(--r))}.tap button,.tap>span{position:relative;width:100%;height:100%;padding:0 14px 0 0;display:grid;place-items:center end}.tap i,.tap .mb{display:block;width:var(--b);height:var(--b)}.tap :not(.hit)>i circle{fill:#fff;stroke:#8b94a3;stroke-width:5.5}.tap :not(.hit)>i path{stroke:#8b94a3}
 .tap em{position:absolute;right:33px;top:calc(50% + var(--b)/2);transform:translateX(50%);font-style:normal;font-size:14px;line-height:16px;font-weight:600;letter-spacing:-.03em;color:var(--fg);white-space:nowrap}`;
-/** A team's line with its stars' faces beside it, on home and on an earlier night. `--f` = a face: 34px, a little less where four of them and the ball leave no room for that. */
-export const DUO_CSS = `.duo,.ongame,.dm{display:block;--f:min(34px,calc((100vw - 234px)/4))}.dm{position:relative}.dm>.tap{top:0}.dm:has(>.tap) .pt{padding-right:44px}.pt{display:flex;align-items:center;min-height:calc(var(--f) + 8px)}.pt .w{flex:none;width:126px;font-size:16px;gap:6px}.pt .w small{font-size:14px}.ps{flex:1;min-width:0;display:flex;gap:6px;margin-left:10px}
+/** A team's line with its logo and its stars' faces, on home and on an earlier night. The logo leads and the faces give it the room: `--lg` = the logo, `--r` = a line's height, `--f` = a face, a little less where four of them and the ball leave no room for that. */
+export const LOGO_CSS = `.lgo{flex:none;display:block;width:var(--lg);height:var(--lg)}.lgo img{display:block;width:100%;height:100%}.lgo:empty{box-sizing:border-box;border:calc(var(--lg)/3.6) solid #fff;border-radius:50%;background:var(--c)}`;
+export const DUO_CSS = `${LOGO_CSS}.duo,.ongame,.dm{display:block;--lg:36px;--r:44px;--f:min(28px,calc((100vw - 262px)/4))}.dm{position:relative}.dm>.tap{top:0}.dm:has(>.tap) .pt{padding-right:44px}.pt{display:flex;align-items:center;min-height:var(--r)}.pt .w{flex:none;width:152px;font-size:16px;gap:6px}.pt .w small{font-size:14px}.pt .lgo{margin-left:-2px}.lgo+.t{position:relative;width:0;height:0;margin-right:-6px}.lgo+.t:before{content:"";position:absolute;right:3px;top:calc(var(--lg)/2 - 11px);width:11px;height:11px;border-radius:50%;background:inherit;box-shadow:0 0 0 2px #fff}.ps{flex:1;min-width:0;display:flex;gap:6px;margin-left:11px}
 .fc{position:relative;display:block;width:var(--f);height:var(--f);text-decoration:none;font-style:normal}.fc svg{display:block;width:100%;height:100%}.fc u{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 :is(s,.no).fc svg{filter:grayscale(1);opacity:.5}s.fc:after{content:"";position:absolute;left:6%;right:6%;top:calc(50% - 1px);height:2px;border-radius:2px;background:#4a5362;transform:rotate(-45deg)}
 i.fc:after{content:"?";position:absolute;right:-3px;bottom:-2px;width:16px;height:16px;border-radius:50%;background:#fff;box-shadow:0 0 0 1px var(--line);font-size:14px;line-height:16px;font-weight:700;text-align:center;color:var(--fg)}
-@media(max-width:350px){.duo,.ongame,.dm{--f:22px}.ps{gap:4px;margin-left:6px}}`;
+@media(max-width:380px){.ps{gap:5px}}@media(max-width:350px){.duo,.ongame,.dm{--lg:27px;--r:30px;--f:20px}.pt .w{width:138px;gap:4px}.ps{gap:3px;margin-left:7px}i.fc:after{right:-5px;bottom:-5px}}`;
 export const LIST_CSS = `#live:has([data-begun])~.last{display:none}.lnh{font-size:28px;letter-spacing:-.03em;margin:44px 0 2px}
 ${MARK_CSS}${DUO_CSS}.tap button{min-height:0;background:none;color:var(--mut);border-radius:12px}
 .fin .tap button:not(.hit,.was){visibility:hidden}
@@ -183,7 +190,7 @@ ${MARK_CSS}${DUO_CSS}.tap button{min-height:0;background:none;color:var(--mut);b
 /* the clock in black, then what stands out and the channel in gray with a dot before each (his pick "1. Dots", Dec 31 2026, after "The line of text starting with End seems cramped and not clearly separated"); a channel never breaks in two */
 .tl{display:block;margin-bottom:6px;font-size:14px;line-height:1.4;color:var(--mut)}.tl :is(b,time){font-weight:700;color:var(--fg)}.tl em{font-style:normal;color:var(--body)}.tl .ch{display:inline-block;white-space:nowrap}.tl :is(em,.ch):before{content:"·";margin:0 5px 0 2px;font-weight:700;color:var(--mut)}:is(.vt,.vm) .wc .pt{padding-right:44px}
 .ln{display:none}.big .ln{display:block;margin-top:6px;font-size:16px;line-height:1.35;color:var(--body);text-wrap:pretty}.big .cl{display:none}
-.ongame.big .duo{--f:40px}.ongame.big .duo .pt{display:block;padding-right:0}.ongame.big .duo .w{width:100%;font-size:22px;gap:8px}.big .w strong{font-size:36px;letter-spacing:-.04em;line-height:1.15}.big .ps{gap:8px;margin:2px 0 10px 17px}.big .tl{margin-bottom:12px;font-size:16px}.ongame.big .tap{top:0;bottom:auto;height:42px}.big:is(.vt,.vm) .tl{padding-right:52px}.big:has(.tap em:not(:empty)) .tl{padding-right:100px}.ongame.big .tap em{right:56px;top:50%;transform:translateY(-50%)}
+.ongame.big .duo{--f:40px;--lg:46px}.ongame.big .duo .pt{display:block;padding-right:0}.ongame.big .duo .w{width:100%;font-size:22px;gap:8px}.big .w strong{font-size:36px;letter-spacing:-.04em;line-height:1.15}.big .ps{gap:8px;margin:2px 0 10px 52px}.big .tl{margin-bottom:12px;font-size:16px}.ongame.big .tap{top:0;bottom:auto;height:42px}.big:is(.vt,.vm) .tl{padding-right:52px}.big:has(.tap em:not(:empty)) .tl{padding-right:100px}.ongame.big .tap em{right:56px;top:50%;transform:translateY(-50%)}
 [data-state]:not([data-begun]) .tl time{font-size:16px}.far time:after{content:" ET"}
 .none{margin:18px 0 0;font-size:16px;color:var(--body)}`;
 

@@ -58,7 +58,7 @@ const main = async () => {
     rows.forEach((r, i) => { const g = w.games.find((x) => x.id === ids[i])!, rec = games.find((x) => x.id === g.id)!, line = text(/<span class="tl">([\s\S]*?)<span class="duo">/.exec(r)![1]);
       ok(line === [g.state === "pre" ? g.tip : g.clock, g.note, g.tv].filter(Boolean).join(" "), `${what}: the line over ${g.away.name} at ${g.home.name}`, line);
       let left = text(r.replace(/<h2[\s\S]*$/, "").replace(/<span class="tl">[\s\S]*?<span class="duo">/, "").replace(/<span class="ln">[\s\S]*?<\/span>/, "")); const take = (x: string) => { ok(left.includes(x), `${what}: ${x} is on home`, left); left = left.replace(x, ""); };
-      for (const t of [g.away, g.home]) { take(t.name); if (t.score !== null) take(String(t.score)); for (const m of t.stars) take(m.name + ({ playing: "", out: " out", doubtful: " doubtful" }[m.status] ?? " in doubt")); ok(r.includes(`class="t" style="background:${t.color}"`), `${what}: ${t.name} has home's color`, t.color); }
+      for (const t of [g.away, g.home]) { take(t.name); if (t.score !== null) take(String(t.score)); for (const m of t.stars) take(m.name + ({ playing: "", out: " out", doubtful: " doubtful" }[m.status] ?? " in doubt")); ok(r.includes(`class="lgo" style="--c:${t.color}"`), `${what}: ${t.name} has home's color`, t.color); }
       for (const x of [rec.away.record, rec.home.record]) left = left.replace(x, ""); // left out on the widget on purpose: no room for a team's record
       ok(!/[a-z0-9]/i.test(left.replace(/^[^>]*>/, "").replace(/\b(Daston|Deanna)\b/g, "")), `${what}: nothing on home's row that the widget doesn't get`, left); });
     return w; };

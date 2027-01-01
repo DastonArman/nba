@@ -1,6 +1,6 @@
 /** Home once games are on: what is said about a game, which group it belongs in, and that a tap doesn't move it. Leads marked "real" are Dec 27 2026's, with the margins saved before tip. Run: npm run test:gamenow */
 import { lion } from "../src/lion";
-import { clockOf, gameGroups as drawn, HEADS, HEADS_JS } from "../src/gamelist";
+import { bothTeams, clockOf, gameGroups as drawn, HEADS, HEADS_JS } from "../src/gamelist";
 import { alsoOf, groupsOf, nowOf, type Placed } from "../src/gamenow";
 import type { GameRow } from "../src/live";
 import type { Today } from "../src/picks";
@@ -122,5 +122,7 @@ is(clockOf(game("1", "Bulls", 1, "Heat", 2, "in", "7.2 - 4th")) + "|" + clockOf(
 { // his pick "2. Faces", Dec 31 2026: one row of faces beside each team, whoever plays; every name still said, and a team keeps its dot whoever it meets
   const S = (short: string, playing: string): Star => ({ pid: 1, name: short, short, power: 5, followed: false, playing } as Star), row = (home: string, away: string) => { const g = game("401900001", home, 51, away, 57); g.home.id = "18"; g.away.id = "14"; g.home.color = g.away.color = "#1d428a"; return gameGroups([g], { picks: new Map(), stars: { 18: [S("Tatum", "playing"), S("White", "out"), S("George", "maybe"), S("Hauser", "doubtful")] }, report: null, taps: new Map(), margins: new Map() } as unknown as Today, new Map(), "daston"); }, h = row("Knicks", "Heat");
   is([...h.matchAll(/<u>([^<]*)<\/u>/g)].map((m) => m[1]).join("|"), "Tatum|White out|George in doubt|Hauser doubtful", "each face has its name and whether he plays"); ok(!/>Tatum,|--w:/.test(h), "no list of names, no width of its own");
-  is([...h.matchAll(/class="t" style="background:(#\w+)/g)].map((m) => m[1]).join(), "#da9a3a,#da8641", "a team's dot is its own color, whatever ESPN's two colors do"); }
+  is([...h.matchAll(/class="lgo" style="--c:(#\w+)/g)].map((m) => m[1]).join(), "#da9a3a,#da8641", "behind a missing logo is the team's own color, whatever ESPN's two colors do"); ok(!/class="t"/.test(h), "no dot beside a logo");
+  const real = game("401900001", "Knicks", 51, "Heat", 57); real.home.abbr = "NY"; real.away.abbr = "MIA"; const at = (line: boolean) => bothTeams(real, () => [], undefined, line);
+  is([...at(false).matchAll(/logo-\d+-(\w+)\.png[^<]*><\/span><b>(\w+)/g)].map((m) => m[1] + " " + m[2]).join(), "mia Heat,ny Knicks", "each team opens with its own logo (Daston, Dec 31 2026), home on the bottom"); ok((at(true).match(/<\/span><i class="t"/g) ?? []).length === 2, "over a drawn lead the dot says whose side is whose"); }
 console.log(bad ? `${bad} of ${n} FAILED` : `${n}/${n} passed`); process.exit(bad ? 1 : 0);

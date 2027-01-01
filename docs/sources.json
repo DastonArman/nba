@@ -342,7 +342,7 @@
   {
    "id": "team-logos",
    "name": "Team logos (NBA, read from ESPN)",
-   "gives": "The logo beside each team's name in the list that picks a team on Best players, and nowhere else",
+   "gives": "The logo beside each team's name in the list that picks a team, on Injuries, in Search and in every list of games",
    "hosts": [
     "a.espncdn.com"
    ],
