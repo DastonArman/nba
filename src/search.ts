@@ -5,12 +5,15 @@
  * So this file knows nothing about where it is opened from: `findFacts` is what can be found, `SEARCH_JS` finds and draws it in any element, `searchPage` is only the page around both.
  * Nothing is asked of anyone: everything was saved by other parts of the site, and the phone does the finding, so results are there with each letter. No model, $0.
  */
-import { AWARDS } from "./awards";
+import { normName } from "../stats/src/norm";
+import { ageOn } from "./answerfacts";
+import { seasonOf } from "./live";
+import { manNames, PAGE_WORDS, READER_JS, teamNames, type Traits } from "./find";
 import { wrong, type HurtMan } from "./hurtcard";
 import { savedHurt, type HurtList } from "./hurtlist";
 import type { Env } from "./ingest";
 import { coachHref, playerHref, teamHref } from "./links";
-import { FIND_BOX_CSS, FIND_JS, findBox, plainKey } from "./listfind";
+import { FIND_BOX_CSS, FIND_JS, findBox } from "./listfind";
 import { nightOf } from "./live";
 import { caught } from "./log";
 import { savedNews, type NewsRow } from "./news";
@@ -19,27 +22,25 @@ import { comingGames, nextFor, type Coming, type NextGame } from "./nextgame";
 import { artPath, coachPid, hasPoster, JERSEYS_PATH, kitOf } from "./playerart";
 import { readRankings, type Rankings } from "./rankings";
 import { nick } from "./rows";
-import { shortName } from "./shortnames";
 import { readPeople } from "./statspage";
-import { todaysStars } from "./stars";
+import { FOLLOWED, HONORS, todaysStars } from "./stars";
 import { logoOf } from "./teamlogo";
 import { nav, page } from "./ui";
 
 /* ---------- what can be found ---------- */
-/** One thing to find. `k` = the words that find it, `h` = what it opens. */
-interface Thing { n: string; k: string; h: string }
-export interface FoundPlayer extends Thing { /** his team, its place in `teams` */ t: number; /** his picture: player_id and its address, when he is drawn */ p?: [pid: number, src: string]; /** he is hurt: what and until when, and his team's next game */ hurt?: { line: string; under: string } }
+/** One thing to find. `h` = what it opens, its id too. `a` = the ways to write it (`manNames`, `teamNames`, `PAGE_WORDS` in src/find.ts). */
+interface Thing { n: string; a: string[]; h: string }
+/** A person: his last and first name, `own` when a shared last name means him */
+interface Person extends Thing { l: string; f: string; own?: 1 }
+export interface FoundPlayer extends Person { /** how well known, 0 to 1 */ w: number; /** what he is: position, country, height, age, rookie */ d: Traits; /** his team, its place in `teams` */ t: number; /** his picture: player_id and its address, when he is drawn */ p?: [pid: number, src: string]; /** he is hurt: what and until when, and his team's next game */ hurt?: { line: string; under: string } }
 export interface FoundTeam extends Thing { full: string; logo: string; /** behind a face, his jersey, its trim */ kit: [string, string, string]; rec: string; /** the next game in words, and its page when it is tonight's */ next: string; go: string }
-export interface FoundCoach extends Thing { t: number; p?: [pid: number, src: string] }
-export interface FoundNews extends Thing { who: string[]; t: number; out?: true }
+export interface FoundCoach extends Person { t: number; p?: [pid: number, src: string] }
+export interface FoundNews extends Omit<Thing, "a"> { who: string[]; t: number; out?: true }
 export interface FindFacts { players: FoundPlayer[]; teams: FoundTeam[]; coaches: FoundCoach[]; news: FoundNews[]; pages: (Thing & { u: string })[]; /** the injury list was read: someone not on it can be said to be off it */ report: boolean }
 
-interface Raw { players: { pid: number; espn: string; name: string; team: string }[]; teams: { id: string; abbr: string; name: string }[]; coaches: { espn: string; name: string; team: string }[]; hurt: HurtList | null; coming: Coming[]; played: Set<string>; ranks: Pick<Rankings, "teams"> | null; news: NewsRow[]; /** ESPN ids, best first */ best: string[]; /** how big a star, by player_id */ stars: Map<number, number> }
+interface Raw { players: { pid: number; espn: string; name: string; team: string; pos?: string | null; height?: string | null; country?: string | null; born?: string | null; rookie?: number }[]; teams: { id: string; abbr: string; name: string }[]; coaches: { espn: string; name: string; team: string }[]; hurt: HurtList | null; coming: Coming[]; played: Set<string>; ranks: Pick<Rankings, "teams"> | null; news: NewsRow[]; /** ESPN ids, best first */ best: string[]; /** how big a star, by player_id */ stars: Map<number, number> }
 
 const DAY = 86400_000, curly = (s: string) => s.replace(/'/g, "’"), cap = (s: string) => (s ? s[0].toUpperCase() + s.slice(1) : s), low = (d: string) => (/^(Tonight|Today|Tomorrow)$/.test(d) ? d.toLowerCase() : d);
-/** The codes other scoreboards use where ESPN's differ, and what fans say. */
-const ALSO: Record<string, string> = { GS: "gsw dubs", NY: "nyk", SA: "sas", NO: "nop nola", PHX: "pho", BKN: "brk", UTAH: "uta", WSH: "was wiz", PHI: "sixers 76ers philly", CLE: "cavs", DAL: "mavs", MIN: "wolves", POR: "blazers", LAL: "los angeles la", LAC: "los angeles la" };
-
 /**
  * The answer to "when is he back" in two lines: what is wrong and when he may play, then his team's next game. Whether his team plays tonight is the half he was missing ("when I didn't know their next game was today or kot"),
  * so the next game is always said, except for someone weeks away. Only a date past that game says he will miss it.
@@ -51,40 +52,24 @@ export function answerOf(m: HurtMan, team: string, next: NextGame | null, now: D
   return { line: [what, said.replace(/\.$/, "")].filter(Boolean).join(". "), under: game };
 }
 
-/** The app's own pages. `u` says what is there, `k` the words someone might type for it. */
-const PAGES = (hurt: number): FindFacts["pages"] => ([
-  ["Everyone who’s hurt", "/hurt", hurt ? `${hurt} players, and when each could return` : "Who is out, and when each could return", "injuries injury injured hurt out return report"],
-  ["Team rankings", "/stats/teams", "All 30, offense and defense", "rankings power best teams standings offense defense net rating"],
-  ["Best players", "/stats/players", "Everyone, in order of EPM", "best players top epm ranking"],
-  ["Awards", "/stats/awards", "Who is favored for each", "awards races odds trophy"],
-  ["Tonight’s games", "/", "Every game, and which to watch", "games tonight today schedule scores"],
-  ["The Daily Lion", "/brief", "The morning’s read", "daily lion brief morning"],
-  ["What happened", "/news/happened", "The news, biggest first", "news trades trade signings rumors stories happened"],
-  ["What players said", "/news/said", "Quotes from last night", "quotes said press"],
-  ["Next stars", "/stats/next", "The best young players", "young rookies rookie next stars sophomores prospects"],
-  ["Best at each skill", "/stats/best", "Shooting, passing, finishing and more", "best skill shooters shooting passers passing guarding finishing"],
-  ["Most changed", "/stats/changed", "Who is better or worse than last season", "most changed improved better worse"],
-  ["With and without", "/stats/with", "How players change when a teammate sits", "with and without on off"],
-  ["Rim defense", "/stats/rim", "The centers who protect it best", "rim defense protectors blocks centers"],
-  ["Coaches", "/stats/coaches", "How each coach runs his team", "coaches coach coaching"],
-  ["How teams play", "/stats/styles", "Every team’s style", "styles style pace how teams play threes"],
-  ["Season in chapters", "/stats/chapters", "Each team’s season so far", "season chapters"],
-  ["All-NBA teams", "/award/nba", "Who makes the three teams", "all nba teams all-nba"], ["All-Stars", "/award/stars", "Who makes the game", "all star stars all-star"],
-  ...AWARDS.map((a) => [a.name, `/award/${a.key.toLowerCase()}`, "Who is favored", `${a.key} ${a.name}`]),
-] as [string, string, string, string][]).map(([n, h, u, k]) => ({ n, h, u, k: plainKey(`${k} ${n}`).replace(/-/g, " ") }));
+/** The app's own pages (`PAGE_WORDS`, src/find.ts). */
+const PAGES = (hurt: number): FindFacts["pages"] => PAGE_WORDS.map(([n, h, u, k]) => ({ n, h, u: h === "/hurt" && hurt ? `${hurt} players, and when each could return` : u, a: k.split("|") }));
 
 export function factsFrom(r: Raw, now: Date): FindFacts {
   const at = new Map(r.teams.map((t, i) => [String(t.id), i])), ranked = new Map((r.ranks?.teams ?? []).map((t) => [t.abbr, t])), names = r.teams.map((t) => ranked.get(t.abbr)?.name ?? nick({ short: t.name.replace(/^.* (?=Trail Blazers$)|^.* (?!Blazers)/, "") }));
   const next = r.teams.map((t) => nextFor(r.coming, t.abbr, now, r.played)), hurt = new Map((r.hurt?.men ?? []).map((m) => [m.pid, m])), best = new Map(r.best.map((e, i) => [e, i])), pic = (pid: number): [number, string] | undefined => (hasPoster(pid) ? [pid, artPath(pid)] : undefined);
   // who comes first when a name fits several: the stars, then by how good he is this season; a hurt man keeps his place
   const size = (p: Raw["players"][number]) => (r.stars.get(p.pid) ?? 0) * 50 + (best.has(p.espn) ? Math.max(1, 300 - best.get(p.espn)!) : (hurt.get(p.pid)?.worth ?? 0) * 60);
-  const players = r.players.filter((p) => at.has(String(p.team))).map((p) => ({ p, s: size(p) })).sort((a, b) => b.s - a.s || a.p.name.localeCompare(b.p.name)).map(({ p }): FoundPlayer => {
-    const t = at.get(String(p.team))!, m = hurt.get(p.pid), s = shortName(p.name), face = pic(p.pid);
-    return { n: curly(p.name), k: plainKey(s === p.name ? p.name : `${s} ${p.name}`).replace(/-/g, " "), h: playerHref(p.espn), t, ...(face && { p: face }), ...(m && { hurt: answerOf(m, names[t], next[t], now) }) };
+  // an All-Star of the last years is who people mean, even in a season he misses
+  const known = new Set([...FOLLOWED, ...HONORS.flatMap((h) => h.names)]);
+  const players = r.players.filter((p) => at.has(String(p.team))).map((p) => ({ p, s: size(p) })).sort((a, b) => b.s - a.s || a.p.name.localeCompare(b.p.name)).map(({ p }, i): FoundPlayer => {
+    const t = at.get(String(p.team))!, m = hurt.get(p.pid), face = pic(p.pid);
+    const tall = /^(\d)'\s*(\d{1,2})/.exec(p.height ?? "");
+    return { n: curly(p.name), ...manNames(p.name), d: [p.pos ?? "", p.country ?? "", tall ? +tall[1] * 12 + +tall[2] : 0, p.born ? ageOn(p.born, now) : 0, p.rookie ? 1 : 0], w: +Math.max(Math.exp(-i / 60), known.has(normName(p.name)) ? 0.7 : 0).toFixed(2), h: playerHref(p.espn), t, ...(face && { p: face }), ...(m && { hurt: answerOf(m, names[t], next[t], now) }) };
   });
-  const teams = r.teams.map((t, i): FoundTeam => ({ n: names[i], full: t.name, k: plainKey(`${names[i]} ${t.name} ${t.abbr} ${ALSO[t.abbr] ?? ""}`).trim(), h: teamHref(t.abbr), logo: logoOf(t.abbr, ranked.get(t.abbr)?.color ?? "#9aa3b0"), kit: kitOf(t.id), rec: ranked.get(t.abbr)?.record ?? "", next: next[i] ? (next[i]!.live ? `Playing now ${next[i]!.who}` : `${next[i]!.day} ${next[i]!.who}, ${next[i]!.at}`) : "", go: next[i]?.href ?? "" }));
-  const coaches = r.coaches.filter((c) => at.has(String(c.team))).map((c): FoundCoach => { const face = pic(coachPid(c.espn)); return { n: curly(c.name), k: plainKey(c.name).replace(/-/g, " "), h: coachHref(c.espn), t: at.get(String(c.team))!, ...(face && { p: face }) }; });
-  const news = r.news.slice(0, 40).map((s): FoundNews => { const to = s.trade ? `/trade/${s.id}` : s.game ? `/game/${s.game}` : s.link ?? "/news/happened"; return { n: curly(s.head ?? s.title), k: plainKey(s.head ?? s.title).replace(/-/g, " "), h: to, who: (s.people ?? []).map(curly), t: names.indexOf(s.team ?? ""), ...(/^https:/.test(to) && { out: true as const }) }; });
+  const teams = r.teams.map((t, i): FoundTeam => ({ n: names[i], full: t.name, a: teamNames(t.abbr, names[i], t.name), h: teamHref(t.abbr), logo: logoOf(t.abbr, ranked.get(t.abbr)?.color ?? "#9aa3b0"), kit: kitOf(t.id), rec: ranked.get(t.abbr)?.record ?? "", next: next[i] ? (next[i]!.live ? `Playing now ${next[i]!.who}` : `${next[i]!.day} ${next[i]!.who}, ${next[i]!.at}`) : "", go: next[i]?.href ?? "" }));
+  const coaches = r.coaches.filter((c) => at.has(String(c.team))).map((c): FoundCoach => { const face = pic(coachPid(c.espn)); return { n: curly(c.name), ...manNames(c.name, true), h: coachHref(c.espn), t: at.get(String(c.team))!, ...(face && { p: face }) }; });
+  const news = r.news.slice(0, 40).map((s): FoundNews => { const to = s.trade ? `/trade/${s.id}` : s.game ? `/game/${s.game}` : s.link ?? "/news/happened"; return { n: curly(s.head ?? s.title), h: to, who: (s.people ?? []).map(curly), t: names.indexOf(s.team ?? ""), ...(/^https:/.test(to) && { out: true as const }) }; });
   return { players, teams, coaches, news, pages: PAGES(r.hurt?.men.length ?? 0), report: !!r.hurt && +now - Date.parse(r.hurt.seen) < 12 * 3600_000 };
 }
 
@@ -92,7 +77,7 @@ export async function findFacts(env: Env, now = new Date()): Promise<FindFacts> 
   const S = env.STATS_DB!, off = <T,>(name: string, v: T) => (e: unknown): T => { caught(`search ${name}`)(e); return v; }, since = nightOf(new Date(+now - 2 * DAY));
   // without its names there is nothing to search; any other part may be missing
   const [rows, hurt, coming, done, ranks, news, people, stars] = await Promise.all([
-    S.batch<any>([S.prepare("SELECT player_id pid, espn_id espn, name, team_espn_id team FROM players WHERE active = 1 AND team_espn_id IS NOT NULL AND espn_id IS NOT NULL"), S.prepare("SELECT espn_id id, abbr, name FROM teams ORDER BY name"), S.prepare("SELECT espn_id espn, name, team_espn_id team FROM coaches c WHERE last_seen = (SELECT MAX(last_seen) FROM coaches x WHERE x.team_espn_id = c.team_espn_id)")]),
+    S.batch<any>([S.prepare("SELECT player_id pid, espn_id espn, name, team_espn_id team, position pos, height, birth_country country, birth_date born, NOT EXISTS (SELECT 1 FROM season_marks m WHERE m.player_id = players.player_id AND m.season < ?) rookie FROM players WHERE active = 1 AND team_espn_id IS NOT NULL AND espn_id IS NOT NULL").bind(seasonOf(now)), S.prepare("SELECT espn_id id, abbr, name FROM teams ORDER BY name"), S.prepare("SELECT espn_id espn, name, team_espn_id team FROM coaches c WHERE last_seen = (SELECT MAX(last_seen) FROM coaches x WHERE x.team_espn_id = c.team_espn_id)")]),
     savedHurt(env).catch(off("injuries", null)), comingGames(env, now).catch(off("next games", [])), env.DB.prepare("SELECT event_id id FROM game_reports WHERE status = 'ok' AND night >= ?").bind(`${since.slice(0, 4)}-${since.slice(4, 6)}-${since.slice(6)}`).all<{ id: string }>().then((x) => x.results).catch(off("finished games", [] as { id: string }[])),
     readRankings(env, now).catch(off("records", null)), savedNews(env).catch(off("news", null)), readPeople(env, now).catch(off("best players", null)), todaysStars(env, now).catch(off("stars", null)),
   ]);
@@ -101,20 +86,10 @@ export async function findFacts(env: Env, now = new Date()): Promise<FindFacts> 
 }
 
 /* ---------- finding and drawing it, on the phone ---------- */
-/** Words of a question around the name: "when is cade back" is a search for Cade. */
-const SKIP = "when is are was will be back the a an of for and how who what whats whens game games next tonight today playing play return returning injury injuries injured hurt out does do his he news update status s";
 /** `found(text)` is what fits, best first; `drawn(text)` the HTML for it. Kept apart from any page and any box, so both can move. */
-export const SEARCH_JS = String.raw`const finder=D=>{const P=D.players,T=D.teams,C=D.coaches,G=D.pages,plain=s=>s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f.'’]/g,""),E=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+export const SEARCH_JS = `${READER_JS}${String.raw`const finder=D=>{const P=D.players,T=D.teams,C=D.coaches,G=D.pages,E=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 P.forEach(x=>x.y="p");T.forEach(x=>x.y="t");C.forEach(x=>x.y="c");G.forEach(x=>x.y="g");D.news.forEach(x=>x.y="n");const all=[...T,...P,...C,...G],by=new Map(all.map(x=>[x.h,x]));
-const SKIP=new Set("${SKIP}".split(" ")),has=(x,w)=>(" "+x.k).includes(" "+w),whole=(x,w)=>(" "+x.k+" ").includes(" "+w+" ");
-// one letter wrong, missing, extra or swapped: only asked when nothing fits as typed
-const near=(a,b)=>{if(Math.abs(a.length-b.length)>1)return false;let i=0;while(i<a.length&&a[i]===b[i])i++;const x=a.slice(i),y=b.slice(i);return x.slice(1)===y.slice(1)||x===y.slice(1)||x.slice(1)===y||x.length>1&&x[0]===y[1]&&x[1]===y[0]&&x.slice(2)===y.slice(2)},close=(x,w)=>w.length>3&&x.k.split(" ").some(k=>k.length>3&&(near(k,w)||near(k.slice(0,w.length),w)));
-const pick=(ws,fits)=>{const q=ws.join(" "),l=ws[ws.length-1],of=A=>{const m=A.filter(x=>ws.every(w=>fits(x,w)));return[...m.filter(x=>whole(x,q)),...m.filter(x=>!whole(x,q)&&whole(x,l)),...m.filter(x=>!whole(x,q)&&!whole(x,l))]};return{t:of(T),p:of(P),c:of(C),g:of(G)}};
-const first=(r,q)=>{const t=r.t[0],p=r.p[0];return t&&(whole(t,q)||!p||!whole(p,q)&&t.k.startsWith(q))?t:p||t||r.c[0]||r.g[0]};
-const found=text=>{const typed=plain(text).split(/[^a-z0-9]+/).filter(Boolean);if(!typed.length)return null;const some=typed.filter(w=>!SKIP.has(w)),ws=some.length?some:typed,q=ws.join(" ");let tops=[],r;
-for(const fits of[has,close]){r=pick(ws,fits);if(!some.length)r.t=r.p=r.c=[];const full=fits===has&&some.length<typed.length&&G.find(x=>whole(x,typed.join(" ")));if(full)r.g=[full,...r.g.filter(x=>x!==full)];const f=full||first(r,q);if(f){tops=[f];break}
-if(some.length>1){const each=some.map(w=>first(pick([w],fits),w)).filter(Boolean).filter(x=>x.y==="p"||x.y==="t");if(each.length===some.length){tops=[...new Set(each)].slice(0,3);r={t:[],p:[],c:[],g:[]};break}}}
-const f=tops[0],rest=[...(f&&f.y==="t"?[...r.t,...r.p]:[...r.p,...r.t]),...r.c,...r.g].filter(x=>!tops.includes(x)),news=D.news.filter(x=>f?f.y==="p"?x.who.includes(f.n):f.y==="t"?T[x.t]===f:false:some.length&&some.every(w=>has(x,w))).slice(0,2);return{tops,rest,news}};
+const found=reader(D).found;
 const now=new Date(),away=now.toLocaleString("en-US",{timeZone:"America/New_York"})!==now.toLocaleString("en-US"),Z=s=>E(away?s.replace(/(, \d{1,2}:\d\d)$/,"$1 ET"):s);
 const face=(x,z)=>{const t=T[x.t],p=x.p;return'<svg class="fa" viewBox="5 2 90 90" width="'+z+'" height="'+z+'" style="background:'+t.kit[0]+'" aria-hidden="true"><g data-j="'+(p?p[0]:0)+'" data-c="'+t.kit[1]+","+t.kit[2]+'"'+(p?"":' transform="translate(9 11) scale(.82)"')+"></g>"+(p?'<image href="'+p[1]+'" width="100" height="100"/>':"")+"</svg>"};
 const S=d=>'<i class="si"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+d+"</svg></i>",PAGE=S('<path d="M5 12h14M13 6l6 6-6 6"/>'),NEWS=S('<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 9h8M8 13h8M8 17h4"/>'),ASK=S('<path d="M12 4c4.7 0 8.5 3.1 8.5 7s-3.8 7-8.5 7c-1 0-2-.1-2.9-.4L5 19.5l1-3.3C4.5 14.9 3.5 13.1 3.5 11c0-3.9 3.8-7 8.5-7z"/>'),BALL=S('<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3v18M5.6 5.6c3 3 3 9.8 0 12.8M18.4 5.6c-3 3-3 9.8 0 12.800"/>');
@@ -128,7 +103,7 @@ const drawn=(text,last=[])=>{const r=found(text);if(!r){const l=last.map(h=>by.g
 const f=r.tops[0];if(!f&&!r.news.length)return'<p class="sub">Nothing called “'+E(text.trim())+"” here.</p>"+ask(text);let own="";
 if(f&&f.y==="t"&&r.tops.length===1){const men=P.filter(p=>T[p.t]===f),bad=men.filter(p=>p.hurt).slice(0,5);own=(f.go?row(f.go,BALL,f.next.startsWith("Playing")?"Open the live game":"Open tonight’s game","",""):"")+head("Hurt",list(bad,true))+head(bad.length?"Rest of the team":"The team",list(men.filter(p=>!p.hurt).slice(0,6),true))}
 if(f&&f.h==="/hurt")own=list(P.filter(p=>p.hurt).slice(0,8));
-return r.tops.map(top).join("")+own+list(r.rest.slice(0,f&&f.y==="t"?2:7))+list(r.news)+ask(text)};return{found,drawn}};`;
+return r.tops.map(top).join("")+own+list(r.rest.slice(0,f&&f.y==="t"?2:7))+list(r.news)+ask(text)};return{found,drawn}};`}`;
 
 /** The jerseys are one file for all men, kept by the phone for good: a face is there at once and its shirt the moment the file is. */
 const PAGE_JS = `{${FIND_JS}const el=document.getElementById("sq"),out=document.getElementById("so"),F=finder(JSON.parse(document.getElementById("sd").textContent)),KEY="nbaFound",last=()=>{try{return JSON.parse(localStorage.getItem(KEY))||[]}catch(x){return[]}};let J=null;

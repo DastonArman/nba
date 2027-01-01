@@ -2,6 +2,32 @@
  "bar": 3,
  "parts": [
   {
+   "id": "search-engine",
+   "name": "What a search finds and in what order",
+   "kind": "data",
+   "state": "not checked",
+   "bar": 1,
+   "estimates": [],
+   "daston": [{"day": "2027-01-01", "words": "Making a great search on the backend and indexing and making it state of the art quality to find what a user needs semantically as well", "about": "the ask, after two picks: the answer on top, and a magnifier in the top corner"}],
+   "next": "Learn from searches that found nothing, once real ones exist. Who someone is to another man (brother, old team) isn't known. The speed on a real iPhone.",
+   "files": ["src/find.ts", "src/findmeaning.ts"],
+   "pages": ["/api/find"],
+   "tests": ["scripts/find-test.ts", "scripts/findmeaning-test.ts"]
+  },
+  {
+   "id": "search-page",
+   "name": "Search: the answer on top and the list under it",
+   "kind": "page",
+   "state": "not checked",
+   "bar": 1,
+   "estimates": [],
+   "daston": [{"day": "2027-01-01", "words": "One thing we need is a better global search feature so I can earch things like Steph or warriors or injuries and get to whatever I want quickly once I open uo the app", "about": "the ask"}],
+   "next": "A card for each kind of result, better icons, and what the shows said under the list.",
+   "files": ["src/search.ts"],
+   "pages": ["/search"],
+   "tests": ["scripts/search-test.ts"]
+  },
+  {
    "id": "nametap",
    "name": "A player's name or picture opens his page",
    "kind": "page",

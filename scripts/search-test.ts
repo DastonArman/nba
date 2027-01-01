@@ -14,11 +14,12 @@ for (const [q, want] of Object.entries({
   Steph: "Stephen Curry", warriors: "Warriors", injuries: "Everyone who’s hurt", cade: "Cade Cunningham", "when is cade back": "Cade Cunningham", "steph and cade": "Stephen Curry, Cade Cunningham", "is steph playing tonight": "Stephen Curry",
   curry: "Stephen Curry", "stephen curry": "Stephen Curry", "lakers injuries": "Lakers", injured: "Everyone who’s hurt", "injury report": "Everyone who’s hurt", hurt: "Everyone who’s hurt",
   jokic: "Nikola Jokić", doncic: "Luka Dončić", sga: "Shai Gilgeous-Alexander", "gilgeous-alexander": "Shai Gilgeous-Alexander", wemby: "Victor Wembanyama", ant: "Anthony Edwards", "de'aaron": "De’Aaron Fox", lebron: "LeBron James",
-  gsw: "Warriors", okc: "Thunder", sixers: "76ers", "golden state": "Warriors", "trail blazers": "Blazers", ny: "Knicks", nets: "Nets", heat: "Heat", magic: "Magic", kings: "Kings", la: "Clippers",
+  gsw: "Warriors", okc: "Thunder", sixers: "76ers", "golden state": "Warriors", "trail blazers": "Blazers", ny: "Knicks", nets: "Nets", heat: "Heat", magic: "Magic", kings: "Kings",
   kerr: "Steve Kerr", "steve kerr": "Steve Kerr", mvp: "MVP", awards: "Awards", rankings: "Team rankings", trades: "What happened", "next stars": "Next stars", "all star": "All-Stars", "tonight's games": "Tonight’s games", coaches: "Coaches",
   // one letter off
   gianis: "Giannis Antetokounmpo", cunnigham: "Cade Cunningham", wariors: "Warriors", jokci: "Nikola Jokić",
 })) { const got = top(q).normalize("NFC"), a = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, ""); ok(a(got) === a(want), `"${q}" should open on ${want}`, got); }
+ok(!S.found("la").tops.length && ["Clippers", "Lakers"].every((n) => S.found("la").rest.slice(0, 2).some((x: { n: string }) => x.n === n)), "\"la\" is two teams, so both are listed and neither is the answer");
 ok(!top("zzzz") && /Nothing called “zzzz” here/.test(words("zzzz")) && S.drawn("zzzz").includes("/ask#ask=zzzz"), "nobody by that name: says so, and Ask is one tap away");
 ok(!S.drawn('<img src=x onerror="1">').includes("<img src=x"), "what was typed is text, never HTML");
 
