@@ -24,12 +24,12 @@ export const voicePid = (n: number): number => -(VOICE + n);
 const isVoice = (pid: number | null | undefined) => pid != null && pid < -VOICE;
 export const artPath = (pid: number, big = false) => `/f/player-${isVoice(pid) ? `v${-pid - VOICE}` : pid < 0 ? `c${-pid}` : pid}${big ? "-big" : ""}-${REDRAWN[pid] ?? ART_V}.webp`;
 
-/** [behind him, his jersey] by ESPN team id. Picked by eye from each team's own colors: light enough behind black hair, and the two far enough apart. No white jersey: on a white page it eats the bottom of the circle. */
+/** [behind him, his jersey] by ESPN team id. Picked by eye from each team's own colors: light enough behind black hair, and the two far enough apart. Never a light gray: the Mavericks, Rockets and Kings stand on their own color and the Nets and Spurs on a darker gray (his pick "2. A darker gray for two as well", Dec 31 2026). No white jersey: on a white page it eats the bottom of the circle. */
 export const POSTER_COLORS: Record<string, [back: string, jersey: string]> = {
-  1: ["#bdce34", "#c8102e"], 2: ["#228f54", "#111111"], 3: ["#c8a45c", "#0c2340"], 4: ["#ca2d47", "#111111"], 5: ["#dfb04e", "#860038"], 6: ["#b8c4ca", "#0053bc"],
-  7: ["#deb644", "#0e2240"], 8: ["#c82d44", "#1d42ba"], 9: ["#dfb84c", "#1d428a"], 10: ["#c4ced4", "#ce1141"], 11: ["#dfb04e", "#002d62"], 12: ["#72acde", "#c8102e"],
-  13: ["#deae46", "#552583"], 14: ["#da9a3a", "#98002e"], 15: ["#eee1c6", "#00471b"], 16: ["#77b529", "#0c2340"], 17: ["#c9ccd1", "#111111"], 18: ["#da8641", "#006bb6"],
-  19: ["#4395d3", "#101820"], 20: ["#d52f58", "#003f7d"], 21: ["#d36632", "#1d1160"], 22: ["#d54548", "#111111"], 23: ["#c3c8cd", "#5a2d81"], 24: ["#c4ced4", "#111111"],
+  1: ["#bdce34", "#c8102e"], 2: ["#228f54", "#111111"], 3: ["#c8a45c", "#0c2340"], 4: ["#ca2d47", "#111111"], 5: ["#dfb04e", "#860038"], 6: ["#4a90dc", "#002b5e"],
+  7: ["#deb644", "#0e2240"], 8: ["#c82d44", "#1d42ba"], 9: ["#dfb84c", "#1d428a"], 10: ["#cf2f48", "#4a0718"], 11: ["#dfb04e", "#002d62"], 12: ["#72acde", "#c8102e"],
+  13: ["#deae46", "#552583"], 14: ["#da9a3a", "#98002e"], 15: ["#eee1c6", "#00471b"], 16: ["#77b529", "#0c2340"], 17: ["#8b929d", "#111111"], 18: ["#da8641", "#006bb6"],
+  19: ["#4395d3", "#101820"], 20: ["#d52f58", "#003f7d"], 21: ["#d36632", "#1d1160"], 22: ["#d54548", "#111111"], 23: ["#8f68c0", "#2c1345"], 24: ["#8b929d", "#111111"],
   25: ["#dd7457", "#007ac1"], 26: ["#79a3dc", "#4e008e"], 27: ["#cf2c45", "#002b5c"], 28: ["#cfb587", "#ce1141"], 29: ["#8fb0dc", "#12173f"], 30: ["#30b4bf", "#1d1160"],
 };
 /** Someone without a team: no team's color. */
@@ -58,7 +58,7 @@ export function poster(p: { pid: number | null | undefined; team: string | numbe
 export const duo = (a: number | null | undefined, b: number | null | undefined, team: string | number | null | undefined, /** makes a picture open his page (`goFace`) */ go: (pid: number | null | undefined, svg: string) => string = (_, s) => s): string => `<span class="pl2">${go(a, poster({ pid: a, team }, 28, true, true))}${go(b, poster({ pid: b, team }, 28, true, true))}</span>`;
 
 /**
- * The top of a player's or team's page is one big block of the team's color. Where a poster stands on gray, the block takes the team's main color instead (his pick, Dec 28 2026: "Team's main color, not gray"),
+ * The top of a player's or team's page is one big block of the team's color. Where the small picture's color is a lighter one than the team's own, the block takes the team's main color (his pick, Dec 28 2026: "Team's main color, not gray"),
  * with a jersey dark enough to show on it. The Nets' and Spurs' main color is black, which would swallow black hair, so theirs is as dark as hair still shows on.
  */
 const MAIN: Record<string, [back: string, jersey: string]> = { 6: ["#0064b1", "#002b5e"], 10: ["#ce1141", "#4a0718"], 17: ["#6a717c", "#111111"], 22: ["#c8323a", "#111111"], 23: ["#6a3c98", "#2c1345"], 24: ["#6f7680", "#111111"] };
@@ -66,6 +66,8 @@ export function heroColors(team: string | number | null | undefined): { back: st
   const [back, jersey] = MAIN[String(team ?? "")] ?? POSTER_COLORS[String(team ?? "")] ?? NO_TEAM;
   return { back, jersey, ink: onWhite(back) >= 4.5 ? "#fff" : "#0c1220" };
 }
+/** A team's own color for a line on a graph: the jersey, or the main color where the jersey behind a small picture is a shade too dark to tell whose it is. */
+export const lineColor = (team: string | number | null | undefined): string => { const t = String(team ?? ""); return (["6", "10", "23"].includes(t) ? MAIN[t][0] : POSTER_COLORS[t]?.[1]) ?? NO_TEAM[1]; };
 /** The small picture with nothing behind it, or the empty jersey until he is drawn: for someone standing in a scene in a list (src/pressquotes.ts). */
 export const cutout = (p: { pid: number | null | undefined }, jersey: string, size: number): string => `<svg viewBox="0 0 100 100" width="${size}" height="${size}" aria-hidden="true">${hasPoster(p.pid) ? drawn(p.pid!, jersey, false) : jerseyOnly(jersey)}</svg>`;
 /** The same picture drawn large, with nothing behind it: it stands on the block of color. `gray`: he is hurt (his pick over a faded one). "" when he has none. */
