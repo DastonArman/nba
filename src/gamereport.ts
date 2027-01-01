@@ -108,11 +108,13 @@ async function withShots(env: Env, id: string, j: any, base: Base): Promise<Base
   const had = base.shots && "known" in base.shots ? base.shots : undefined, final = (await finalLuck(env.STATS_DB, id)) ?? had?.final ?? null, known = had?.known ?? (final ? null : (await shotBase(env.STATS_DB, j))?.known ?? null);
   return { ...base, shots: known || final ? { known, final } : undefined };
 }
+/** ESPN's list of games calls one over a few minutes before the game's own data does (3 of 15 games, Dec 30 and 31 2026). */
+const PLAYING = "ESPN still has it in progress";
 /** Safe to run twice. A second save keeps the season averages of the first, so a correction from ESPN can't move "usual". */
 export async function saveReport(env: Env, id: string, now = new Date(), fetcher: typeof fetch = fetch): Promise<GameReport> {
   const old = await env.DB.prepare("SELECT inputs FROM game_reports WHERE event_id = ? AND status = 'ok'").bind(id).first<{ inputs: number[] }>();
   const j = trim(await espnJson(`${ESPN}/summary?event=${encodeURIComponent(id)}`, fetcher, now.getTime()));
-  if (!comp(j)?.status?.type?.completed) throw new Error("not final");
+  const is = comp(j)?.status?.type; if (!is?.completed) throw new Error(is?.state === "in" ? PLAYING : "not final");
   const tip = new Date(comp(j).date); let base: Base;
   if (old) base = ((await unzip(old.inputs)) as Inputs).base;
   else {
@@ -144,8 +146,9 @@ export async function reportTick(env: Env, now = new Date(), fetcher: typeof fet
   if (due.length < PER_RUN) due.push(...(await env.STATS_DB.prepare("SELECT split id, MAX(source_as_of) d FROM snapshots WHERE source = 'espn' AND dataset = 'boxscore' AND status = 'ok' AND phase <> 'preseason' GROUP BY split ORDER BY d DESC, id DESC").all<{ id: string }>()).results.map((r) => r.id).filter(open));
   for (const id of [...new Set(due)].slice(0, PER_RUN)) {
     try { await saveReport(env, id, now, fetcher); out.saved.push(id); } catch (e) {
-      console.error("game report not saved:", e);
-      const note = String((e as Error).message).slice(0, 200); out.failed.push(`${id}: ${note}`);
+      const note = String((e as Error).message).slice(0, 200);
+      if (note === PLAYING && tonight.includes(id)) { console.warn("game report waits:", id, note); continue; } // asked again in 5 minutes, not in half an hour
+      console.error("game report not saved:", e); out.failed.push(`${id}: ${note}`);
       await env.DB.prepare("INSERT INTO game_reports (event_id, status, tries, note, saved_at) VALUES (?, 'failed', 1, ?, ?) ON CONFLICT(event_id) DO UPDATE SET tries = tries + 1, note = excluded.note, saved_at = excluded.saved_at").bind(id, note, t).run(); // a failed correction leaves the good report in place
     }
   }

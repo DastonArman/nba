@@ -251,5 +251,11 @@ const quiet = (async () => { throw new Error("no network allowed here"); }) as u
     ok(rosterProblems(L, man("1", "NO", "2026-12-09T15:00:00Z")).join() === "Trey Murphy played for BKN on 2026-12-12, but our roster has him on NO" && rosterProblems(L, man("1", null, "2026-12-09T15:00:00Z")).length === 1, "a man who played for his new team and still stands on the old one is a problem");
     ok(!rosterProblems(L, man("1", "BKN", "2026-12-11T10:30:00Z")).length && !rosterProblems(L, man("1", "OKC", "2026-12-13T10:30:00Z")).length && !rosterProblems(L, man("2", "OKC", "2026-12-01T00:00:00Z")).length, "his latest game counts, a later trade is fine, and a man who didn't play says nothing");
   }
+  { // ESPN's list of games is a few minutes ahead of the game's own data: asked again at once, never half an hour later. Last, because its clock is the furthest ahead and answers are kept by time
+    const c = world(390), then = night.getTime() + 60 * 86400_000, early = copy(espn); early.header.competitions[0].status.type = { state: "in", completed: false }; let done = false;
+    const ahead = (async (u: string) => new Response(JSON.stringify(/scoreboard/.test(String(u)) ? board() : done ? espn : early))) as unknown as typeof fetch;
+    const w1 = await reportTick(c.env, new Date(then), ahead); done = true; const w2 = await reportTick(c.env, new Date(then + 300_000), ahead);
+    ok(w1 && !w1.saved.length && !w1.failed.length && w2?.saved.join() === ID, `a final ESPN isn't done with is saved 5 minutes later (${JSON.stringify([w1, w2])})`);
+  }
   console.log(`${n - fails}/${n} passed`); if (fails) process.exit(1);
 })();
