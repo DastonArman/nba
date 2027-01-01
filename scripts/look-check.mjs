@@ -51,6 +51,11 @@ const find = () => {
     const under = (e) => { const [x, y] = [e.firstElementChild, e.lastElementChild].map((k) => k.getBoundingClientRect()); return y.width && x.width && e.lastElementChild.innerText.trim() ? y.top >= x.bottom - 4 : null; }; if (under(a) !== null && under(b) !== null && under(a) !== under(b)) say("two halves laid out differently", `${a.innerText}][${b.innerText}`);
   }
 
+  // the ball that marks a game: halfway between the two teams (beside the clock where a close game is large), and clear of their faces (Daston, Dec 31 2026: "isn't centered and is looking a little lost")
+  for (const t of document.querySelectorAll(".tap")) { const m = t.querySelector(".mb"), row = t.closest(".ongame,.nr1"), d = (row?.matches(".big") ? row.querySelector(".tl") : row?.querySelector(".duo")); if (!m || !d || !seen(m)) continue;
+    const b = m.getBoundingClientRect(), r = d.getBoundingClientRect(), off = Math.abs((b.top + b.bottom - r.top - r.bottom) / 2), near = [...row.querySelectorAll(".fc,.tl>*")].some((f) => { const q = f.getBoundingClientRect(); return q.width && q.right > b.left - 4 && q.bottom > b.top && q.top < b.bottom; });
+    if (off > 2) say("the ball isn't centered", row.innerText); if (near) say("the ball touches what is beside it", row.innerText); }
+
   // 5. how it is typed. Other people's own words are left as they wrote them
   const OK = /^(EPM|DARKO|ESPN|EST|NBA|WNBA|NCAA|MVP|DPOY|ABC|NBC|TNT|MSG|USA|SNY|OPOY|USC|UCLA|LSU|UNLV|HTML|JSON|ROOKIE|IOS|YES|FAQ)s?$/;
   for (const { e, t } of bits) {
@@ -89,7 +94,7 @@ await Promise.all((live ? [0] : [0, 1, 2, 3]).map(async () => {
 await browser.close();
 const by = new Map(), waits = WAITING.map(() => 0); for (const x of left) { const wait = self ? -1 : WAITING.findIndex(([p, k]) => p.test(x.page) && k.test(x.h)); if (wait >= 0) { waits[wait]++; continue; } const k = `${x.page}: ${x.h}`; by.set(k, [...(by.get(k) ?? []), x.width]); }
 if (self) { // one hit from every flaw, by its number in the fixture, and none from the good twins
-  const got = left.map((x) => x.h), want = ["two facts run together: \"End 2nd][Should have been close", "one word alone", "parted over two lines: \"NBA / TV", "parted over two lines: \"36 / minutes", "parted over two lines: \"Opp. non-rim", "two facts run together: \"Sam][Dec 26", "neighbors out of line", "two halves laid out differently", "straight quote mark", "a dash", "raw data", "all capitals", "too faint to read", "a picture that didn't come"];
+  const got = left.map((x) => x.h), want = ["two facts run together: \"End 2nd][Should have been close", "one word alone", "parted over two lines: \"NBA / TV", "parted over two lines: \"36 / minutes", "parted over two lines: \"Opp. non-rim", "two facts run together: \"Sam][Dec 26", "neighbors out of line", "two halves laid out differently", "the ball isn't centered", "the ball touches", "straight quote mark", "a dash", "raw data", "all capitals", "too faint to read", "a picture that didn't come"];
   const missed = want.filter((w) => !got.some((g) => g.startsWith(w))), wrong = got.filter((g) => /fine/i.test(g) || !want.some((w) => g.startsWith(w))), good = !missed.length && !wrong.length;
   console.log(good ? `It catches all ${want.length} known flaws and leaves their good twins alone.` : `BROKEN. Missed: ${missed.join(" | ") || "none"}. Wrongly found: ${wrong.join(" | ") || "none"}`); process.exit(good ? 0 : 1);
 }
