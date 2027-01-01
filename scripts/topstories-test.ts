@@ -1,4 +1,4 @@
-/** The stories on top of Team rankings, Season in chapters, and How teams play, and the line over Injuries, on real numbers of Dec 30 and 31 2026. Add each one that reads wrong. `--html <dir>` writes the pages. */
+/** The stories on top of Team rankings, Season in chapters, and How teams play, on real numbers of Dec 30 and 31 2026. Add each one that reads wrong. `--html <dir>` writes the pages. */
 import * as fs from "node:fs";
 import {gunzipSync} from "node:zlib";
 import {teamsHtml} from "../src/statspage";
@@ -7,7 +7,6 @@ import {stylesHtml} from "../src/stylespage";
 import {hurtHtml} from "../src/hurtlist";
 import {rankStories} from "../src/rankstories";
 import {styleStories} from "../src/stylestories";
-import {worstHit} from "../src/hurtstories";
 import {paceOf} from "../src/gamelog";
 import {stylesOf} from "../src/styles";
 import {withWhy,SAID} from "../src/stylewhy";
@@ -58,8 +57,7 @@ const sane = (name: string, l: TopStory[], most = 5) => { ok(l.length <= most &&
   const ss = styleStories(S, sides); sane("styles", ss); ok(ss[0].title === "The Pelicans get to the rim and the line" && ss[0].note === "The most in the league in both. Also 34 free throws for every 100 shots. Average: 27. Still, their offense ranks 27th." && ss[0].nums!.rows.map((q) => q[1]).join() === "27%,38%", "how often is not how well", ss[0]);
   ok(ss.slice(1).every((x) => /the (most|fewest|slowest|fastest) in the league\. Average: \d+%?\.$/.test(x.under)), "every number beside the average", ss.map((x) => x.under)); ok(new Set(ss.map((x) => x.lesson)).size === ss.length, "one habit each");
   // Injuries
-  const hit = worstHit(men, T); ok(hit?.title === "No team is missing more than the Raptors" && /^The \d+(st|nd|rd|th) best team when healthy, \d+(st|nd|rd|th) with these injuries, by our estimate\. Out: /.test(hit.under) && !/Out:.*(Steph|Flagg|Quickley|KD)/.test(hit.under), "the team that misses most, and nobody in doubt called out", hit); ok(worstHit([], null) === null && worstHit([], T) === null, "nobody hurt, nothing said");
-  ok(at(cs, "fine").under.startsWith("9-1 since Dec 13, 20-5 before."), "the Spurs are 29-6"); const hp = text(await hurtHtml({ at: 0, seen: "2026-12-31T18:00:47.549Z", men }, now, false, T).text()); ok(hp.includes(hit!.title) && hp.indexOf(hit!.title) < hp.indexOf("Stars first") && !(await hurtHtml({ at: 0, seen: "2026-12-31T18:00:47.549Z", men }, now, false, T).text()).includes('class="ld'), "one line over the names, no stories");
+  ok(at(cs, "fine").under.startsWith("9-1 since Dec 13, 20-5 before."), "the Spurs are 29-6");
   // two teammates
   const say = L.map(([k, , , p]) => [k, pairSay(p, X.cuts)] as const), of = (k: string) => say.find((x) => x[0] === k)![1];
   ok(say.map(([, q]) => q.kind).join() === "one,both,none,one,one" && of("luka").title === "Reaves scores like a star without Luka" && of("cade").title === "Their scoring barely changes without each other" && of("steph").title === "Steph scores more without Yaxel", "five real pairs", say.map(([, q]) => q.title));

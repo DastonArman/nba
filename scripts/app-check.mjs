@@ -226,8 +226,9 @@ const tests = {
   },
   async "faces on the injury list"() {
     const t = await visit("/hurt"), { p } = t, left = () => p.locator("#hl [data-f]").count(), bare = () => p.evaluate(() => [...document.querySelectorAll("#hl li [data-f]")].filter((x) => { const r = x.closest("li").getBoundingClientRect(); return r.bottom > 0 && r.top < innerHeight; }).length);
-    await p.waitForTimeout(200); const first = await left(); ok(first > 50 && await bare() === 0, "only the ones near the top load at first", first); await p.click("#hs button:last-child"); await p.waitForTimeout(200); ok(await bare() === 0, "sorted by team, everyone in view has his");
-    await p.evaluate(() => scrollTo(0, 1e6)); await p.waitForTimeout(200); ok(await bare() === 0 && await left() < first, "and so does the end of the list", await left()); await t.done();
+    await p.waitForTimeout(200); const first = await left(); ok(first > 50 && await bare() === 0, "only the ones near the top load at first", first); await p.evaluate(() => scrollTo(0, 1e6)); await p.waitForTimeout(200); ok(await bare() === 0 && await left() < first, "and so does the end of the list", await left());
+    const see = () => p.evaluate(() => [...document.querySelectorAll("#ht .hif [data-f]")].filter((x) => { const r = x.closest(".hif").getBoundingClientRect(); return r.bottom > 0 && r.top < innerHeight; }).length), far = () => p.locator("#ht [data-f]").count(), all = await far(); await p.click("#hs button:last-child"); await p.waitForTimeout(200); ok(await p.isVisible("#ht") && !(await p.isVisible("#hl")) && await see() === 0 && await far() < all && await far() > 40, "by team, only the faces near the top load", [all, await far()]);
+    await p.locator("#ht .hif").first().click(); ok(await p.isVisible("#tb .hwn"), "a face opens his injury beside it"); await p.keyboard.press("Escape"); await p.fill("#lq", "curry"); ok(!(await p.isVisible("#ht")) && await p.locator("#hl li:visible").count() === 1, "a search takes the teams' place"); await p.click(".cx"); ok(await p.isVisible("#ht"), "and gives it back"); await t.done();
   },
   async "tabs and pages"() {
     const t = await visit(), { p } = t, css = await p.evaluate(() => document.querySelector("style[data-page]").textContent);
