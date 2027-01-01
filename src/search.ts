@@ -9,6 +9,7 @@ import { normName } from "../stats/src/norm";
 import { ageOn } from "./answerfacts";
 import { HEARD_JS } from "./findmeaning";
 import { manNames, PAGE_WORDS, READER_JS, teamNames, type Traits } from "./find";
+import { SEARCH_WORDS } from "./app";
 import { awardHref, readAwards, type Awards } from "./awards";
 import { readBestAt, type BestAt } from "./bestat";
 import { firstAt } from "./bestpage";
@@ -154,7 +155,7 @@ const said=l=>head("What the shows said",l.map(x=>row(x.h,icon("said"),x.n,"",E(
 /** The jerseys are one file for all men, kept by the phone for good: a face is there at once and its shirt the moment the file is. */
 const PAGE_JS = `{${FIND_JS}${HEARD_JS}const el=document.getElementById("sq"),out=document.getElementById("so"),D=JSON.parse(document.getElementById("sd").textContent),F=finder(D),KEY="nbaFound",last=()=>{try{return JSON.parse(localStorage.getItem(KEY))||[]}catch(x){return[]}};let J=null;const HS=document.getElementById("sh");
 const dress=()=>{if(J)for(const g of out.querySelectorAll("g[data-j]:empty")){const j=J[g.dataset.j],c=g.dataset.c.split(",");if(j)g.innerHTML='<path d="'+j[0]+'" fill="'+c[0]+'"/><path d="'+j[1]+'" fill="'+c[1]+'"/>'}},draw=()=>{out.innerHTML=F.drawn(el.value,last());dress();if(HS){const r=el.value.trim()&&F.found(el.value),k=el.value;if(HS.dataset.q!==k){HS.dataset.q=k;HS.innerHTML="";heard(r?k:"",r?r.tops.map(x=>x.n):[],l=>{if(el.value===k)HS.innerHTML=F.said(l)})}}};
-const pen=document.getElementById("pen");if(pen)el.value=pen.value;/* typed while this page was on its way */draw();box(el,draw);el.closest("main").addEventListener("opened",()=>el.focus({preventScroll:true}));fetch(${JSON.stringify(JERSEYS_PATH)}).then(r=>r.ok?r.json():null).then(j=>{J=j;dress()}).catch(()=>{});
+const pen=document.getElementById("pen");if(pen)el.value=pen.value;/* typed while this page was on its way */else if(window.sqWas&&Date.now()-sqWas[0]<1000)el.value=sqWas[1];/* this page renewed itself, the signal being back */when(window,"pagehide",()=>{window.sqWas=[Date.now(),el.value]});draw();box(el,draw);el.closest("main").addEventListener("opened",()=>el.focus({preventScroll:true}));fetch(${JSON.stringify(JERSEYS_PATH)}).then(r=>r.ok?r.json():null).then(j=>{J=j;dress()}).catch(()=>{});
 out.addEventListener("click",e=>{const a=e.target.closest("[data-keep]");if(a)try{localStorage.setItem(KEY,JSON.stringify([a.dataset.keep,...last().filter(h=>h!==a.dataset.keep)].slice(0,4)))}catch(x){}});
 when(window,"pageshow",()=>{if(!el.value)draw()});
 // scores, only while a game is on and this page is the one being looked at
@@ -173,5 +174,5 @@ const CSS = `${FIND_BOX_CSS}.sb{display:flex;align-items:center;gap:12px}.sb .fd
 :is(.sr,.st>a):active{opacity:.55}:is(.sr,.st>a,.sb>a):focus-visible{outline:2px solid var(--fg);outline-offset:2px}`;
 
 /** `shows` = also what the shows said, which opens episodes: signed-in people only */
-export const searchHtml = (d: FindFacts, shows = true): Response => page("Search", `${nav("none")}<div class="sb">${findBox("sq", "Search anything", "Search players, teams and everything else")}<a href="/" data-quit>Cancel</a></div><div id="so" aria-live="polite"></div>${shows ? '<div id="sh"></div>' : ""}<script type="application/json" id="sd">${JSON.stringify(d).replace(/</g, "\\u003c")}</script>`, { css: CSS, script: `${SEARCH_JS}${PAGE_JS}`, about: "Every player, team and page" });
+export const searchHtml = (d: FindFacts, shows = true): Response => page("Search", `${nav("none")}<div class="sb">${findBox("sq", SEARCH_WORDS, "Search players, teams and everything else")}<a href="/" data-quit>Cancel</a></div><div id="so" aria-live="polite"></div>${shows ? '<div id="sh"></div>' : ""}<script type="application/json" id="sd">${JSON.stringify(d).replace(/</g, "\\u003c")}</script>`, { css: CSS, script: `${SEARCH_JS}${PAGE_JS}`, about: "Every player, team and page" });
 export const searchPage = async (env: Env, shows = true, now = new Date()): Promise<Response> => searchHtml(await findFacts(env, now), shows);
