@@ -13,7 +13,7 @@ export interface Note { /** by the name in the players table */ man: string; tea
 
 export const NOTES: Record<Skill, Note[]> = {
   shooting: [
-    { man: "Stephen Curry", team: "GS", title: "At {age}, Steph is still the best shooter", say: "Nate Duncan: he never stops moving, so a third of his threes are open. Michael Porter Jr., another movement shooter, gets a fifth.", who: [["Nate Duncan", "2026-11-16"]], first: true },
+    { man: "Stephen Curry", team: "GS", title: "At {age}, Steph is still the best shooter", say: "He never stops moving, so a third of his threes are open. Michael Porter Jr., also on the move, gets a fifth, says Nate Duncan.", who: [["Nate Duncan", "2026-11-16"]], first: true },
     { man: "Jamal Murray", team: "DEN", title: "Jamal Murray can make his own", say: "{p3}% on {a3} threes a game. {self3}% of his makes come without a pass. The average is {selfAvg}%.", who: [["Sam Vecenie", "2026-12-14"]] },
     { man: "Desmond Bane", team: "ORL", title: "Desmond Bane takes a lot and makes them", say: "{p3}% on {a3} threes a game. Zach Lowe calls him automatic.", who: [["Zach Lowe", "2026-12-24"]] },
     { man: "Duncan Robinson", team: "DET", title: "Duncan Robinson never stands still", say: "{p3}% on {a3} threes a game. Ben Taylor likes him next to Isaiah Joe, who runs around just as much.", who: [["Ben Taylor", "2026-12-23"]] },
@@ -26,21 +26,21 @@ export const NOTES: Record<Skill, Note[]> = {
   guarding: [
     { man: "Toumani Camara", team: "POR", title: "Toumani Camara takes the toughest matchups", say: "He guards the other team’s best players, says Steve Jones. Danny Leroux has him among the best on the ball.", short: "He guards the other team’s best players.", who: [["Danny Leroux", "2026-11-26"], ["Sam Vecenie", "2026-11-30"], ["Steve Jones", "2026-12-01"], ["Tim Legler", "2026-12-21"], ["Mort Jensen", "2026-12-22"]] },
     { man: "Kris Dunn", team: "DEN", title: "Kris Dunn steals it off your dribble", say: "He uses a man’s own momentum to knock him off balance, then swipes the ball, says Nate Duncan.", short: "He knocks you off balance, then swipes it.", who: [["Nate Duncan", "2026-11-04"], ["Adam Mares", "2026-12-26"], ["Jason Timpf", "2026-12-26"], ["Danny Leroux", "2026-12-26"]] },
-    { man: "Dyson Daniels", team: "ATL", title: "Dyson Daniels is right behind Gobert", say: "Sam Vecenie ranks only Wemby and Gobert ahead of him on defense. Michael Pina calls him the best in the East.", short: "Michael Pina: the best defender in the East.", who: [["Sam Vecenie", "2026-11-23"], ["Nekias Duncan", "2026-12-08"], ["Michael Pina", "2026-12-28"]] },
-    { man: "Jaden McDaniels", team: "MIN", title: "Jaden McDaniels guards and helps", say: "Sam Vecenie calls him elite, on the ball and when a teammate gets beat.", short: "Sam Vecenie: elite, on the ball and off it.", who: [["Sam Vecenie", "2026-11-20"], ["Tim MacMahon", "2026-12-21"], ["Brian Windhorst", "2026-12-21"]] },
-    { man: "Ausar Thompson", team: "DET", title: "Ausar Thompson has passed his brother", say: "Nate Duncan now has him ahead of Amen on defense. Tim Legler has him among the best in the league.", short: "Nate Duncan: ahead of his brother Amen.", who: [["Tim Legler", "2026-11-13"], ["Nate Duncan", "2026-11-30"]] },
+    { man: "Dyson Daniels", team: "ATL", title: "Dyson Daniels is right behind Gobert", say: "Only Wemby and Gobert rank ahead of him on defense, says Sam Vecenie. Michael Pina calls him the best in the East.", short: "The best defender in the East.", who: [["Sam Vecenie", "2026-11-23"], ["Nekias Duncan", "2026-12-08"], ["Michael Pina", "2026-12-28"]] },
+    { man: "Jaden McDaniels", team: "MIN", title: "Jaden McDaniels guards and helps", say: "He’s elite, on the ball and when a teammate gets beat, says Sam Vecenie.", short: "Elite, on the ball and off it.", who: [["Sam Vecenie", "2026-11-20"], ["Tim MacMahon", "2026-12-21"], ["Brian Windhorst", "2026-12-21"]] },
+    { man: "Ausar Thompson", team: "DET", title: "Ausar Thompson has passed his brother", say: "He’s ahead of Amen on defense now, says Nate Duncan. Tim Legler has him among the best in the league.", short: "Ahead of his brother Amen.", who: [["Tim Legler", "2026-11-13"], ["Nate Duncan", "2026-11-30"]] },
   ],
   own: [
-    { man: "Luka Doncic", team: "LAL", title: "Luka doesn’t need a pass", say: "Ben Taylor: the fakes and turnarounds stars used to do in the mid-range, he does behind the three-point line.", who: [["Ben Taylor", "2026-11-11"]] },
+    { man: "Luka Doncic", team: "LAL", title: "Luka doesn’t need a pass", say: "The fakes and turnarounds stars used to do in the mid-range, he does behind the three-point line, says Ben Taylor.", who: [["Ben Taylor", "2026-11-11"]] },
     { man: "Shai Gilgeous-Alexander", team: "OKC", title: "Shai Gilgeous-Alexander lives in the mid-range", say: "{own} points a game without a pass, {own2} of them on twos. Danny Leroux calls him an unbelievable mid-range shooter.", who: [["Danny Leroux", "2026-12-26"]] },
     { man: "Ty Jerome", team: "MEM", title: "Ty Jerome lives off his floater", say: "{own} points a game without a pass. Cody of Thinking Basketball asks what happens when a playoff team takes the floater away.", who: [["Cody", "2026-12-16"]] },
-    { man: "Darius Acuff Jr.", team: "SAC", title: "Darius Acuff Jr. does it as a rookie", say: "{own} points a game without a pass. Ben Taylor’s warning: scoring on a bad team like the Kings can mislead.", who: [["Ben Taylor", "2026-12-09"]] },
+    { man: "Darius Acuff Jr.", team: "SAC", title: "Darius Acuff Jr. does it as a rookie", say: "{own} points a game without a pass. But scoring on a bad team like the Kings can mislead, says Ben Taylor.", who: [["Ben Taylor", "2026-12-09"]] },
   ],
   finishing: [
-    { man: "Giannis Antetokounmpo", team: "MIA", title: "Giannis gets there and finishes", say: "He takes {ar} a game, so nobody adds more there. Zach Lowe: he rolls to the rim harder now after a screen.", who: [["Zach Lowe", "2026-12-18"]], first: true },
-    { man: "Victor Wembanyama", team: "SA", title: "Wemby throws himself passes", say: "Ben Taylor: off the backboard, probably more than the rest of the league combined. He makes {pr}% at the rim.", who: [["Ben Taylor", "2026-12-08"]] },
-    { man: "Jaxson Hayes", team: "UTAH", title: "Jaxson Hayes makes {pr}%", say: "On {ar} tries a game. John Hollinger: the Jazz should just let him run to the rim and dunk.", who: [["John Hollinger", "2026-11-13"]] },
-    { man: "Anthony Davis", team: "GS", title: "Anthony Davis should take more of these", say: "Sam Vecenie wants fewer jumpers from him. He makes {pr}% at the rim and {pm}% from mid-range.", who: [["Sam Vecenie", "2026-12-30"]] },
+    { man: "Giannis Antetokounmpo", team: "MIA", title: "Giannis gets there and finishes", say: "He takes {ar} a game, so nobody adds more there. He rolls to the rim harder now after a screen, says Zach Lowe.", who: [["Zach Lowe", "2026-12-18"]], first: true },
+    { man: "Victor Wembanyama", team: "SA", title: "Wemby throws himself passes", say: "Off the backboard, probably more than the rest of the league combined, says Ben Taylor. He makes {pr}% at the rim.", who: [["Ben Taylor", "2026-12-08"]] },
+    { man: "Jaxson Hayes", team: "UTAH", title: "Jaxson Hayes makes {pr}%", say: "On {ar} tries a game. The Jazz should just let him run to the rim and dunk, says John Hollinger.", who: [["John Hollinger", "2026-11-13"]] },
+    { man: "Anthony Davis", team: "GS", title: "Anthony Davis should take more of these", say: "He should take fewer jumpers, says Sam Vecenie. He makes {pr}% at the rim and {pm}% from mid-range.", who: [["Sam Vecenie", "2026-12-30"]] },
   ],
 };
 /** Someone an expert rates higher than our numbers do. Shown while he isn't on the list himself. */

@@ -52,7 +52,7 @@ const rim = { men: [man(476, "Victor Wembanyama", "24", [28, 56, 35, 62]), man(2
   ok(T.passing.includes("8 assists a game, 5 last season") && T.passing.includes("Josh Giddey’s passes lead to the most points 22 points a game"), "the passers' page", T.passing);
   for (const x of K) for (const q of NOTES[x]) ok(q.who.length && q.who.every(([, day]) => /^2026-1[0-2]-\d\d$/.test(day)) && !/["“”—–]/.test(q.title + q.say) && q.say.length <= 130, "a note has a name and a day, no quote", q.man);
 
-  for (const m of ["Nikola Jokic", "Luka Doncic", "Toumani Camara", "Kris Dunn"]) for (const q of [...NOTES.passing, ...NOTES.guarding].filter((x) => x.man === m)) ok(![q.say, q.short ?? ""].some((l) => q.who.some(([p]) => l.startsWith(p))), "the argument comes before the expert’s name", q.say);
+  for (const k of K) for (const q of NOTES[k]) ok(![q.say, q.short ?? ""].some((l) => q.who.some(([p]) => l.startsWith(p) || l.includes(`${p}:`))), "the argument comes before the expert’s name", q.say);
 
   const later = new Date("2027-02-20T20:26:00Z"), moved: BestAt = { ...d, lists: { ...d.lists, shooting: d.lists.shooting.map((m) => ({ ...m, abbr: "BOS" })) } }; // an old line leaves, and so does one about his last team
   ok(text(renderSkill(d, "shooting", later)).includes("Stephen Curry makes 46% of his threes") && !text(renderSkill(d, "shooting", later)).includes(ADDED.shooting!.person) && text(renderSkill(moved, "shooting", at)).includes("Duncan Robinson makes 40% of his threes"), "the rule's own words when a line is too old or he was traded");
