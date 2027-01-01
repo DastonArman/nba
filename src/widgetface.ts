@@ -9,7 +9,7 @@ import { once } from "./once";
 import { artPath, hasPoster, poster } from "./playerart";
 
 /** Points a side: a widget node holds 2,000 at most. Raise `FACE_V` when what is saved changes. */
-export const SIDE = 44; const COLORS = 40, FACE_V = 1, ABC = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ";
+export const SIDE = 44; const COLORS = 40, FACE_V = 2, ABC = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ";
 export interface Man { pid: number; team: string }
 /** RGBA, `side` x `side`, of one drawing. */
 export type Pixels = (env: Env, svg: string, art: string, side: number) => Promise<Uint8Array>;
