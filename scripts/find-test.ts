@@ -36,5 +36,6 @@ for (const p of facts.players) {
 }
 console.log(`one slip: ${first} of ${facts.players.length} first, ${wrong} wrong cards`);
 if (first < facts.players.length * 0.98 || wrong > 1) fail("names with one slip are found worse than before");
+if (R.found("steph and cade")!.rest.some((x) => x.n === "Dean Wade")) fail("Wade is listed for \"cade\"");
 for (const q of ["", " ", "a", "'", "<b>", "é", "🏀", "a".repeat(400), "the the the"]) try { R.found(q); } catch (e) { fail(`"${q.slice(0, 10)}" breaks it: ${e}`); }
 process.exit(failed ? 1 : 0);

@@ -247,6 +247,7 @@ export async function visitorRoutes(req: Request, env: VEnv, ctx: ExecutionConte
   if (path === "/stats/next") return asVisitor(await youngPage(env));
   if (path === "/with") return Response.redirect(new URL("/stats/with", url).href, 302);
   if (path === "/news") return asVisitor(await newsPage(env, true));
+  if (path === "/news/hurt") return Response.redirect(new URL("/hurt", url).href, 302);
   const np = partOf(path); if (np) return asVisitor(await newsPage(env, true, np));
   const td = path.match(/^\/trade\/(\d{1,9})$/); if (td) return asVisitor(await tradePage(env, td[1], true));
   if (path === "/hurt") return asVisitor(await hurtPage(env, true));

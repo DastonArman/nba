@@ -401,6 +401,7 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
     if (url.pathname === "/stats/next") return youngPage(env);
     if (url.pathname === "/with") return Response.redirect(new URL("/stats/with", url).href, 302); // the address he was given before the page had its tile
     if (url.pathname === "/news") return newsPage(env, false);
+    if (url.pathname === "/news/hurt") return Response.redirect(new URL("/hurt", url).href, 302); // the short list, until Dec 31 2026
     const np = partOf(url.pathname); if (np) return newsPage(env, false, np);
     const td = url.pathname.match(/^\/trade\/(\d{1,9})$/); if (td) return tradePage(env, td[1], false);
     if (url.pathname === "/hurt") return hurtPage(env, false);

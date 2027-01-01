@@ -2,15 +2,13 @@
  * "Who's hurt" on the News page (his pick "Sorted", Dec 29 2026): each hurt player in the news, when he is back, and his team's record without him.
  * Half of an ordinary night's stories are injuries, and all a fan asks of them is who is back when. The injury report answers that, so no model is asked.
  */
-import type { HurtMan } from "./hurtcard";
-import { recordOf, type TeamNight } from "./gamelog";
 import { plain } from "./bigstories";
 import { onlyTraded } from "./hurt";
 import type { TeamsNow } from "./teamsnow";
 
 /** One line of the injury report (`injury_latest`), with who he is. */
 export interface HurtNote { pid: number; espn: string; name: string; abbr: string; team: string; status: string; c: string | null; lc: string | null; ra: string | null; /** the night of his team's last finished game, 2026-12-31: once tonight's is over, "Out tonight" says nothing about when he is back */ done?: string }
-export interface HurtRow { /** the rest of his injury, for his card (src/hurtcard.ts) */ man?: HurtMan; pid: number; espn: string; name: string; team: string; back: string; /** what is wrong with him, `hurtShort`; missing or "" when the report doesn't say */ what?: string; /** his team's record without him, "" when he has missed too few games */ rec: string; /** and with him, beside it (his pick, Dec 29 2026: a record alone doesn't say whether it is unusual) */ on?: string; /** the story it came from, when there is one */ story?: number }
+export interface HurtRow { pid: number; espn: string; name: string; team: string; back: string; /** what is wrong with him, `hurtShort`; missing or "" when the report doesn't say */ what?: string; /** points a game he is worth, from the injury list: the tile shows the three biggest */ worth?: number; /** the story it came from, when there is one */ story?: number }
 
 const DAY = 86400_000, DAYS = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"], N = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"];
 const num = (s: string) => (/^\d+$/.test(s) ? +s : N.indexOf(s.toLowerCase())), NUM = `(\\d+|${N.slice(1).join("|")})`, cap = (s: string) => s[0].toUpperCase() + s.slice(1);
@@ -37,7 +35,7 @@ export function backOn(n: Pick<HurtNote, "c" | "lc" | "ra" | "done"> & { status?
     if (d >= today && hope && !sure) return `Maybe ${when}`;
     if (d >= today) return sure === "questionable" ? `Maybe ${when}` : sure === "probable" ? `Likely ${when}` : sure === "doubtful" ? `Doubtful ${when}` : `Out ${when}`;
   }
-  if (/\ball-star break\b/i.test(c)) return "All-Star or later";
+  if (/\ball-star break\b/i.test(c)) return "All-Star break or later"; // without "break" it read like a rank
   const w = new RegExp(`${NUM}(?:\\s*(?:-to-|-|to)\\s*${NUM})?\\s+(?:more |additional )?(day|week|month)s?\\b`, "i").exec(c);
   if (w) {
     const unit = { day: 1, week: 7, month: 30 }[w[3].toLowerCase() as "day" | "week" | "month"], a = from + num(w[1]) * unit, b = w[2] ? from + num(w[2]) * unit : a, check = /re-?evaluat|re-?examin|updat|checked|at least|or longer/i.test(c);
@@ -54,12 +52,6 @@ export function whenSaid(b: string, note = ""): string {
   const long = /^(Weeks|Months) from (.+)$/.exec(b); if (long) return `Out for ${long[1].toLowerCase()}, as of ${long[2]}.`; if (/ or later$/.test(b)) return `Out until at least ${b.slice(0, -9)}.`;
   return `${/\b(aim|hop|target)/i.test(note) ? "Aiming to" : "Could"} return ${/^[A-Z][a-z]{2} \d/.test(b) ? b.replace(/^(.*) to /, "between $1 and ") : `in ${b[0].toLowerCase()}${b.slice(1)}`}.`;
 }
-/** His team's record in the games he missed; "" under three, where it says nothing. */
-export const without = (g: TeamNight[]): string => { const off = g.filter((x) => x.min === null); return off.length >= 4 && off.length < g.length ? recordOf(off) : ""; };
-
-/** And in the games he played. */
-export const withHim = (g: TeamNight[]): string => recordOf(g.filter((x) => x.min !== null));
-
 const MOST = 8, FRESH = 3 * DAY, REGULAR = 1, STAR = 2.5;
 /** Something other than an injury keeps him out. */
 const OTHER = /\b(personal|illness|suspen\w+|rest(?:ing)? purposes|for rest|conditioning)\b/i;
