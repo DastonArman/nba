@@ -24,7 +24,7 @@ export const statCard = (means: string, s: Shown): string => `<div class="cv"><b
 export const rowTap = (x: Named, mark: string, card: string): string => opens("nmb", `<span>${unsplit(esc(x[0]))}</span>${mark}`, esc(x[0]), card);
 
 /** The small print of a percentile. The page doesn't explain it any more ("This part weird we put so often on pages", Dec 30 2026). */
-export const percentSaid = (nth: string, p: number): string => `${nth} percentile: better than ${p}% of players with regular minutes.`;
+export const percentSaid = (p: number): string => `${p} is his percentile among players with regular minutes: 99 is the best, 50 is the middle.`;
 
 /** What an EPM of this size means for his team, in a sentence. */
 export function epmSaid(k: "epm" | "oepm" | "depm", v: number): string {

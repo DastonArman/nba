@@ -4,7 +4,7 @@ import * as fs from "fs";
 import { DatabaseSync } from "node:sqlite";
 import { manyNights, recordOf, teamNights } from "../src/gamelog";
 import { FONT_PATH, fontFile } from "../src/font";
-import { buildHurt, groupNames, groupOf, hurtHtml, isHurt, renderHurt, spells, type HurtList } from "../src/hurtlist"; import { tight } from "../src/hurtteams"; import { LOGO_TEAMS } from "../src/teamlogo";
+import { buildHurt, groupNames, groupOf, hurtHtml, isHurt, renderHurt, spells, type HurtList } from "../src/hurtlist"; import { tight } from "../src/hurtteams"; import { season } from "./fixtures/hurtseason-dec31"; import { LOGO_TEAMS } from "../src/teamlogo";
 import { nextCheck, whenSaid } from "../src/newshurt";
 import { hurtCard, hurtTap } from "../src/hurtcard";
 import { hurtOn } from "../src/hurtlist";
@@ -91,6 +91,6 @@ ok(d.men.every((m) => isHurt(m.c!)), "nobody real is dropped", d.men.filter((m) 
     db.exec("INSERT INTO players VALUES (1,'7','A Man','17',1),(2,'9','B Man','14',1); INSERT INTO teams VALUES ('17','BKN','Brooklyn Nets'),('14','MIA','Miami Heat'); INSERT INTO injury_latest VALUES (1,'Out','Man (knee) is out for Tuesday''s game.','','2026-12-28T20:00Z','2026-12-29T07:00Z'),(2,'Out','Man signed a contract.','','2026-12-28T20:00Z','2026-12-29T07:00Z'); INSERT INTO injury_history VALUES (1,'set','Man (wrist) is out.','2026-12-10T20:00Z','2026-12-10T21:00Z')");
     const b = await buildHurt(q, q, new Map([["A Man|BKN", 2]]), now), m = b.men[0]; ok(b.men.length === 1 && m.nick === "Nets" && m.last === "2026-11-09" && m.off === "1-1" && m.on === "1-0" && m.worth === 2 && m.also[0].what === "wrist" && b.seen === "2026-12-29T07:00Z", "worked out from the databases", b);
   }
-  const f = process.argv.indexOf("--html"); if (f > 0) { const font = `data:font/woff2;base64,${Buffer.from(await fontFile().arrayBuffer()).toString("base64")}`; fs.writeFileSync(process.argv[f + 1], (await hurtHtml(d, now, false, null, [], [["4431678", "Tyrese Maxey", "PHI"], ["2544", "LeBron James", "LAL"]]).text()).replaceAll(FONT_PATH, font)); }
+  const f = process.argv.indexOf("--html"); if (f > 0) { const S = season(), font = `data:font/woff2;base64,${Buffer.from(await fontFile().arrayBuffer()).toString("base64")}`; fs.writeFileSync(process.argv[f + 1], (await hurtHtml({ ...d, teams: S.clubs }, now, false, null, [], [["4431678", "Tyrese Maxey", "PHI"], ["2544", "LeBron James", "LAL"]], { v: 1, at: "", season: "2026-27", ...S.cost }).text()).replaceAll(FONT_PATH, font)); }
   console.log(fails ? `${fails} of ${n} failed` : `hurtlist: ${n} checks passed`); process.exit(fails ? 1 : 0);
 })();

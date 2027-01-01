@@ -6,6 +6,8 @@ import { fosTick } from "./kbfos";
 import { coverTick } from "./dailylion";
 import { newsPage, partOf, newsTick, savedNews } from "./news";
 import { hurtPage, hurtTick } from "./hurtlist";
+import { seasonCostTick } from "./hurtseason";
+import { missedPart } from "./hurtseasonview";
 import { offNewsTick } from "./offnews";
 import { quotesTick } from "./pquotes";
 import { ytTick } from "./ytwatch";
@@ -408,6 +410,7 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
     const np = partOf(url.pathname); if (np) return newsPage(env, false, np);
     const td = url.pathname.match(/^\/trade\/(\d{1,9})$/); if (td) return tradePage(env, td[1], false);
     if (url.pathname === "/hurt") return hurtPage(env, false);
+    { const m = /^\/hurt\/missed\/([A-Z]{2,4})$/.exec(url.pathname); if (m) return missedPart(env, m[1]); }
     if (url.pathname === "/search") return searchPage(env);
     if (url.pathname === "/api/live/scores") return scores();
     if (url.pathname === "/games") return gamesPage(env, user.id, liveOpts.peek);
@@ -499,6 +502,7 @@ async function scheduled(_e: ScheduledController, env: Env, ctx: ExecutionContex
     ctx.waitUntil(basketnewsTick(env).catch((e) => feedFailed(env, "bn", e)).catch(caught("cron bn feedFailed")));
     ctx.waitUntil(bigStoriesTick(env).catch(caught("cron bigStoriesTick")));
     ctx.waitUntil(gameStoriesTick(env).catch(caught("cron gameStoriesTick")));
+    ctx.waitUntil(seasonCostTick(env).catch(caught("cron seasonCostTick")));
     ctx.waitUntil(hurtTick(env).catch(caught("cron hurtTick")));
     ctx.waitUntil(newsTick(env).catch(caught("cron newsTick")));
     ctx.waitUntil(offNewsTick(env).catch(caught("cron offNewsTick")));
