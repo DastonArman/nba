@@ -22,7 +22,7 @@ import { boardFragment, weekBoards, gameFragment, gamePage, previewPage, gamesPa
 import { newsPage, partOf } from "./news";
 import { tradePage } from "./tradeview";
 import { hurtPage } from "./hurtlist";
-import { playerPage } from "./playerpage";
+import { playerPage, starPage } from "./playerpage";
 import { statsPage, viewPage } from "./statspage";
 import { awardPage } from "./awards";
 import { pairPage } from "./pairpage";
@@ -45,7 +45,7 @@ import { googleMode } from "./access";
 import { callback, googleReady, inviteCode, inviteCookie, inviteOf, SITE, standIn, standInPage, start, type GEnv } from "./google";
 import { tapRoute } from "./live";
 import { accountsMode, linkId, linkState, personById, type Person } from "./people";
-import { searchPage } from "./search";
+import { scores, searchPage } from "./search";
 import { cornered, insideApp, invited, signInPage, privacyPage, withSignIn, type Out } from "./signin";
 import { build, emptyPage, goRows, loginPage, nav } from "./ui";
 
@@ -230,6 +230,7 @@ export async function visitorRoutes(req: Request, env: VEnv, ctx: ExecutionConte
   const aw = path.match(/^\/award\/(\w{3,6})$/); if (aw) return asVisitor(await awardPage(env, aw[1]));
   if (path === "/rankings") return Response.redirect(new URL("/stats/teams", url).href, 302);
   const pp = path.match(/^\/player\/(\d{1,12})$/); if (pp) return asVisitor(await playerPage(env, pp[1], undefined, true));
+  const sy = path.match(/^\/player\/(\d{1,12})\/why$/); if (sy) return asVisitor(await starPage(env, sy[1]));
   const tp = path.match(/^\/team\/([a-z]{2,4})$/i); if (tp) return asVisitor(await teamPage(env, tp[1], undefined, true));
   const ts = path.match(/^\/team\/([a-z]{2,4})\/season$/i); if (ts) return asVisitor(await seasonPage(env, ts[1]));
   const ty = path.match(/^\/team\/([a-z]{2,4})\/why$/i); if (ty) return asVisitor(await whyPage(env, ty[1]));
@@ -250,6 +251,7 @@ export async function visitorRoutes(req: Request, env: VEnv, ctx: ExecutionConte
   const td = path.match(/^\/trade\/(\d{1,9})$/); if (td) return asVisitor(await tradePage(env, td[1], true));
   if (path === "/hurt") return asVisitor(await hurtPage(env, true));
   if (path === "/search") return asVisitor(await searchPage(env));
+  if (path === "/api/live/scores") return scores();
   if (path === "/history") {
     const before = Number(url.searchParams.get("before")) || 4e9, q = (url.searchParams.get("q") ?? "").trim().slice(0, 100), rows = v || p ? await recentQuestions(env, me.id, q, before, 30) : [];
     return asVisitor(historyPage(rows, q, rows.length === 30 ? rows[rows.length - 1].at : null, p ? "What you’ve asked." : "What you’ve asked on this device."));

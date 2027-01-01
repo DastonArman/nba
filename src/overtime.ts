@@ -43,7 +43,7 @@ const readout = (name: string, means: string, inside: string) => opens("rd", ins
 const chips = (names: { name: string; in?: string }[]) => (names.length > 1 ? `<div class="cs" role="group" aria-label="Pick a stat">${names.map((x, i) => `<button type="button" data-stat="${esc(x.name)}"${x.in ? ` data-in="${x.in}"` : ""} aria-pressed="${!i}">${esc(x.name)}</button>`).join("")}</div>` : "");
 export function gamePicker(stats: GameStat[], games: Night[]): string {
   const { parts, attr } = byGame(stats, games); if (!parts.length) return "";
-  return `<section class="gp"${attr}><h2>This season, game by game</h2>${chips(parts)}<div class="gw">${parts.map((p, i) => `<div data-of="${esc(p.name)}"${p.attrs}${i ? " hidden" : ""}>${p.html}</div>`).join("")}</div></section>`;
+  return `<section class="gp" id="trends"${attr}><h2>This season, game by game</h2>${chips(parts)}<div class="gw">${parts.map((p, i) => `<div data-of="${esc(p.name)}"${p.attrs}${i ? " hidden" : ""}>${p.html}</div>`).join("")}</div></section>`;
 }
 
 /** One stat over his career. `v`: what the line draws, a percentile or a rating; `said`: the mark (safe HTML) and the plain words for each season. */
@@ -61,7 +61,7 @@ export function trends(career: CareerStat[], years: Years[], stats: GameStat[], 
   // each view keeps its own order: a stat only the games have goes right after the one before it there
   parts.forEach((p, i) => { if (!inC.has(p.name)) names.splice(i ? names.indexOf(parts[i - 1].name) + 1 : names.length, 0, p.name); });
   const row = names.map((name) => ({ name, in: !both || (inC.has(name) && inG.has(name)) ? undefined : inC.has(name) ? "c" : "g" })), N = years.length - 1;
-  return `<section class="gp" data-mode="c" data-under="${esc(JSON.stringify(aged ? years.map((s) => `age ${s.age}`) : years.map((s) => s.y)))}"${attr}><div class="hd"><h2>${both ? "Trends" : "Career"}</h2>${both ? `<div class="sg ks" role="group" aria-label="Career or this season">${[["c", "Career"], ["g", "This season"]].map(([k, w], i) => `<button type="button" data-go="${k}" aria-pressed="${!i}"><span>${w}</span></button>`).join("")}</div>` : ""}</div>${chips(row)}<div class="gw">${C.map(({ c, chart }) => `<div data-of="c${esc(c.name)}" data-c="${esc(JSON.stringify(years.map((_, i) => rd(c, i))))}"${c.name === row[0].name ? "" : " hidden"}>${readout(c.name, c.means, rd(c, N))}${chart}${c.note ? `<p class="note">${esc(c.note)}</p>` : ""}</div>`).join("")}${parts.map((p) => `<div data-of="g${esc(p.name)}"${p.attrs} hidden>${p.html}</div>`).join("")}</div></section>`;
+  return `<section class="gp" id="trends" data-mode="c" data-under="${esc(JSON.stringify(aged ? years.map((s) => `age ${s.age}`) : years.map((s) => s.y)))}"${attr}><div class="hd"><h2>${both ? "Trends" : "Career"}</h2>${both ? `<div class="sg ks" role="group" aria-label="Career or this season">${[["c", "Career"], ["g", "This season"]].map(([k, w], i) => `<button type="button" data-go="${k}" aria-pressed="${!i}"><span>${w}</span></button>`).join("")}</div>` : ""}</div>${chips(row)}<div class="gw">${C.map(({ c, chart }) => `<div data-of="c${esc(c.name)}" data-c="${esc(JSON.stringify(years.map((_, i) => rd(c, i))))}"${c.name === row[0].name ? "" : " hidden"}>${readout(c.name, c.means, rd(c, N))}${chart}${c.note ? `<p class="note">${esc(c.note)}</p>` : ""}</div>`).join("")}${parts.map((p) => `<div data-of="g${esc(p.name)}"${p.attrs} hidden>${p.html}</div>`).join("")}</div></section>`;
 }
 
 /** Goes after STRIP_CSS and TREND_CSS (src/charts.ts). */

@@ -2,6 +2,7 @@
 import * as fs from "fs";
 process.env.TZ = "America/New_York"; // a phone in New York doesn't say ET
 import { jerseysFile, JERSEYS_PATH } from "../src/playerart";
+import { ICONS } from "../src/searchicons";
 import { answerOf, factsFrom, SEARCH_JS, searchHtml, type FindFacts } from "../src/search";
 
 const F = JSON.parse(fs.readFileSync("scripts/fixtures/search-dec31.json", "utf8")), now = new Date(F.at), raw = (x: object = {}) => ({ ...F, played: new Set<string>(F.played), stars: new Map<number, number>(F.stars), ...x });
@@ -23,11 +24,14 @@ ok(!top("zzzz") && /Nothing called “zzzz” here/.test(words("zzzz")) && S.dra
 ok(!S.drawn('<img src=x onerror="1">').includes("<img src=x"), "what was typed is text, never HTML");
 
 const c = words("steph and cade"); ok(c.includes("Knee. Could play Saturday|Warriors vs Nets, 8:30|"), "Steph: when he may play, and that this is his team's next game", c); ok(c.includes("Knee. Out until at least Jan 9|Will miss tomorrow vs Magic, 7:30|"), "Cade: until when, and the game he misses", c);
-ok(/Hawks|Heat|Bulls/.test(words("warriors")) === false && /\|Warriors\|17-17\|/.test(words("warriors")) && /Hurt\|[\s\S]*Stephen Curry\|Knee\. Could play Saturday\|[\s\S]*Rest of the team/.test(words("warriors")), "a team: its record, next game, who is hurt and the rest", words("warriors"));
-ok(/Not on the injury list/.test(words("jalen brunson")) && !/Not on the injury list/.test(open(factsFrom(raw({ hurt: null }), now)).drawn("jalen brunson")), "a healthy man is said to be off the list only when there is one");
+ok(/Hawks|Heat|Bulls/.test(words("warriors")) === false && /\|Warriors\|17-17\|Saturday, 8:30\|Nets\|[^|]*[\s\S]*Stephen Curry\| in doubt\|/.test(words("warriors").replace(/ (in doubt|out)\|/g, "| $1|")) && /Hurt\|[\s\S]*Stephen Curry\|Knee\. Could play Saturday\|[\s\S]*Rest of the team/.test(words("warriors")), "a team: its record, next game, who is hurt and the rest", words("warriors"));
+ok(words("luka").includes("|Lakers|Plays at Pelicans tonight, 8:00|36 points, 6 rebounds, 8 assists a game|"), "a healthy man: his next game, then his averages", words("luka")); ok(words("anthony davis").includes("|Could play vs Nets Saturday, 8:30|24 points, 11 rebounds, 2 assists a game|"), "in doubt on his team's card is in doubt on his own", words("anthony davis"));
+ok(/New about him\|[\s\S]*Anthony Davis\|What it means for both teams\|[\s\S]*On his page\|[\s\S]*Trends\|[\s\S]*Where he shoots from\|[\s\S]*Ask about/.test(words("anthony davis")) && /href="\/player\/6583#shots"/.test(S.drawn("anthony davis")), "under his card: news about him, then parts of his page", words("anthony davis")); ok(!words("luka").includes("New about him"), "no news, no heading");
+ok((S.drawn("steph and cade").match(/class="st/g) ?? []).length === 1, "two men share one card"); ok(words("mvp").includes("|MVP race|Victor Wembanyama leads|Wemby has a 72% chance|Luka is next at 20%, by betting odds|"), "an award: who leads and by how much", words("mvp"));
+ok(facts.pages.every((p) => p.i in ICONS) && !/undefined|NaN/.test(facts.teams.map((t) => S.drawn(t.n)).join()), "every page has an icon, every team a card");
 ok(!/Magic .*tonight|Out tonight/i.test(words("franz wagner")), "his team has already played tonight", words("franz wagner"));
 { process.env.TZ = "Asia/Kolkata"; ok(open(facts).drawn("steph").includes("vs Nets, 8:30 ET"), "on a phone outside New York a time says whose it is"); process.env.TZ = "America/New_York"; }
-const live = open(factsFrom(raw(), new Date("2027-01-01T01:30:00Z"))); ok(live.drawn("heat").includes("Playing now vs Thunder") || live.drawn("heat").includes("Playing now at Thunder"), "during a game the team's card says so"); ok(/href="\/game\/\d+"/.test(live.drawn("heat")), "and leads to the game");
+const live = open(factsFrom(raw(), new Date("2027-01-01T01:30:00Z"))); ok(live.drawn("heat").includes("Playing now"), "during a game the team's card says so"); { const g = facts.teams.find((t) => t.n === "Heat")!.g!; (live as unknown as { live: object }).live = { [g.id]: ["Half", 51, 60] }; ok(/Half<\/em>[\s\S]*Heat<\/span><b>51<[\s\S]*Thunder<\/span><b>60</.test(live.drawn("heat")), "and the score, the home team below"); } ok(/href="\/game\/\d+"/.test(live.drawn("heat")), "and leads to the game");
 for (const p of facts.players) if (p.hurt) { ok(!/undefined|NaN|null|\.\.|\. \.|\.$/.test(p.hurt.line + p.hurt.under), `${p.n}: ${p.hurt.line} / ${p.hurt.under}`); ok(p.hurt.line.length < 72, `${p.n}: short enough for his line`, p.hurt.line); }
 { const m = { ...F.hurt.men.find((x: { name: string }) => x.name === "Cade Cunningham"), c: "Cunningham (knee) will be re-evaluated in one week.", ra: "2026-12-26T12:00:00Z" }, next = { text: "", href: null, id: "1", live: false, start: "2027-01-03T00:00:00Z", day: "Saturday", who: "vs Magic", at: "7:00" }; ok(!/miss/.test(answerOf(m, "Pistons", next, now).under), "a date before the next game never says he will miss it", answerOf(m, "Pistons", next, now)); }
 
@@ -40,6 +44,6 @@ ok((S.drawn("s").match(/<image/g) ?? []).length <= 8, "few pictures for each let
 (async () => {
   const h = await searchHtml(facts).text(), j = jerseysFile(JERSEYS_PATH)!, shapes = JSON.parse(await j.text()); ok(h.length < 330_000, "the page stays small", h.length); ok(facts.players.every((p) => !p.p || shapes[p.p[0]]?.length === 2) && shapes[0].length === 2 && !shapes["-1000000046"], "every drawn man has his jersey's shape in the file, and so does nobody");
   ok(jerseysFile("/f/jerseys-1-1.json") === null && /immutable/.test(j.headers.get("cache-control")!), "only its own address, kept for good");
-  if (process.argv[2] === "--html") { fs.mkdirSync(process.argv[3] + "/f", { recursive: true }); for (const [f, q] of [["", ""], ["-player", "steph"], ["-two", "steph and cade"], ["-team", "warriors"], ["-injuries", "injuries"], ["-none", "zzzz"]]) fs.writeFileSync(`${process.argv[3]}/search${f}.html`, h.replace('id="sq"', `id="sq" value="${q}"`)); fs.writeFileSync(process.argv[3] + JERSEYS_PATH, JSON.stringify(shapes)); }
+  if (process.argv[2] === "--html") { fs.mkdirSync(process.argv[3] + "/f", { recursive: true }); for (const [f, q] of [["", ""], ["-player", "steph"], ["-two", "steph and cade"], ["-team", "warriors"], ["-injuries", "injuries"], ["-none", "zzzz"], ["-star", "anthony davis"], ["-award", "mvp"], ["-coach", "kerr"]]) fs.writeFileSync(`${process.argv[3]}/search${f}.html`, h.replace('id="sq"', `id="sq" value="${q}"`)); fs.writeFileSync(process.argv[3] + JERSEYS_PATH, JSON.stringify(shapes)); }
   console.log(bad ? `${bad} of ${n} FAILED` : `${n}/${n} passed`, `page ${Math.round(h.length / 1024)} KB`); process.exit(bad ? 1 : 0);
 })();

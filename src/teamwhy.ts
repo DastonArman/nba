@@ -7,7 +7,8 @@
 import { WHY, type Entry, type If, type Who } from "./teamwhy.data";
 import type { TeamKey, TeamMarks } from "../stats/src/seasonmarks";
 
-const FRESH = 45, DAY = 86400e3, ROWS = 2;
+export const FRESH = 45;
+const DAY = 86400e3, ROWS = 2;
 export interface WhyMan { pid: number; espn: string; out: boolean; /** where his shooting stands among regulars, 0 to 99 */ ts: number | null; pts: number }
 /** What `whyOf` needs to know about a team, all of it already on its page. */
 export interface WhyIn { abbr: string; id: string; now: TeamMarks | null; was: TeamMarks | null; place: number | null; byRecord: number | null; men: WhyMan[]; games: { night: string; us: number; them: number; /** the Cup final, which is in no record */ cup?: boolean; lines: { has(espn: string): boolean } }[] }

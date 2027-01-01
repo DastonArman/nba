@@ -74,7 +74,7 @@ import { teamsTick } from "./awardteams";
 import { trialTick } from "./playersfirst";
 import { nextTick, seasonTick } from "./nextgame";
 import { weekTick } from "./week";
-import { playerPage } from "./playerpage";
+import { playerPage, starPage } from "./playerpage";
 import { rankTick } from "./rankings";
 import { peopleTick, statsPage, viewPage } from "./statspage";
 import { breaksTick } from "./breaks";
@@ -112,7 +112,7 @@ import { friendTick } from "./friendfill";
 import { build, emptyPage, goRows, loginPage, nav } from "./ui";
 import { logoFile } from "./teamlogo";
 import { jerseysFile } from "./playerart";
-import { searchPage } from "./search";
+import { scores, searchPage } from "./search";
 import { FONT_EXT_PATH, FONT_PATH, fontFile } from "./font";
 import { appFile } from "./appicon";
 import { reportTick } from "./gamereport";
@@ -382,6 +382,7 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
     const aw = url.pathname.match(/^\/award\/(\w{3,6})$/); if (aw) return awardPage(env, aw[1]);
     if (url.pathname === "/rankings") return Response.redirect(new URL("/stats/teams", url).href, 302); // where the rankings were until Dec 29 2026
     const pp = url.pathname.match(/^\/player\/(\d{1,12})$/); if (pp) return playerPage(env, pp[1]);
+    const sy = url.pathname.match(/^\/player\/(\d{1,12})\/why$/); if (sy) return starPage(env, sy[1]);
     const tp = url.pathname.match(/^\/team\/([a-z]{2,4})$/i); if (tp) return teamPage(env, tp[1]);
     const ts = url.pathname.match(/^\/team\/([a-z]{2,4})\/season$/i); if (ts) return seasonPage(env, ts[1]);
     const ty = url.pathname.match(/^\/team\/([a-z]{2,4})\/why$/i); if (ty) return whyPage(env, ty[1]);
@@ -402,6 +403,7 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
     const td = url.pathname.match(/^\/trade\/(\d{1,9})$/); if (td) return tradePage(env, td[1], false);
     if (url.pathname === "/hurt") return hurtPage(env, false);
     if (url.pathname === "/search") return searchPage(env);
+    if (url.pathname === "/api/live/scores") return scores();
     if (url.pathname === "/games") return gamesPage(env, user.id, liveOpts.peek);
     const gn = url.pathname.match(/^\/games\/(\d{4}-\d{2}-\d{2})$/);
     if (gn) return nightPage(env, gn[1], liveOpts.peek, user.id);
