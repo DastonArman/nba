@@ -1,5 +1,5 @@
 /** What injuries have cost each team, on every game of 2026-27 through Dec 30 2026 (scripts/fixtures/hurtseason-dec31.ts): who counts as missing and for whom, that the league adds up, and the words on the page. Add each team it gets wrong. Run: npm run test:hurtseason. */
-import { costOf, dealtOf, idle } from "../src/hurtseason";
+import { costOf, dealtOf, idle, SEASON_V, seasonCostTick } from "../src/hurtseason";
 import { missedFaces, SEASON_JS, seasonView, signed } from "../src/hurtseasonview";
 import type { RatedGame } from "../src/teamrating";
 import { season } from "./fixtures/hurtseason-dec31";
@@ -23,4 +23,7 @@ ok((h.match(/class="hqb"/g) ?? []).length === 30 && /Thunder: 5\.6 wins lost Hur
 ok(signed(-0.04) === "0" && signed(-5.64) === "−5.6" && signed(2) === "+2.0" && /This starts once/.test(seasonView(null, clubs)), "signs, and a season that hasn't begun");
 ok((missedFaces(t("DET"), "8").match(/href="\/player\//g) ?? []).length === 4 && /1[78] games/.test(missedFaces(t("DET"), "8")), "a face opens his page");
 ok(!/\bLOST\b|\bWON\b|"DARK"/.test(SEASON_JS) && new Function(SEASON_JS), "the script is whole");
-console.log(bad ? `${bad} of ${n} failed` : `hurtseason: ${n} checks passed`); process.exit(bad ? 1 : 0);
+// Once an hour, and within five minutes when nothing is saved or the math changed: "works" means it went on to read the games, which this pretend database refuses.
+const tries = async (min: number, v: number | null) => { const refuse = { prepare: () => { throw new Error("games"); } }, env = { STATS_DB: refuse, DB: { prepare: (q: string) => q.startsWith("SELECT value") ? { bind: () => ({ first: async () => (v === null ? null : { value: JSON.stringify({ v }) }) }) } : refuse.prepare() } }; return seasonCostTick(env as any, new Date(Date.UTC(2027, 0, 1, 5, min))).then(() => false, () => true); };
+Promise.all([tries(47, SEASON_V), tries(12, null), tries(12, SEASON_V - 1), tries(12, SEASON_V), tries(13, null)]).then((r) => { ok(r.join() === "true,true,true,false,false", "when it counts", r);
+console.log(bad ? `${bad} of ${n} failed` : `hurtseason: ${n} checks passed`); process.exit(bad ? 1 : 0); });

@@ -70,7 +70,7 @@ export function costOf(all: RatedGame[], value: (pid: number, mpg: number) => nu
 const KEY = "hurt:season", qOf = (db: D1Database): Q => async (sql, b = []) => (await db.prepare(sql).bind(...(b as any[])).all<any>()).results;
 /** Cron: once an hour, which has last night's games in it by morning. $0: database reads. */
 export async function seasonCostTick(env: Env, now = new Date()): Promise<boolean> {
-  if (!env.STATS_DB || now.getUTCMinutes() !== 47) return false;
+  const m = now.getUTCMinutes(); if (!env.STATS_DB || (m !== 47 && (m % 5 !== 2 || (await readCost(env))))) return false; // within five minutes when there is none yet, or the math changed
   const qs = qOf(env.STATS_DB), qk = qOf(env.DB), { season, prev } = seasonFor(now);
   const [{ games, epm, dpm }, clubs, names, notes, finals] = await Promise.all([seasonGames(qs, qk, season), qs("SELECT espn_id id, abbr, name FROM teams WHERE espn_id IS NOT NULL"), qs("SELECT player_id pid, espn_id espn, name FROM players"), qs("SELECT player_id pid, short_comment c, reported_at at FROM injury_history WHERE kind = 'set' AND short_comment LIKE '%trade%' AND reported_at >= ? ORDER BY reported_at", [`${season.slice(0, 4)}-10-01`]), qk("SELECT night, home FROM game_reports WHERE status='ok' AND season = ? AND phase = 'regular' AND json_extract(facts,'$.home.record') = ''", [season])]);
   const { known, roster } = await knownMen(qs, games, prev, now); for (const r of roster) if (idle(r.c)) { known.on?.delete(r.pid); known.back?.get(String(r.team))?.delete(r.pid); }
