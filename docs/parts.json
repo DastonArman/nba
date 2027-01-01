@@ -1987,7 +1987,7 @@
    "id": "bestat",
    "name": "Best at each skill",
    "kind": "page",
-   "state": "not checked",
+   "state": "below",
    "pages": [
     "/stats/best"
    ],
@@ -2000,7 +2000,7 @@
     "scripts/bestat-test.ts"
    ],
    "bar": 3,
-   "proof": "Dec 31: the ranking rules were tested on every pair of seasons since 2011-12 (numbers in src/bestat.ts). The lists ran on that day's real totals. Each expert's line was read in the library with its day. Two fresh readers, one on the mocks and one on the finished pages. Drawn at 390 and 320 px.",
+   "proof": "Jan 1 2027: read cold by someone who did not build it, at 390 px. Dec 31: the ranking rules were tested on every pair of seasons since 2011-12 (numbers in src/bestat.ts). The lists ran on that day's real totals. Each expert's line was read in the library with its day. Two fresh readers, one on the mocks and one on the finished pages. Drawn at 390 and 320 px.",
    "estimates": [
     {
      "what": "Passing uses Ben Taylor's passer rating, an estimate from the box score. His article leaves open how turnovers count, so we read it two ways and let experts order the top six.",
@@ -2008,6 +2008,8 @@
     }
    ],
    "next": "Renew the experts' lines weekly with the coaches' and the teams' styles from January, with the cost on a card first.",
+   "checked": "2027-01-01",
+   "misses": ["B11: lines open with the expert's name (\"Zach Lowe: stop his floater and he throws the lob\"). His rule of the same evening wants the argument first and the name last. Asked on a card Jan 1 2027"],
    "daston": [
     {
      "day": "2026-12-31",
@@ -2169,7 +2171,7 @@
    "id": "styles",
    "name": "How teams play: all 30 by kind, How they play on a team’s page, and how two styles match up before a game",
    "kind": "page",
-   "state": "meets",
+   "state": "below",
    "pages": [
     "/stats/styles",
     "/team/ABBR",
@@ -2195,6 +2197,7 @@
     }
    ],
    "next": "Say which style is winning, if a test shows any does. From about Jan 3: a model reads new takes once a week and proposes new sentences (src/spend.ts, about $1 to $2 a month). Watch whether the kinds stay put week to week, and tell him when a team changes kind often.",
+   "misses": ["B7: the Pistons' sentence says they \"trade men so well\" on defense, which reads as player trades on a team's page (found Jan 1 2027)"],
    "daston": [
     {
      "day": "2026-12-31",
@@ -2311,7 +2314,7 @@
    "id": "tradepage",
    "name": "What a big trade means: a page opened from News with what each team gets, what could go wrong and where experts split",
    "kind": "page",
-   "state": "not checked",
+   "state": "below",
    "pages": [
     "/trade",
     "/news/happened"
@@ -2324,11 +2327,13 @@
     "scripts/tradepage-test.ts"
    ],
    "bar": 1,
-   "proof": "Dec 31: the facts were gathered from the real rows of the Davis trade, a page written by hand from them passed every check, and a fresh reader told the trade back correctly. The site then wrote the page itself three times: every line held against its sources, and what read badly became a rule for the writer or a check. A second fresh reader told the third one back correctly.",
+   "proof": "Jan 1 2027: read cold by someone who did not build it, at 390 px. Dec 31: the facts were gathered from the real rows of the Davis trade, a page written by hand from them passed every check, and a fresh reader told the trade back correctly. The site then wrote the page itself three times: every line held against its sources, and what read badly became a rule for the writer or a check. A second fresh reader told the third one back correctly.",
    "estimates": [
     {"what": "A team's place if healthy is our own rating", "since": "2026-12-31"}
    ],
    "next": "Show him the real page and turn it on after his yes. From about Jan 12: how the page changes once Davis has played.",
+   "checked": "2027-01-01",
+   "misses": ["B11: under \"So was it worth it?\" each row opens with a name and a verdict (\"Nate Duncan: yes\"), and the reason comes after"],
    "daston": [
     {
      "day": "2026-12-31",
@@ -2628,7 +2633,7 @@
      "ends": "A season of pages shows whether it names too many or too few teams"
     }
    ],
-   "next": "Read it on a few January mornings: does the paper tiger change, and do the same teams stand there for weeks? Add each line that reads wrong to scripts/records-test.ts.",
+   "next": "Every team is listed by record, so the biggest gap (Pelicans, 5 short) is near the bottom: try the table by gap (T3). Read it on a few January mornings: does the paper tiger change, and do the same teams stand there for weeks? Add each line that reads wrong to scripts/records-test.ts.",
    "daston": [
     {
      "day": "2026-12-31",

@@ -5,6 +5,7 @@
  * favorites (`readAwards`), All-Star and All-NBA teams (`HONORS`), how big a star he is (`todaysStars`), when he is back (`backOn`).
  * The first sentence prefers what the lines under his places don't say already (`told`), a star is called one before anything else, and shooting is judged only when two seasons agree, as in src/insights.ts.
  */
+import { nextCheck } from "./newshurt";
 import { readAwards } from "./awards";
 import { textWidth } from "./charts";
 import type { Env } from "./ingest";
@@ -112,6 +113,7 @@ export function hurtLabel(word: string, part: string, back: string, note: string
   if (back === "No date yet") return say(head, "No return date yet");
   if (/^(Early|Mid|Late)\b/.test(back)) return say(head, `${/\b(aim|hop|target)/i.test(note) ? "Aiming for" : /\b(could|may|might|possib)/i.test(note) ? "Could return" : "Should return"} ${low}`);
   if (/^All-Star/.test(back)) return say(head, "Not before the All-Star break");
+  const check = nextCheck(back, note); if (check) return say(head, `Next update ${check}`); // nobody has said he plays then
   if (/ or later$/.test(back)) return say(head, `Not before ${back.replace(/ or later$/, "")}`);
   if (/^[A-Z][a-z]{2} \d/.test(back)) return say(head, `Could return ${back}`);
   return say(head, back);

@@ -52,7 +52,7 @@ export const TRADE_CSS = `.ttl .tl2{margin-top:4px}.tl2{display:block;font-size:
 .ttl~h2{font-size:22px;line-height:1.18;letter-spacing:-.02em;margin:30px 0 4px}.ttl~h3{font-size:14px;font-weight:600;color:var(--mut);margin:14px 0 0}
 .tr{display:flex;gap:12px;align-items:center;padding:13px 0;border-bottom:1px solid var(--line)}.tx{flex:1;min-width:0}.tx b{display:block;font-size:16px;line-height:1.3;text-wrap:balance}.tx p{margin:2px 0 0;font-size:14px;line-height:1.38;color:var(--mut);text-wrap:pretty}
 .tn2{all:unset;box-sizing:border-box;cursor:pointer;flex:none;width:92px;min-height:44px;text-align:right;-webkit-tap-highlight-color:transparent}.tn2:active{opacity:.55}.tn2:focus-visible{outline:2px solid var(--fg)}.tn2 b{display:block;font-size:18px;line-height:1.3}.tn2 small{display:block;font-size:14px;line-height:1.25;color:var(--mut)}
-.td{margin-top:28px;font-size:16px;color:var(--mut)}.td summary{padding:10px 0}.td p{margin:4px 0 0;font-size:14px;line-height:1.7}.td a{color:var(--fg)}
+.td{margin-top:28px;font-size:16px;color:var(--mut)}.td p{margin:4px 0 0;font-size:14px;line-height:1.7}.td a{color:var(--fg)}
 @media(max-width:374px){.tn2{width:80px}.tp b{font-size:18px}.tw{display:block}.tw>div+div{border:0;padding:14px 0 0}.tg{gap:10px}}`;
 export const tradeHtml = (p: TradePage, pending: boolean, now: Date): Response => page(tradeName(p), `${nav("news")}${renderTrade(p, pending, now)}`, { css: TRADE_CSS, link: p.headline, about: p.question });
 export async function tradePage(env: Env, id: string, visitor: boolean, now = new Date()): Promise<Response> {

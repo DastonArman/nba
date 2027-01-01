@@ -18,7 +18,7 @@ import { DOTS_CSS, seasonDots } from "./charts";
 import { BOX_V, type GameReport } from "./gamereport";
 import { elapsedFrac, nightOf, seasonOf, type LiveGame, type PlayerLine } from "./live";
 import { hasPoster, poster, POSTERS } from "./playerart";
-import { esc } from "./ui";
+import { esc, typo } from "./ui";
 
 export type Box = Pick<PlayerLine, "pts" | "fgm" | "fga" | "ftm" | "fta" | "oreb" | "reb" | "ast" | "stl" | "blk" | "pf" | "to">;
 /** Hollinger's game score: https://www.basketball-reference.com/about/glossary.html */
@@ -129,7 +129,7 @@ function section(title: string, best: Best[], games: Map<string, Shown>, faces: 
   const l = best.flatMap((b) => { const g = games.get(b.game), p = g?.players.find((x) => x.id === b.id); return g && p && STATS[b.stat] ? [{ b, g, p }] : []; }); if (!l.length) return "";
   const row = ({ b, g, p }: (typeof l)[number]) => { const on = g.state === "in", unit = STATS[b.stat][2];
     const his = (x: string) => `<a class="toman" href="${playerHref(b.id)}">${x}</a>`; // his name and picture open his page, the rest of the row the game
-    return `<div class="hasgo"><a class="rowgo" href="/game/${esc(g.id)}" aria-label="${esc(`${nick(g.away)} at ${nick(g.home)}`)}"></a><span class="ba">${his(poster({ pid: faces[b.id], team: g[p.side].id }, FACE, true, true)).replace('">', '" tabindex="-1" aria-hidden="true">')}<span><strong>${his(esc(p.full))}</strong><b>${count(b.v, unit)}</b><small>${reason(b)}</small></span></span>${seasonDots(b.h, b.v, g[p.side].color ?? null, unit)}<span class="bb">${on ? "Still playing:" : "Also"} ${also(p, b.stat, on ? 2 : 3)}</span></div>`; };
+    return `<div class="hasgo"><a class="rowgo" href="/game/${esc(g.id)}" aria-label="${esc(`${nick(g.away)} at ${nick(g.home)}`)}"></a><span class="ba">${his(poster({ pid: faces[b.id], team: g[p.side].id }, FACE, true, true)).replace('">', '" tabindex="-1" aria-hidden="true">')}<span><strong>${his(typo(p.full))}</strong><b>${count(b.v, unit)}</b><small>${reason(b)}</small></span></span>${seasonDots(b.h, b.v, g[p.side].color ?? null, unit)}<span class="bb">${on ? "Still playing:" : "Also"} ${also(p, b.stat, on ? 2 : 3)}</span></div>`; };
   return `<div class="bf"><h2 class="gh">${title}</h2>${l.map(row).join("")}</div>`;
 }
 /** A finished night's five, from the row the cron saved and the night's reports. "" when that night isn't worked out. */

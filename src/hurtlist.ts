@@ -83,7 +83,7 @@ export async function hurtOn(env: Env, teams: string[]): Promise<HurtMan[]> {
 export const countHurt = async (env: Env): Promise<number | null> => (await env.DB.prepare("SELECT json_array_length(value, '$.men') n FROM kb_report WHERE key = ?").bind(KEY).first<{ n: number }>())?.n ?? null;
 
 /* ---------- the page ---------- */
-/** From the 22nd on "this month" is nearly over, so the group takes in the next one; its last days are not worth naming. */
+/** From the 22nd on "this month" is nearly over, so the group takes in the next one. Both are named to its last day: "Dec 31 or later" stood under "January at the earliest" (found Jan 1 2027). */
 const lateIn = (now: Date) => +ny(now.toISOString()).slice(8) >= 22;
 /** Which of the four groups he is in (his pick "1. List by when", Jan 1 2027, which took the place of the Return date view): may play the next game, this month at the earliest, no date, later. */
 export function groupOf(b: string, now: Date): number {
@@ -91,8 +91,8 @@ export function groupOf(b: string, now: Date): number {
   const [y, m] = ny(now.toISOString()).split("-").map(Number); return soonest(b, now) <= 5 + (Date.UTC(y, m + +lateIn(now), 1) - +now) / 86400_000 ? 1 : 3;
 }
 export function groupNames(now: Date): string[] {
-  const [m, day] = ny(now.toISOString()).slice(5).split("-").map((x, i) => +x - +!i), month = (n: number) => new Date(Date.UTC(2026, (m + n) % 12, 15)).toLocaleDateString("en-US", { month: "long", timeZone: "UTC" }), late = lateIn(now);
-  return ["Next game in doubt", late ? `${day < 29 ? `${month(0)} or ` : ""}${month(1)}${day < 29 ? "" : " at the earliest"}` : `${month(0)} at the earliest`, "No return date", `${month(late ? 2 : 1)} or later`];
+  const m = +ny(now.toISOString()).slice(5, 7) - 1, month = (n: number) => new Date(Date.UTC(2026, (m + n) % 12, 15)).toLocaleDateString("en-US", { month: "long", timeZone: "UTC" }), late = lateIn(now);
+  return ["Next game in doubt", late ? `${month(0)} or ${month(1)}` : `${month(0)} at the earliest`, "No return date", `${month(late ? 2 : 1)} or later`];
 }
 /** "at Rockets" under "Doubtful Friday": only when his team's next game is that day. */
 function against(b: string, next: string | undefined, now: Date): string {

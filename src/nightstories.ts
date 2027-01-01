@@ -17,7 +17,7 @@ import { cutout, hasPoster, heroColors, poster, standing } from "./playerart";
 import { nick } from "./rows";
 import { outlooks } from "./picks";
 import { surpriseOf } from "./surprise";
-import { esc } from "./ui";
+import { esc, typo } from "./ui";
 
 type G = Pick<LiveGame, "id" | "start" | "state" | "period" | "home" | "away" | "why" | "players">;
 type S = "home" | "away";
@@ -65,8 +65,8 @@ export function nightStories(games: G[], expected: Map<string, number>): NightSt
 /** A story with what its picture needs, ready to draw. */
 interface Drawn extends NightStory { pid: number | null; team: string }
 const draw = (l: NightStory[], games: G[], faces: Faces): Drawn[] => { const by = new Map(games.map((g) => [g.id, g])); return l.map((s) => { const pid = s.man ? faces[s.man] : undefined; return { ...s, pid: hasPoster(pid) ? pid! : null, team: by.get(s.game)![s.side].id }; }); };
-const face = (s: Drawn, size: number) => poster({ pid: s.pid, team: s.team }, size, true, true), say = (t: string) => esc(t).replace(/(?<=\d|triple)-(?=\w)/g, "\u2011"); // "39-point" and "triple-double" never break at the hyphen, a long name may
-const row = (s: Drawn) => `<a class="s3" href="/game/${esc(s.game)}">${face(s, 72)}<span><b>${say(s.head)}</b><small>${esc(s.line)}</small></span></a>`;
+const face = (s: Drawn, size: number) => poster({ pid: s.pid, team: s.team }, size, true, true), say = (t: string) => typo(t).replace(/(?<=\d|triple)-(?=\w)/g, "\u2011"); // "39-point" and "triple-double" never break at the hyphen, a long name may
+const row = (s: Drawn) => `<a class="s3" href="/game/${esc(s.game)}">${face(s, 72)}<span><b>${say(s.head)}</b><small>${typo(s.line)}</small></span></a>`;
 /** One story as a block of the team's color with the player standing in it (his pick "1. Color tiles", Dec 31 2026, over the number first, one big and two small, and full-screen stories; at night too since "1. Same tiles" the same evening, over a line under each and wide blocks, after "Should we harmonize last night and tonight's stories to be the same?"). All of it is one link to the game and it presses in under a thumb ("the color tiles must be tappable"). */
 const tile = (s: Drawn) => { const c = heroColors(s.team); return `<a href="/game/${esc(s.game)}" style="background:${c.back};color:${c.ink}"><b>${say(s.short).replace("triple\u2011", "triple-")}</b>${standing(s.pid, c.jersey, 132) || cutout({ pid: null }, c.jersey, 120)}</a>`; };
 /** The stories under their heading, the same at night and in the morning. One alone gets a face and its line, because a tile would fill the page. */
