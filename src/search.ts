@@ -63,7 +63,7 @@ export function answerOf(m: HurtMan, team: string, next: NextGame | null, now: D
 }
 
 /** The app's own pages (`PAGE_WORDS`, src/find.ts), each with its icon. */
-const ICON_OF: Record<string, Icon> = { "/hurt": "hurt", "/stats/teams": "rank", "/stats/players": "best", "/stats/awards": "award", "/": "games", "/brief": "lion", "/news/happened": "news", "/news/said": "said", "/stats/next": "next", "/stats/best": "skill", "/stats/changed": "changed", "/stats/with": "pairs", "/stats/rim": "rim", "/stats/coaches": "coach", "/stats/styles": "style", "/stats/chapters": "season", "/award/nba": "medal", "/award/stars": "medal" };
+const ICON_OF: Record<string, Icon> = { "/hurt": "hurt", "/stats/teams": "rank", "/stats/players": "best", "/stats/awards": "award", "/": "games", "/brief": "lion", "/news/happened": "news", "/news/said": "said", "/stats/next": "next", "/stats/best": "skill", "/stats/changed": "changed", "/stats/with": "pairs", "/stats/rim": "rim", "/stats/coaches": "coach", "/stats/styles": "style", "/stats/chapters": "season", "/stats/records": "rank", "/award/nba": "medal", "/award/stars": "medal" };
 const PAGES = (hurt: number): FindFacts["pages"] => PAGE_WORDS.map(([n, h, u, k]) => ({ n, h, i: ICON_OF[h] ?? (h.startsWith("/award/") ? "award" : h.startsWith("/stats/best/") ? "skill" : "best"), u: h === "/hurt" && hurt ? `${hurt} players, and when each could return` : u, a: k.split("|") }));
 
 /** "a 72%", "an 84%": said as it is read. */
