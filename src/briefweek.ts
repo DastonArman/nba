@@ -12,6 +12,7 @@
 import type { Brief } from "./brief";
 import { strangers } from "./briefoff";
 import { lineProblems, type Ref } from "./briefcheck";
+import { nicknames } from "./gamestory";
 import { gameScore } from "./bestfive";
 import { lionPoster, type Cover } from "./dailylion";
 import type { Env } from "./ingest";
@@ -124,12 +125,13 @@ export const manLines = (m: Man): Lines => ({ cap: "Per game", rows: [["Points",
 export const WEEK_SYSTEM = `You write a few short lines for a Monday page about the NBA week, for someone who follows basketball but is new to the details. The page already shows each team's result and how much it won or lost by. You say WHY, from what experts said that week.
 
 You get one or more subjects. Each has facts about the week and numbered clips (C1, C2...) of what experts said. For each subject write:
-- title: what was going on, in plain words, at most 8 words and 50 characters. Start from the basketball, not the result: "The Heat's defense is the problem", "The trade helped the Nuggets' defense". Name the team or the player.
+- title: what was going on, in plain words, at most 8 words and 50 characters. Start from the basketball, not the result: "The Heat's defense is the problem", "The trade helped the Nuggets' defense". Name the team or the player. A team goes by the nickname given and is plural, never by its city: "The Celtics take more chances", not "Boston takes more chances".
 - why: one or two short sentences, at most 120 characters in all, with the reason the experts gave: what the team or player does, in words a new fan understands. It must add to the title, not repeat it.
+- end: "offense", "defense" or "both", the end of the floor your reason is about; "" for a player.
 - used: the clips it rests on.
 
 Rules
-- Only a reason a clip really gives, about the part the facts point at. If no clip explains it, return an empty title and why. An honest blank is better than a guess.
+- Only a reason a clip really gives, about the end of the floor the facts name. A clip about their offense does not explain bad defense. If no clip explains it, return an empty title and why. An honest blank is better than a guess.
 - Prefer the reason a TV broadcast would not give: what changed, what they do differently, who is in the wrong place.
 - Say what is true now. No forecast, no "will". Nothing about being hot, cold, due, lucky or unlucky.
 - No names of experts or shows, no "analysts say". Never open title or why with "he", "they" or "it": name who, such as "Opponents" or "Defenders".
@@ -139,21 +141,24 @@ Rules
 - Explain basketball terms in passing or use plain words: "mix up who guards whom", not "blow switches".
 - No dashes. Full sentences in why.
 
-Answer with JSON only: {"lines":[{"id":"","title":"","why":"","used":["C1"]}]}`;
-export interface Asked { id: string; name: string; facts: string; /** his team's roster as the site spells it: transcripts write "Chris Dunn" */ men?: string[]; clips: { c: string; text: string; show: string; date: string; speaker: string }[] }
-export const promptOf = (l: Asked[]): string => l.map((a) => `# ${a.id}: ${a.name}\nFacts: ${a.facts}${a.men?.length ? `\nSpell names like this: ${a.men.join(", ")}` : ""}\n${a.clips.map((c) => `${c.c} (${c.date}): ${c.text}`).join("\n\n")}`).join("\n\n\n");
-export interface Said { title: string; why: string; used: string[] }
+Answer with JSON only: {"lines":[{"id":"","title":"","why":"","end":"","used":["C1"]}]}`;
+export interface Asked { id: string; name: string; facts: string; /** his team's roster as the site spells it: transcripts write "Chris Dunn" */ men?: string[]; /** a team: what the page calls it, and how many points a game each end was better or worse than average, the way the week went */ nick?: string; ends?: { offense: number; defense: number }; clips: { c: string; text: string; show: string; date: string; speaker: string }[] }
+export const promptOf = (l: Asked[]): string => l.map((a) => `# ${a.id}: ${a.name}${a.nick ? `, called "the ${a.nick}"` : ""}\nFacts: ${a.facts}${a.men?.length ? `\nSpell names like this: ${a.men.join(", ")}` : ""}\n${a.clips.map((c) => `${c.c} (${c.date}): ${c.text}`).join("\n\n")}`).join("\n\n\n");
+export interface Said { title: string; why: string; used: string[]; end?: string }
+/** The writer slips in a city now and then ("Boston's defense"): the page says the nickname. "in Dallas" is a place and stays. */
+const named = (t: string, a: Asked) => (a.nick ? t.split(/(\b(?:in|at) \p{Lu}[\p{L}]+)/u).map((x, i) => (i % 2 ? x : nicknames(x, { home: { name: a.name, short: a.nick! }, away: { name: "No Team", short: "Team" } } as unknown as Parameters<typeof nicknames>[1]))).join("") : t);
 const BANNED = /\b(hot|cold|due|streaky|momentum|lucky|unlucky|luck|will|won['’]t|going to|experts?|analysts?|podcasts?)\b/i, VAGUE = /^(He|They|It|His|Their)\b/;
 /** Why a line can't be used, or null. */
 export function wrongLine(x: Said, a: Asked): string | null {
-  const refs: Record<string, Ref> = Object.fromEntries(a.clips.map((c) => [c.c, { text: c.text, sec: 0 }])), both = `${x.title}. ${x.why}`, clips = x.used.map((u) => refs[u]?.text ?? "").join(" "), heard = ` ${fold(clips).replace(/[^a-z]+/g, " ")} `, read = `${a.name} ${a.facts} ${clips} ${(a.men ?? []).filter((m) => heard.includes(` ${lastName(m)} `)).join(" ")}`;
+  const refs: Record<string, Ref> = Object.fromEntries(a.clips.map((c) => [c.c, { text: c.text, sec: 0 }])), both = `${x.title}. ${x.why}`, clips = x.used.map((u) => refs[u]?.text ?? "").join(" "), heard = ` ${fold(clips).replace(/[^a-z]+/g, " ")} `, read = `${a.name} ${a.facts} ${clips} ${(a.men ?? []).filter((m, _, l) => { const first = (x: string) => fold(x).split(" ")[0]; return heard.includes(` ${lastName(m)} `) || (first(m).length > 3 && heard.includes(` ${first(m)} `) && l.filter((o) => first(o) === first(m)).length === 1); }).join(" ")}`;
   if (!x.title || !x.why) return "is empty"; if (!x.used.some((u) => refs[u])) return "cites no clip"; if (x.title.length > 56) return "has a long title"; if (x.why.length > 140) return "is too long";
   if (/[–—]|\s-\s/.test(both)) return "has a dash"; const b = both.match(BANNED); if (b) return `says "${b[0]}"`; if (VAGUE.test(x.title) || VAGUE.test(x.why)) return "opens with a word that could be anyone";
+  if (a.ends && (x.end === "offense" || x.end === "defense") && a.ends[x.end] < 1) return `is about ${x.end}, which was not what made the week`;
   const other = a.clips.map((c) => c.speaker).find((s) => s && fold(both).includes(fold(s))); if (other) return "names the expert";
   const who = strangers(both, ["N"], { N: { text: read } as never })[0]; if (who) return `"${who}" is not in its clips`;
   return lineProblems(both, x.used, refs)[0] ?? null;
 }
-export const readSaid = (j: any): Map<string, Said> => new Map((Array.isArray(j?.lines) ? j.lines : []).map((l: any): [string, Said] => [String(l?.id ?? ""), { title: String(l?.title ?? "").trim().replace(/\.$/, ""), why: String(l?.why ?? "").trim(), used: Array.isArray(l?.used) ? l.used.map(String) : [] }]));
+export const readSaid = (j: any): Map<string, Said> => new Map((Array.isArray(j?.lines) ? j.lines : []).map((l: any): [string, Said] => [String(l?.id ?? ""), { title: String(l?.title ?? "").trim().replace(/\.$/, ""), why: String(l?.why ?? "").trim(), end: String(l?.end ?? "").toLowerCase(), used: Array.isArray(l?.used) ? l.used.map(String) : [] }]));
 
 /* ---------- putting it together ---------- */
 export interface News { pid: number | null; team: string | null; head: string; why: string }
@@ -214,15 +219,15 @@ async function clipsOf(env: Env, entity: string, f: Pick<WeekFacts, "from" | "to
 /** The teams the model is asked about, and the player. */
 export async function askedOf(env: Env, f: WeekFacts): Promise<Asked[]> {
   const out: Asked[] = []; let c = 1;
-  const add = async (id: string, name: string, entity: string, stance: "bullish" | "bearish", team: string, facts: string) => { const clips = await clipsOf(env, entity, f, c, stance); c += clips.length; if (clips.length) out.push({ id, name, facts, men: f.rosters.get(f.club.get(team)?.id ?? "") ?? [], clips }); };
-  for (const t of f.teams) if (t.kind === "bad" || t.kind === "good") { const name = f.club.get(t.abbr)!.name; await add(t.abbr, name, name.toLowerCase(), t.kind === "bad" ? "bearish" : "bullish", t.abbr, `${resultOf(t)} ${t.kind === "bad" ? "They played badly, and it was not shooting luck." : "They played very well, and it was not shooting luck."} A game they scored ${Math.round(t.pts[0])} and allowed ${Math.round(t.pts[1])}; the average team scores ${Math.round(f.avg)}.${t.without ? ` ${t.without} missed every game.` : ""}`); }
+  const add = async (id: string, name: string, entity: string, stance: "bullish" | "bearish", team: string, facts: string, more: Partial<Asked> = {}) => { const clips = await clipsOf(env, entity, f, c, stance); c += clips.length; if (clips.length) out.push({ id, name, facts, ...more, men: f.rosters.get(f.club.get(team)?.id ?? "") ?? [], clips }); };
+  for (const t of f.teams) if (t.kind === "bad" || t.kind === "good") { const name = f.club.get(t.abbr)!.name, way = t.kind === "good" ? 1 : -1, ends = { offense: way * (t.pts[0] - f.avg), defense: way * (f.avg - t.pts[1]) }, gap = ends.offense - ends.defense, what = gap > 4 ? "Mostly their offense." : gap < -4 ? "Mostly their defense." : "Both their offense and their defense."; await add(t.abbr, name, name.toLowerCase(), t.kind === "bad" ? "bearish" : "bullish", t.abbr, `${resultOf(t)} ${t.kind === "bad" ? "They played badly, and it was not shooting luck." : "They played very well, and it was not shooting luck."} A game they scored ${Math.round(t.pts[0])} and allowed ${Math.round(t.pts[1])}; the average team scores ${Math.round(f.avg)}. What made the week: ${what}${t.without ? ` ${t.without} missed every game.` : ""}`, { nick: teamNick(name), ends }); }
   if (f.man) await add("PLAYER", f.man.name, fold(f.man.name), "bullish", f.man.team, `The player of the week. ${recordSaid(f.man)} He averaged ${Math.round(f.man.pts)} points, ${Math.round(f.man.reb)} rebounds and ${Math.round(f.man.ast)} assists. His team: ${f.club.get(f.man.team)?.name}.`);
   return out;
 }
 /** The page from the facts and whatever lines passed. Null when the week has too little for it. */
 export function weekPage(f: WeekFacts, asked: Asked[], said: Map<string, Said>, asOf: string): { brief: Brief; notes: string[] } | null {
   const nick: Nick = (a) => teamNick(f.club.get(a)?.name ?? a), two = pairOf(f.teams), notes: string[] = [], used = new Set<string>(); if (f.teams.length < 3 || !two) return null;
-  const line = (id: string): Said | null => { const a = asked.find((x) => x.id === id), x = said.get(id); if (!a || !x) return null; const bad = wrongLine(x, a); if (bad) { if (x.title) notes.push(`${id}: ${bad}: ${x.title}. ${x.why}`); return null; } for (const u of x.used) used.add(u); return x; };
+  const line = (id: string): Said | null => { const a = asked.find((x) => x.id === id), raw = said.get(id); if (!a || !raw) return null; const x = { ...raw, title: named(raw.title, a), why: named(raw.why, a) }; const bad = wrongLine(x, a); if (bad) { if (x.title) notes.push(`${id}: ${bad}: ${x.title}. ${x.why}`); return null; } for (const u of x.used) used.add(u); return x; };
   const rows = f.teams.map((t): Row => { const x = line(t.abbr), r = ruleRow(t, nick, f.avg); return { abbr: t.abbr, team: f.club.get(t.abbr)!.id, pid: f.faces.get(t.abbr) ?? null, kind: t.kind, title: x?.title ?? r.title, text: `${resultOf(t)} ${x?.why ?? r.why}`, num: signed(t.luck) }; });
   const m = f.man, mx = m && line("PLAYER"), cover: Cover = { pid: f.faces.get(two[0].abbr) ?? null, team: f.club.get(two[0].abbr)!.id };
   const man = m && { pid: m.pid, espn: m.espn, team: f.club.get(m.team)?.id ?? "", title: mx?.title ?? `${m.name} was the best player of the week`, say: `${recordSaid(m)}${mx ? ` ${mx.why}` : ""}`, nums: manLines(m) };
