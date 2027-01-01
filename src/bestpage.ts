@@ -41,6 +41,10 @@ function plain(k: Exclude<Skill, "guarding">, f: Face, d: BestAt): [title: strin
   if (k === "own") return [`${f.name} makes his own chances`, `${n.own} points a game without a teammate’s pass, ${n.own2} of them on twos.`];
   return most ? [`${f.name}’s passes lead to the most points`, `${Math.round(n.astPts)} points a game. ${n.astRim} of his ${n.ast} assists set up a shot at the rim.`] : [`${f.name} finds the open man`, `${n.ast} assists a game, ${n.astRim} of them for a shot at the rim.`];
 }
+/** The first man at each skill and one line on him, for a search ("best shooters"). */
+export const firstAt = (d: BestAt, now: Date): { href: string; espn: string; line: string; under: string }[] => (Object.keys(PAGE) as Skill[]).flatMap((k) => {
+  const f = menOf(d, k, now).men[0]; if (!f) return []; const [line, under] = k === "guarding" ? [`${f.name} is first`, "Named most by our top experts"] : plain(k, f, d);
+  return [{ href: `/stats/best/${PAGE[k].slug}`, espn: f.espn, line, under }]; });
 /** The large story's two numbers. */
 function nums(k: Skill, m: Face[], d: BestAt, nm: (m: Face) => string): Lines | undefined {
   const [x, y] = m, a = d.avg, against = (cap: string, v: string, other: string, o: string): Lines => ({ cap, rows: [[nm(x), v, true], [other, o, false]] });

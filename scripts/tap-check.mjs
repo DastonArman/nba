@@ -31,8 +31,9 @@ const setup = () => {
     moved: (all, p) => {
       const e = window.__el, out = [], off = (a, b) => Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y), Math.abs(a.w - b.w), Math.abs(a.h - b.h)) > 1, now = where(), line = before.get(e).y;
       if (!e.isConnected) return !all && !e.matches("summary,[aria-pressed],[aria-expanded]") ? [] : ["the control was redrawn: the second tap may miss it"];
-      const t = document.elementFromPoint(p.x, p.y); if (!t || !e.contains(t)) out.push(`the same spot is now "${t ? label(t.closest("button,a,p,summary") ?? t) : "nothing"}"`);
-      if (!now.has(e) || off(before.get(e), now.get(e))) out.push("the control itself moved or changed size");
+      const t = document.elementFromPoint(p.x, p.y), box = e.matches(".cx") && e.hidden && e.parentElement.contains(t); // the cross of a search box has nothing left to clear: a second tap types (his rule, one tap empties it)
+      if (!box && (!t || !e.contains(t))) out.push(`the same spot is now "${t ? label(t.closest("button,a,p,summary") ?? t) : "nothing"}"`);
+      if (!box && (!now.has(e) || off(before.get(e), now.get(e)))) out.push("the control itself moved or changed size");
       for (const [x, a] of before) { if (x === e || x.contains(e) || e.contains(x) || !x.isConnected || !now.has(x) || (!all && a.y + a.h > line)) continue; if (off(a, now.get(x))) { out.push(`moved: "${label(x)}"`); break; } }
       if (all) for (const x of now.keys()) if (!before.has(x) && !e.contains(x)) { const r = now.get(x), s = getComputedStyle(x); if (s.position !== "static" || r.h > 4) { const under = [...before.values()].length && document.elementFromPoint(r.x + 2, r.y + 2); if (under === x && /fixed|sticky/.test(s.position)) { out.push(`something new covers the page: "${label(x)}"`); break; } } }
       return out;

@@ -68,7 +68,7 @@ details.srcs{margin-top:16px;font-size:16px}details.srcs summary,.bd summary,det
 ${TAP_CSS}
 @media(prefers-reduced-motion:reduce){*,*::before,::view-transition-group(*),::view-transition-old(*),::view-transition-new(*){animation:none!important;transition:none!important}}
 .cin{flex:none;height:40px;line-height:40px;padding:0 18px;border-radius:20px;background:var(--fg);color:#fff;font-size:16px;font-weight:600;text-decoration:none;white-space:nowrap}.cin:active{opacity:.6}.cinr{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:44px;margin-bottom:6px}.cinr h1,#f .cinr label{margin:0}#f .cinr{flex:none;margin-top:-4px;margin-bottom:4px}
-.rb{flex:none;display:grid;place-items:center;width:44px;height:44px;min-height:0;padding:0;border-radius:50%;background:var(--pale);color:var(--fg);position:relative;text-decoration:none}.rb:active{opacity:.6}.me1{background:none}:has(>.me1){margin-right:-11px}
+.rb{flex:none;display:grid;place-items:center;width:44px;height:44px;min-height:0;padding:0;border-radius:50%;background:var(--pale);color:var(--fg);position:relative;text-decoration:none}.rb:active{opacity:.6}.me1,.mag{background:none}.mag+.me1{margin-left:-8px}.cinr .mag{margin-left:auto;margin-right:-4px}:has(>.me1){margin-right:-11px}
 ${APP_CSS}`;
 
 const icon = (d: string, w = 24, sw = 2.2) => `<svg viewBox="0 0 24 24" width="${w}" height="${w}" fill="none" stroke="currentColor" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
@@ -101,8 +101,10 @@ export const nav = (on: "games" | "news" | "stats" | "ask" | "none") => {
 export const CORNER = `<a class="cin" href="/login">Sign in</a>`;
 /** The way to the Account page, for someone signed in: a person, with no gray circle since Dec 31 (the new top of home), in the same corner of the same four pages (Daston, Dec 30 2026, on the row at the bottom of home: "I also need better settings page entry point that is more clear"). Pages always draw this one; for someone signed out src/signin.ts puts `CORNER` in its place. */
 export const ME = `<a class="rb me1" href="/account" aria-label="Account">${icon('<circle cx="12" cy="8" r="4"/><path d="M4.5 20.5c.8-4 3.7-6 7.5-6s6.7 2 7.5 6"/>', 22, 2)}</a>`;
+/** The way into search (src/search.ts), beside the person on the same four pages, signed in or not (his pick "2. Magnifier in the top corner", Jan 1 2027, over a fifth tab and a box on top of Games). Only this line says where search opens from, so it is easy to move: "may not be perfect or perfect long term", his words the same night. */
+export const FIND = `<a class="rb mag" href="/search" aria-label="Search" data-pen>${icon('<circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/>', 23, 2)}</a>`;
 /** A main page's heading with the corner beside it. */
-export const topLine = (heading: string) => `<div class="cinr">${heading}${ME}</div>`;
+export const topLine = (heading: string) => `<div class="cinr">${heading}${FIND}${ME}</div>`;
 /** What a tap opens (src/tapopen.ts), and the small box in the middle, one per page, outside anything that refreshes itself. Any button with data-sheet opens the <template> right after it. A tap elsewhere in a `data-row` opens the card of the name in that row, and a tap on a number in a `data-cols` table the one of its heading, so the numbers open too and not only the names (his ask, Dec 30 2026: "Deanna was def trying to tap all numbers and elements"). */
 const SHEET = `{${TAP_JS}const s=document.getElementById("sheet"),body=s.lastElementChild,hand=document.documentElement.classList;let bye=0;
 document.addEventListener("pointerdown",()=>hand.add("thumb"),true);document.addEventListener("keyup",()=>hand.remove("thumb"),true);

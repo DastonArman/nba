@@ -1,5 +1,5 @@
 /**
- * Opening the app without a signal: Home, News and any game opened before come up as they were last seen, under a line that says when that was (Daston's pick "Last seen + its time", Dec 29 2026).
+ * Opening the app without a signal: Home, News, search and any game opened before come up as they were last seen, under a line that says when that was (Daston's pick "Last seen + its time", Dec 29 2026).
  *
  * How: a small service worker, a script the phone keeps and runs between the page and the network. It always asks the site first, so a new version arrives at once, and shows a saved
  * page only when the site can't be reached or hasn't answered within WAIT. A page never saved gets "Couldn’t load this page". Everything else (taps, Ask, sign in, account) goes past it untouched.
@@ -22,7 +22,7 @@ export const WAIT = 4000, GIVE_UP = 15000;
 /** How many games and how many files (typeface, icons, players' pictures) are kept. */
 const GAMES = 20, FILES = 400;
 
-export const WORKER = `const PAGES="pages-1",STUFF="files-1",OURS=[PAGES,STUFF],INSIDE=${INSIDE},SAVE=/^\\/(?:news(?:\\/\\w+)?|game\\/\\d+)?$/,OFF="${OFFLINE_PATH}",WHO="/who";let owner=0,whose;
+export const WORKER = `const PAGES="pages-1",STUFF="files-1",OURS=[PAGES,STUFF],INSIDE=${INSIDE},SAVE=/^\\/(?:search|news(?:\\/\\w+)?|game\\/\\d+)?$/,OFF="${OFFLINE_PATH}",WHO="/who";let owner=0,whose;
 ${SEEN_AT}
 self.addEventListener("install",()=>self.skipWaiting());
 self.addEventListener("activate",e=>e.waitUntil((async()=>{for(const k of await caches.keys())if(!OURS.includes(k))await caches.delete(k);await self.registration.navigationPreload?.enable().catch(()=>{});await self.clients.claim()})()));
