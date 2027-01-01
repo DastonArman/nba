@@ -22,6 +22,7 @@ import { boardFragment, weekBoards, gameFragment, gamePage, previewPage, gamesPa
 import { newsPage, partOf } from "./news";
 import { tradePage } from "./tradeview";
 import { hurtPage } from "./hurtlist";
+import { missedPart } from "./hurtseasonview";
 import { playerPage, starPage } from "./playerpage";
 import { statsPage, viewPage } from "./statspage";
 import { awardPage } from "./awards";
@@ -250,6 +251,7 @@ export async function visitorRoutes(req: Request, env: VEnv, ctx: ExecutionConte
   if (path === "/news/hurt") return Response.redirect(new URL("/hurt", url).href, 302);
   const np = partOf(path); if (np) return asVisitor(await newsPage(env, true, np));
   const td = path.match(/^\/trade\/(\d{1,9})$/); if (td) return asVisitor(await tradePage(env, td[1], true));
+  { const m = /^\/hurt\/missed\/([A-Z]{2,4})$/.exec(path); if (m) return missedPart(env, m[1]); } // who a team has missed this season: our own pictures and counts
   if (path === "/hurt") return asVisitor(await hurtPage(env, true));
   if (path === "/search") return asVisitor(await searchPage(env, false));
   if (path === "/api/live/scores") return scores();
