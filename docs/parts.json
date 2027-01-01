@@ -2009,7 +2009,7 @@
    ],
    "next": "Renew the experts' lines weekly with the coaches' and the teams' styles from January, with the cost on a card first.",
    "checked": "2027-01-01",
-   "misses": ["B11: lines open with the expert's name (\"Zach Lowe: stop his floater and he throws the lob\"). His rule of the same evening wants the argument first and the name last. Asked on a card Jan 1 2027"],
+   "misses": ["B11: passers and ball defenders open with the argument since Jan 1 2027. Still name first: Steph, Luka's own shot, Giannis, Wemby and Jaxson Hayes, and the short lines of Daniels, McDaniels and Ausar Thompson"],
    "daston": [
     {
      "day": "2026-12-31",
@@ -2020,6 +2020,11 @@
      "day": "2026-12-31",
      "words": "3. With the next two",
      "about": "the card on what a poster holds"
+    },
+    {
+     "day": "2027-01-01",
+     "words": "1. Argument first",
+     "about": "the card on six lines: the argument first, the expert's name last"
     }
    ]
   },
