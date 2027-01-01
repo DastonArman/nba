@@ -1987,7 +1987,7 @@
    "id": "bestat",
    "name": "Best at each skill",
    "kind": "page",
-   "state": "below",
+   "state": "meets",
    "pages": [
     "/stats/best"
    ],
@@ -2009,7 +2009,7 @@
    ],
    "next": "Renew the experts' lines weekly with the coaches' and the teams' styles from January, with the cost on a card first.",
    "checked": "2027-01-01",
-   "misses": ["B11: passers and ball defenders open with the argument since Jan 1 2027. Still name first: Steph, Luka's own shot, Giannis, Wemby and Jaxson Hayes, and the short lines of Daniels, McDaniels and Ausar Thompson"],
+   "misses": [],
    "daston": [
     {
      "day": "2026-12-31",
