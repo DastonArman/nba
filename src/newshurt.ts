@@ -9,7 +9,7 @@ import { onlyTraded } from "./hurt";
 import type { TeamsNow } from "./teamsnow";
 
 /** One line of the injury report (`injury_latest`), with who he is. */
-export interface HurtNote { pid: number; espn: string; name: string; abbr: string; team: string; status: string; c: string | null; lc: string | null; ra: string | null }
+export interface HurtNote { pid: number; espn: string; name: string; abbr: string; team: string; status: string; c: string | null; lc: string | null; ra: string | null; /** the night of his team's last finished game, 2026-12-31: once tonight's is over, "Out tonight" says nothing about when he is back */ done?: string }
 export interface HurtRow { /** the rest of his injury, for his card (src/hurtcard.ts) */ man?: HurtMan; pid: number; espn: string; name: string; team: string; back: string; /** what is wrong with him, `hurtShort`; missing or "" when the report doesn't say */ what?: string; /** his team's record without him, "" when he has missed too few games */ rec: string; /** and with him, beside it (his pick, Dec 29 2026: a record alone doesn't say whether it is unusual) */ on?: string; /** the story it came from, when there is one */ story?: number }
 
 const DAY = 86400_000, DAYS = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"], N = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"];
@@ -22,8 +22,8 @@ const say = (d: number) => new Date(d * DAY).toLocaleDateString("en-US", { month
 const monthEnd = (name: string, part: string, from: number): number => { const mo = MONTH_NAMES.indexOf(name.toLowerCase()), y = new Date(from * DAY).getUTCFullYear(), end = (yr: number) => Math.floor((part === "early" ? Date.UTC(yr, mo, 10) : part === "mid" ? Date.UTC(yr, mo, 20) : Date.UTC(yr, mo + 1, 0)) / DAY); return [y - 1, y, y + 1].map(end).find((e) => e >= from - 20)!; };
 const MONTH_NAMES = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
 /** When he is back, in a few words, from the newest note. Never a guess: with nothing to go on it says there is no date. */
-export function backOn(n: Pick<HurtNote, "c" | "lc" | "ra"> & { status?: string }, now: Date): string {
-  const c = plain(n.c ?? ""), all = `${c} ${plain(n.lc ?? "")}`, none = "No date yet", ra = n.ra ? Date.parse(n.ra) : NaN, today = dayOf(+now), tonight = dayOf(+now - 6 * 3600_000), from = Number.isFinite(ra) ? dayOf(ra) : today; // the coming evening is "tonight" from 6 AM, as on home: at 1 AM it is still its weekday
+export function backOn(n: Pick<HurtNote, "c" | "lc" | "ra" | "done"> & { status?: string }, now: Date): string {
+  const c = plain(n.c ?? ""), all = `${c} ${plain(n.lc ?? "")}`, none = "No date yet", ra = n.ra ? Date.parse(n.ra) : NaN, today = dayOf(+now), tonight = dayOf(+now - 6 * 3600_000), over = !!n.done && Date.parse(`${n.done}T00:00Z`) / DAY === tonight, from = Number.isFinite(ra) ? dayOf(ra) : today; // the coming evening is "tonight" from 6 AM, as on home: at 1 AM it is still its weekday
   if (/season-ending|(?:out|miss) (?:for )?the (?:rest|remainder) of the (?:\S+ )?(?:season|campaign)|out for the season/i.test(all) || /\bmiss the (?:entire |whole )?(?:20\d\d-\d\d )?season\b/i.test(c)) return "Next season";
   const month = /\b(?:(early|mid|late)(?:-| )?(?:to-(mid|late)(?:-| ))?)(January|February|March|April|May|June|July|August|September|October|November|December)\b/i.exec(c); if (month && monthEnd(month[3], (month[2] ?? month[1]).toLowerCase(), from) >= today) return cap(`${month[1].toLowerCase()}${month[2] ? ` to ${month[2].toLowerCase()}` : ""} ${cap(month[3])}`); // a month that is over says nothing about when he is back, like any date that has passed
   // the weekday of a game ("Friday's game", "won't play Tuesday against"), not of a surgery or an announcement; one that has passed says nothing about when he is back
@@ -31,6 +31,7 @@ export function backOn(n: Pick<HurtNote, "c" | "lc" | "ra"> & { status?: string 
   for (const game of c.matchAll(new RegExp(`\\b(${DAYS.join("|")})(?:'s\\b|(?= (?:night |evening )?(?:against|versus|vs|at|in|to face)\\b))`, "gi"))) {
     // the named weekday on or after the report; one more than four days off is the game just played
     const ahead = (DAYS.indexOf(game[1].toLowerCase()) - new Date(from * DAY).getUTCDay() + 7) % 7, d = from + (ahead <= 4 ? ahead : ahead - 7), when = d === tonight ? "tonight" : cap(game[1].toLowerCase());
+    if (over && d === tonight) continue; // Franz Wagner, Dec 31 2026: still "Out tonight" after the Magic had played
     // "a possibility that he could return for Saturday's game" (Curry, Dec 31 2026: the list said "Not Saturday")
     const hope = /\b(?:could|might|may|chance|possibility|hop(?:es|ing|eful)|aim(?:s|ing)|target(?:s|ing))\b(?! (?:not|miss|sit)\b)(?:(?!\b(?:not|miss|out)\b)[^.])*\b(?:return|play|suit up|debut|be back|come back|get back)\b[^.]*$/i.test(c.slice(0, game.index));
     if (d >= today && hope && !sure) return `Maybe ${when}`;

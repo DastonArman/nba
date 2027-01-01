@@ -48,7 +48,7 @@ export async function buildHurt(qs: Q, qk: Q, worth: Map<string, number>, now: D
   const men = notes.filter((n) => isHurt(n.c ?? "") && !onlyTraded(n.c, n.lc)), moved = new Set<string>(), nights = await manyNights(qk, seasonOf(now), men.map((m) => ({ espn: String(m.espn), abbr: m.abbr })), moved);
   return { at: Math.floor(+now / 1000), seen: notes.map((n) => n.seen as string).sort().pop() ?? now.toISOString(), men: men.map(({ club, seen, ...n }): HurtMan => {
     const g = nights.get(String(n.espn)) ?? [], off = g.filter((x) => x.min === null), on = g.filter((x) => x.min !== null);
-    return { ...n, espn: String(n.espn), team: String(n.team), nick: teamNick(club), worth: worth.get(`${n.name}|${n.abbr}`) ?? 0, last: on.length ? on[on.length - 1].night : "", missed: off.length, ...(moved.has(String(n.espn)) ? { moved: true } : {}), off: recordOf(off), on: recordOf(on), also: spells(past.filter((p) => p.pid === n.pid), wrong(n.c, n.lc)) };
+    return { ...n, espn: String(n.espn), team: String(n.team), nick: teamNick(club), worth: worth.get(`${n.name}|${n.abbr}`) ?? 0, last: on.length ? on[on.length - 1].night : "", missed: off.length, ...(g.length ? { done: g[g.length - 1].night } : {}), ...(moved.has(String(n.espn)) ? { moved: true } : {}), off: recordOf(off), on: recordOf(on), also: spells(past.filter((p) => p.pid === n.pid), wrong(n.c, n.lc)) };
   }).sort((a, b) => b.worth - a.worth || a.name.localeCompare(b.name)) };
 }
 

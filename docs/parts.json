@@ -1094,7 +1094,7 @@
    "kind": "page",
    "state": "meets",
    "bar": 3,
-   "proof": "Dec 31, a row opened in full also says when his team plays next (tested). Dec 31, a tap on a row opens the injury under it instead of a card over the page (his picks, src/tapopen.ts); tried at 390 px in Chromium. Dec 31, held up against docs/standard.md: the first two screens drawn at 390 px and looked at by a thread that did not build it. Dec 31, opens with the team that misses most and four more stories by rules (his pick \"1. Poster and faces\"), drawn on that day's real injury report; live the same day.",
+   "proof": "Dec 31, a row opened in full also says when his team plays next (tested). Dec 31, nobody is \"Out tonight\" any more once his team's game is over (tested). Dec 31, a tap on a row opens the injury under it instead of a card over the page (his picks, src/tapopen.ts); tried at 390 px in Chromium. Dec 31, held up against docs/standard.md: the first two screens drawn at 390 px and looked at by a thread that did not build it. Dec 31, opens with the team that misses most and four more stories by rules (his pick \"1. Poster and faces\"), drawn on that day's real injury report; live the same day.",
    "checked": "2026-12-31",
    "estimates": [
     {
