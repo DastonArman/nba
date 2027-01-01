@@ -1,9 +1,9 @@
 /**
  * /news: what a fan would have read on r/nba, without the junk (Daston, Dec 27 2026: "replace my browing r/nba for daily nba info"). The page's job: in a minute, what
  * changed since he last looked, and why it matters. "Why aren't you actually looking at all the news page [holistically] and thinking if it makes sense to me as a viewer" (Dec 29).
- * His picks "Tiles" and "All words" (Dec 29 2026, after "make it more clear what different sections are"): the front (src/newsfront.ts) has a tile for The Daily Lion, What happened, Who's hurt and What players said, in that order,
+ * His picks "Tiles" and "All words" (Dec 29 2026, after "make it more clear what different sections are"): the front (src/newsfront.ts) has a tile for The Daily Lion, What happened, Injuries and What players said, in that order,
  * and each opens a page of its own (`PARTS`; The Daily Lion's is /brief). Nothing else gets a tile.
- * Stories and their size come from bigStories, their words from src/newslines.ts, the table from src/newshurt.ts. This file decides the order and what goes where.
+ * Stories and their size come from bigStories, their words from src/newslines.ts, who is hurt from src/newshurt.ts (the Injuries tile opens the whole list, src/hurtlist.ts). This file decides the order and what goes where.
  * No video list: a "Most watched on YouTube" group was live for a few minutes on Dec 27 2026 and he hated it ("just like highlights and jokes"). Views reward clips, not news.
  * A visitor gets our words and links. The opening lines of an article are shown only to someone signed in: they are another site's words.
  */
@@ -23,18 +23,15 @@ import { drawPic, gamePic, playerFact, type Pic } from "./newspic";
 import { linesFor, textOf, writeLines, type Line, type Told } from "./newslines";
 import { offLines, type OffLine } from "./offnews";
 import { hurtShort } from "./hurt";
-import { HURT_CARD_CSS, hurtTap } from "./hurtcard";
 import { goFace } from "./nametap";
 import { countHurt, hurtOn } from "./hurtlist";
-import { comingGames, nextFor, type Coming } from "./nextgame";
-import { backOn, pickHurt, soonest, without, withHim, type HurtNote, type HurtRow } from "./newshurt";
-import { playerHref } from "./links";
+import { backOn, pickHurt, type HurtNote, type HurtRow } from "./newshurt";
 import { hasPoster, poster } from "./playerart";
 import { normName } from "../stats/src/norm";
 import { todaysQuotes } from "./pquotes";
 import { PRESS_CSS, pressQuotes, type Quoted } from "./pressquotes";
 import { ideaTile, readIdea, TILE_CSS } from "./weekidea";
-import { firstOf, FRONT_CSS, newsFront, type FrontStory } from "./newsfront";
+import { firstOf, FRONT_CSS, frontHurt, newsFront, type FrontStory } from "./newsfront";
 import { nick } from "./rows";
 import { readNow } from "./teamsnow";
 import { inShort, shortName } from "./shortnames";
@@ -105,7 +102,7 @@ export async function teamTags(env: Env, now: Date) {
   return tags.by;
 }
 
-export interface News { rows: NewsRow[]; checked: number | null; quotes?: Quoted[]; /** the last game report the drawings were made from */ drawn?: string; hurt?: HurtRow[]; /** how many are in the full list (src/hurtlist.ts); its row shows only when there is one */ all?: number; /** the biggest story, by the writer; the top of the list without it */ lead?: number }
+export interface News { rows: NewsRow[]; checked: number | null; quotes?: Quoted[]; /** the last game report the drawings were made from */ drawn?: string; hurt?: HurtRow[]; /** how many are in the full list (src/hurtlist.ts); on the Injuries tile */ all?: number; /** the biggest story, by the writer; the top of the list without it */ lead?: number }
 interface Known { key: string; name: string; kind: string; team: string; proof: string; /** his player_id in the stats database */ pid?: number | null }
 /** The drawing or the line of numbers for one story, from saved game reports. A story's first name is who it is about. */
 async function picFor(env: Env, r: NewsRow, s: BigStory, names: Map<string, Known>, teams: Map<string, TeamTag>, now: Date): Promise<{ pic?: Pic | null; fact?: string | null }> {
@@ -180,13 +177,8 @@ async function newsData(env: Env, now: Date, old: News | null): Promise<News & {
     notes = (await env.STATS_DB.prepare("SELECT p.player_id pid, p.espn_id espn, p.name, t.abbr, p.team_espn_id team, i.status, i.short_comment c, i.long_comment lc, i.reported_at ra FROM injury_latest i JOIN players p ON p.player_id = i.player_id JOIN teams t ON t.espn_id = p.team_espn_id WHERE p.active = 1").all<HurtNote>().catch(caught("news injuries")))?.results ?? [];
     for (const r of rows) overtake(r, r.kind ?? "", notes.find((x) => x.pid === pidOf(r)));
     const told = rows.filter((r) => r.kind === "injury").map((r) => ({ id: r.id, pids: by.get(r.id)!.names.map((k) => names.get(k)).filter((x) => x?.kind === "person" && x.pid != null).map((x) => x!.pid!) }));
-    const kept = new Map((same ? old.hurt ?? [] : []).filter((h) => !h.rec || h.on).map((h) => [h.pid, { rec: h.rec, on: h.on }])), qk = async (sql: string, b: unknown[] = []) => (await env.DB.prepare(sql).bind(...b).all<any>()).results;
-    for (const { n, story } of pickHurt(notes, told, await readNow(env, now), now)) {
-      let got = kept.get(n.pid); if (!got) { const g = await teamNights(qk, seasonOf(now), n.espn, n.abbr).catch(caught("news record")) ?? [], rec = without(g); got = { rec, on: rec ? withHim(g) : undefined }; }
-      hurt.push({ pid: n.pid, espn: n.espn, name: n.name, team: n.team, back: backOn(n, now), what: hurtShort(n.c, n.lc, 16), rec: got.rec, ...(got.on ? { on: got.on } : {}), ...(story ? { story } : {}) });
-    }
-    const men = (await hurtOn(env, hurt.map((h) => h.team)).catch(caught("news injury cards"))) ?? []; for (const h of hurt) { h.man = men.find((m) => m.pid === h.pid); const n = notes.find((x) => x.pid === h.pid); if (h.man?.done && n) h.back = backOn({ ...n, done: h.man.done }, now); }
-    hurt.sort((a, b) => soonest(a.back, now) - soonest(b.back, now));
+    for (const { n, story } of pickHurt(notes, told, await readNow(env, now), now)) hurt.push({ pid: n.pid, espn: n.espn, name: n.name, team: n.team, back: backOn(n, now), what: hurtShort(n.c, n.lc, 16), ...(story ? { story } : {}) });
+    const men = (await hurtOn(env, hurt.map((h) => h.team)).catch(caught("news injury cards"))) ?? []; for (const h of hurt) { const m = men.find((m) => m.pid === h.pid), n = notes.find((x) => x.pid === h.pid); h.worth = m?.worth; if (m?.done && n) h.back = backOn({ ...n, done: m.done }, now); }
   }
   for (const r of rows) {
     if (r.people?.length !== 1 || (r.kind !== "injury" && r.kind !== "other")) continue;
@@ -250,9 +242,9 @@ const when = (at: string) => new Date(at).toLocaleString("en-US", { weekday: "lo
 const factOf = (r: NewsRow) => (r.fact ? typo(/^\d/.test(r.fact) && r.team ? `The ${r.team} are ${r.fact.replace(", ", " and ")}.` : `${r.fact}.`) : "");
 /** What a story opens. */
 const articleOf = (r: NewsRow) => (r.link ? `<a class="btn" target="_blank" rel="noopener" href="${esc(r.link)}">${r.ep ? "Open the episode" : "Read the article"}</a>` : "");
-/** What opens under a story: only what its row doesn't say already (his pick "1. Opens under it", Dec 31 2026). `bare` = the row is a man's in the hurt table, which holds none of the story's words. */
-function cardOf(r: NewsRow, bare = false): string {
-  return `${bare ? `<p><b>${headOf(r)}</b>${r.why ? `<br>${whyOf(r)}` : ""}</p>` : ""}${r.experts.length ? `<p>Talked about on the shows by ${typo(list(r.experts.slice(0, 4)))}.</p>` : ""}<p class="src">${when(r.at)}${r.link || r.was || r.ep ? `, from ${esc(r.source)}` : ""}</p><div class="na">${articleOf(r)}<a class="btn ghost" href="/ask#ask=${encodeURIComponent(`What's the story here: ${r.head ?? r.title}`)}">Ask about it</a></div>`;
+/** What opens under a story: only what its row doesn't say already (his pick "1. Opens under it", Dec 31 2026). */
+function cardOf(r: NewsRow): string {
+  return `${r.experts.length ? `<p>Talked about on the shows by ${typo(list(r.experts.slice(0, 4)))}.</p>` : ""}<p class="src">${when(r.at)}${r.link || r.was || r.ep ? `, from ${esc(r.source)}` : ""}</p><div class="na">${articleOf(r)}<a class="btn ghost" href="/ask#ask=${encodeURIComponent(`What's the story here: ${r.head ?? r.title}`)}">Ask about it</a></div>`;
 }
 /** One story, a row of the list. */
 const rumorOf = (r: NewsRow) => (r.rumor && !r.head ? `<span class="nm">Rumor</span>` : "");
@@ -261,42 +253,29 @@ function row(r: NewsRow, visitor: boolean, page?: string): string {
   const cls = `nr${art ? (r.pic!.k === "face" ? " two" : " two wide") : ""}`, face = `<span class="nx">${rumorOf(r)}<span class="nh">${headOf(r)}</span>${said && `<span class="nf">${said}</span>`}</span>${art && `<span class="np">${art}</span>`}`, to = r.trade ? `/trade/${r.id}` : page ?? (r.game ? `/game/${r.game}` : "");
   return `<li class="ns" data-at="${Date.parse(r.at)}" data-s="${r.size}">${to ? `<a class="${cls}" href="${esc(to)}">${face}</a>` : opens(cls, face, headOf(r), cardOf(r), false, "f")}</li>`;
 }
-const everyone = (all = 0) => (all ? `<a class="er" href="/hurt"><span>Everyone who’s hurt<u>${all}</u></span></a>` : "");
-function table(hurt: HurtRow[], rows: NewsRow[], visitor: boolean, now: Date, all = 0, coming: Coming[] = []): string {
-  const tap = hurtTap(hurt.flatMap((h) => h.man ?? []), now, visitor, (t) => nextFor(coming, t, now)?.text);
-  const line = (h: HurtRow) => {
-    const s = rows.find((r) => r.id === h.story), inside = `${poster({ pid: h.pid, team: h.team }, 40, true, true)}<b>${typo(h.name)}${h.what ? `<small>${typo(h.what[0].toUpperCase() + h.what.slice(1))}</small>` : ""}</b><span>${esc(h.back)}</span><i>${h.rec}${h.rec && h.on ? `<small>${h.on} with</small>` : ""}</i>`;
-    // the injury first, whoever he is; a story about him adds its line and its article
-    if (h.man) return `<li>${tap(h.pid, inside, "hr", s && { news: { why: `<b>${headOf(s)}</b>${whyOf(s) && `<br>${whyOf(s)}`}`, link: articleOf(s) } })}</li>`;
-    return `<li>${s ? opens("hr", inside, headOf(s), cardOf(s, true)) : `<a class="hr" href="${playerHref(h.espn)}">${inside}</a>`}</li>`;
-  };
-  return hurt.length ? `<section id="hu"><div class="hh"><span>Return</span><i>Without him</i></div><ul class="nl">${hurt.map(line).join("")}</ul>${everyone(all)}</section>` : "";
-}
-
 type BriefNews = Awaited<ReturnType<typeof briefNews>>;
 /** The biggest story of the last day and a half first, whoever wrote it up: money, trades and drama stand in one list like any other news, because "on court" and "off court" only made sense to us (his words, Dec 29 2026: "regular ppl would be VERY confused").
  * The story written up at 7 AM (`brief.big`) keeps its own row and place, with the newest headline, and opens its page: on Dec 29 2026 "plan to waive DeRozan" stood over a bigger trade all day, after he had been waived. Without a row of its own it comes second.
  * The front and the list both read this, so they never disagree. */
 function storiesOf(d: News, now: Date, brief: Partial<BriefNews>): { rows: NewsRow[]; own: BriefNews["big"]; extra: BriefNews["big"] } {
-  const all = d.rows, own = brief.big && all.some((r) => r.id === brief.big!.id) ? brief.big : null, first = all.find((r) => r.id === d.lead && +now - Date.parse(r.at) < 1.5 * DAY) ?? all[0], listed = new Set((d.hurt ?? []).map((h) => h.story));
-  return { rows: first ? [first, ...all.filter((r) => r !== first && (!listed.has(r.id) || r.id === own?.id))] : [], own, extra: brief.big && !own ? brief.big : null };
+  const all = d.rows, own = brief.big && all.some((r) => r.id === brief.big!.id) ? brief.big : null, first = all.find((r) => r.id === d.lead && +now - Date.parse(r.at) < 1.5 * DAY) ?? all[0];
+  return { rows: first ? [first, ...all.filter((r) => r !== first)] : [], own, extra: brief.big && !own ? brief.big : null };
 }
 /** Above any story's size, so catching up never moves the list's first story down. */
 const TOP = 1000;
 const lateNote = (d: News, now: Date) => (d.checked === null || +now / 1000 - d.checked > DAY / 1000 ? `<p class="warn">New stories haven’t loaded for over a day, so this may be out of date.</p>` : "");
 
 export function renderFront(d: News, now: Date, brief: Partial<BriefNews> = {}, idea = ""): string {
-  const { rows, extra } = storiesOf(d, now, brief), of = (r: NewsRow): FrontStory => ({ head: `${rumorOf(r)}${headOf(r)}`, why: r.why ? typo(firstOf(inShort(r.why, r.people ?? []))) : "", art: (n) => (!r.pic ? "" : r.pic.k === "face" ? poster(r.pic, n, true, true) : drawPic(r.pic, `n${r.id}`)), size: r.size, at: Date.parse(r.at) });
+  const { rows: all, own, extra } = storiesOf(d, now, brief), shown = new Set(frontHurt(d.hurt ?? []).map((h) => h.story)), rows = all.filter((r, i) => !i || r.id === own?.id || !shown.has(r.id)), of = (r: NewsRow): FrontStory => ({ head: `${rumorOf(r)}${headOf(r)}`, why: r.why ? typo(firstOf(inShort(r.why, r.people ?? []))) : "", art: (n) => (!r.pic ? "" : r.pic.k === "face" ? poster(r.pic, n, true, true) : drawPic(r.pic, `n${r.id}`)), size: r.size, at: Date.parse(r.at) });
   const list = rows.map(of); if (extra) list.splice(1, 0, { head: typo(extra.head), why: typo(firstOf(extra.why)), art: () => "", size: TOP, at: extra.at });
-  return `${topLine("<h1>News</h1>")}${lateNote(d, now)}${newsFront({ lion: brief.lion ?? null, missed: brief.missed ?? "", stories: list, hurt: d.hurt ?? [], quotes: d.quotes ?? [], idea }, now)}`;
+  return `${topLine("<h1>News</h1>")}${lateNote(d, now)}${newsFront({ lion: brief.lion ?? null, missed: brief.missed ?? "", stories: list, hurt: d.hurt ?? [], all: d.all, quotes: d.quotes ?? [], idea }, now)}`;
 }
 /** The sections with a page of their own under /news/. */
-export const PARTS = { happened: "What happened", hurt: "Who’s hurt", said: "What players said" } as const;
+export const PARTS = { happened: "What happened", said: "What players said" } as const;
 export type Part = keyof typeof PARTS;
 export const partOf = (path: string): Part | null => { const p = /^\/news\/(\w+)$/.exec(path)?.[1]; return p && Object.hasOwn(PARTS, p) ? (p as Part) : null; };
-export function renderPart(part: Part, d: News, now: Date, visitor: boolean, brief: Partial<BriefNews> = {}, coming: Coming[] = []): string {
+export function renderPart(part: Part, d: News, now: Date, visitor: boolean, brief: Partial<BriefNews> = {}): string {
   const top = `${back("/news", "News")}<h1>${PARTS[part]}</h1>`;
-  if (part === "hurt") return `${top}${table(d.hurt ?? [], d.rows, visitor, now, d.all, coming) || `<p class="sub">Nobody in the news is hurt right now.</p>${everyone(d.all)}`}`;
   // What players said this morning (src/pquotes.ts), drawn by src/pressquotes.ts. Each is a sentence or two with a link to its article, so a visitor sees them too
   if (part === "said") return `${top}${d.quotes?.length ? `<section id="qs">${pressQuotes(d.quotes)}</section>` : `<p class="sub">Nothing worth repeating today.</p>`}`;
   const { rows, own, extra } = storiesOf(d, now, brief), big = extra ? `<li class="ns" data-at="${extra.at}" data-s="${TOP - 1}"><a class="nr" href="${esc(extra.href)}"><span class="nx"><span class="nh">${typo(extra.head)}</span>${extra.why ? `<span class="nf">${typo(extra.why)}</span>` : ""}</span></a></li>` : "";
@@ -304,11 +283,10 @@ export function renderPart(part: Part, d: News, now: Date, visitor: boolean, bri
   return `${top}${lateNote(d, now)}${rows.length || big ? `<ul class="nl" id="nl">${items.join("")}</ul>` : "<p>No NBA stories in the last three days.</p>"}`;
 }
 
-const CSS = `h1+#hu,h1+#nl,h1+#qs{margin-top:16px}.nl{list-style:none;margin:0;padding:0}.ns,#hu li{border-top:1px solid var(--line)}
-.nr,.hr{all:unset;box-sizing:border-box;display:block;width:100%;cursor:pointer;white-space:normal;-webkit-tap-highlight-color:transparent}.nr{padding:15px 0}.nr:focus-visible,.hr:focus-visible{outline:3px solid #2f6bff}.nr:active,.hr:active{opacity:.55}.nr.two{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 16px;align-items:center}.nr.wide{grid-template-columns:minmax(0,1fr) 112px}
+const CSS = `h1+#nl,h1+#qs{margin-top:16px}.nl{list-style:none;margin:0;padding:0}.ns{border-top:1px solid var(--line)}
+.nr{all:unset;box-sizing:border-box;display:block;width:100%;cursor:pointer;white-space:normal;-webkit-tap-highlight-color:transparent}.nr{padding:15px 0}.nr:focus-visible{outline:3px solid #2f6bff}.nr:active{opacity:.55}.nr.two{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 16px;align-items:center}.nr.wide{grid-template-columns:minmax(0,1fr) 112px}
 .nm{display:block;font-size:14px;line-height:1.4;font-weight:400;color:var(--mut)}.nh{display:block;font-size:18px;font-weight:700;line-height:1.24;letter-spacing:-.015em;margin:0;text-wrap:pretty}.nf{display:block;font-size:16px;line-height:1.4;color:var(--body);margin-top:4px;text-wrap:pretty}.old .nh{font-weight:500;color:var(--mut)}.old .nf{color:var(--mut)}
-.hh,.hr{display:grid;grid-template-columns:40px minmax(0,130fr) minmax(0,94fr) 66px;gap:8px;align-items:center;font-size:16px}.hh{font-size:14px;color:var(--mut);padding-bottom:6px}.hh span{grid-column:3}.hh i{grid-column:4;font-style:normal;white-space:nowrap;justify-self:end}.hr{padding:0;height:62px}.hr b{letter-spacing:-.015em}@media(max-width:380px){.hh,.hr{grid-template-columns:32px minmax(0,107fr) minmax(0,74fr) 60px;gap:4px}.hr :is(b,span){letter-spacing:-.045em}.hr small{letter-spacing:-.04em}.hr{font-size:14px;letter-spacing:-.025em}.hr .pl{width:32px;height:32px}}.hr b,.hr span{line-height:1.2}.hr small{display:block;white-space:nowrap;font-size:14px;line-height:1.3;font-weight:400;color:var(--mut)}.hr span{color:var(--body);text-wrap:balance}.hr i{font-style:normal;font-weight:700;text-align:right}
-.er{text-decoration:none}.er u{text-decoration:none;color:var(--mut);margin-left:8px}.np{display:block}.np .gl{display:block}.np .pl{display:block;margin:0 auto}.pc{display:block;font-size:14px;line-height:1.3;color:var(--mut);margin-top:6px}.pc b{color:var(--fg);font-weight:700}
+.np{display:block}.np .gl{display:block}.np .pl{display:block;margin:0 auto}.pc{display:block;font-size:14px;line-height:1.3;color:var(--mut);margin-top:6px}.pc b{color:var(--fg);font-weight:700}
 .tfi .src{font-size:14px;color:var(--mut)}.tfi p.src{margin:0}.na{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px}[hidden]{display:none!important}`;
 /**
  * Catching up: "generally I'm gonna open this page every day or so for news, maybe 1-2 days" (Daston, Dec 28 2026; his card "Yes, both parts"). What arrived since the last
@@ -321,7 +299,7 @@ const FRONT_JS = `try{${since("newsFront", "newsSeen")}if(from)document.querySel
 const LIST_JS = `{const L=document.getElementById("nl");try{${since("newsSeen")}
 if(from&&L){const S=[...L.children],old=s=>s.classList.contains("old");S.forEach(s=>s.classList.toggle("old",+s.dataset.at<=from));if(!S.every(old))L.replaceChildren(...S.filter(s=>!old(s)).sort((a,b)=>b.dataset.s-a.dataset.s||b.dataset.at-a.dataset.at),...S.filter(old));else S.forEach(s=>s.classList.remove("old"))}}catch(e){}}`;
 
-export const newsHtml = (d: News, now: Date, visitor: boolean, brief?: Partial<BriefNews>, part: Part | null = null, idea = "", coming: Coming[] = []): Response => part
-  ? page(PARTS[part], `${nav("news")}${renderPart(part, d, now, visitor, brief, coming)}`, { css: CSS + (part === "hurt" ? HURT_CARD_CSS : part === "said" ? PRESS_CSS : ""), ...(part === "happened" ? { script: LIST_JS } : {}) })
+export const newsHtml = (d: News, now: Date, visitor: boolean, brief?: Partial<BriefNews>, part: Part | null = null, idea = ""): Response => part
+  ? page(PARTS[part], `${nav("news")}${renderPart(part, d, now, visitor, brief)}`, { css: CSS + (part === "said" ? PRESS_CSS : ""), ...(part === "happened" ? { script: LIST_JS } : {}) })
   : page("News", `${nav("news")}${renderFront(d, now, brief, idea)}`, { css: CSS + MISSED_CSS + FRONT_CSS + (idea ? TILE_CSS : ""), script: FRONT_JS });
-export const newsPage = async (env: Env, visitor: boolean, part: Part | null = null, now = new Date()): Promise<Response> => { const [d, brief, idea, coming] = await Promise.all([savedNews(env), part === "hurt" || part === "said" ? undefined : briefNews(env, now), part ? undefined : readIdea(env, now).catch(caught("news week idea")), part === "hurt" ? comingGames(env, now).catch(caught("news next games")) : undefined]); return newsHtml(d, now, visitor, brief, part, ideaTile(idea ?? null), coming ?? []); };
+export const newsPage = async (env: Env, visitor: boolean, part: Part | null = null, now = new Date()): Promise<Response> => { const [d, brief, idea] = await Promise.all([savedNews(env), part === "said" ? undefined : briefNews(env, now), part ? undefined : readIdea(env, now).catch(caught("news week idea"))]); return newsHtml(d, now, visitor, brief, part, ideaTile(idea ?? null)); };

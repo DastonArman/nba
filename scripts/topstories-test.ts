@@ -1,4 +1,4 @@
-/** The stories on top of Team rankings, Season in chapters, How teams play and Everyone who’s hurt, on real numbers of Dec 30 and 31 2026. Add each one that reads wrong. `--html <dir>` writes the pages. */
+/** The stories on top of Team rankings, Season in chapters, and How teams play, and the line over Injuries, on real numbers of Dec 30 and 31 2026. Add each one that reads wrong. `--html <dir>` writes the pages. */
 import * as fs from "node:fs";
 import {gunzipSync} from "node:zlib";
 import {teamsHtml} from "../src/statspage";
@@ -7,7 +7,7 @@ import {stylesHtml} from "../src/stylespage";
 import {hurtHtml} from "../src/hurtlist";
 import {rankStories} from "../src/rankstories";
 import {styleStories} from "../src/stylestories";
-import {backSaid,hurtStories} from "../src/hurtstories";
+import {worstHit} from "../src/hurtstories";
 import {paceOf} from "../src/gamelog";
 import {stylesOf} from "../src/styles";
 import {withWhy,SAID} from "../src/stylewhy";
@@ -57,11 +57,9 @@ const sane = (name: string, l: TopStory[], most = 5) => { ok(l.length <= most &&
   // How teams play
   const ss = styleStories(S, sides); sane("styles", ss); ok(ss[0].title === "The Pelicans get to the rim and the line" && ss[0].note === "The most in the league in both. Also 34 free throws for every 100 shots. Average: 27. Still, their offense ranks 27th." && ss[0].nums!.rows.map((q) => q[1]).join() === "27%,38%", "how often is not how well", ss[0]);
   ok(ss.slice(1).every((x) => /the (most|fewest|slowest|fastest) in the league\. Average: \d+%?\.$/.test(x.under)), "every number beside the average", ss.map((x) => x.under)); ok(new Set(ss.map((x) => x.lesson)).size === ss.length, "one habit each");
-  // Everyone who's hurt
-  const hs = hurtStories(men, T, now); sane("hurt", hs); ok(hs.map((x) => x.lesson).join() === "most,new,need,fine,next" && hs[0].title === "No team is missing more than the Raptors", "Dec 31", hs.map((x) => x.title));
-  ok(!hs.some((x) => /Out:.*(Steph|Flagg|Quickley|KD)/.test(x.under + (x.note ?? ""))), "a man in doubt is not called out"); ok(at(hs, "fine").under.startsWith("11-2 without him, 18-4 with him.") && at(cs, "fine").under.startsWith("9-1 since Dec 13, 20-5 before."), "the Spurs are 29-6 on both pages"); ok(hurtStories([], null, now).length === 0, "nobody hurt, nothing said");
-  for (const [b, want] of [["Jan 9 or later", "He is out until at least Jan 9."], ["Maybe Saturday", "He may play Saturday."], ["Weeks from Dec 14", "He is out for weeks."], ["Mid to late January", "He could return in mid to late January."], ["Jan 9 to 16", "He could return between Jan 9 and 16."], ["Next season", "He is out for the season."], ["All-Star or later", "He is out until at least the All-Star break."], ["Out tonight", "He won’t play tonight."]]) ok(backSaid(b) === want, b, backSaid(b));
-  const hp = text(await hurtHtml({ at: 0, seen: "2026-12-31T18:00:47.549Z", men }, now, false, T).text()); ok(hs.every((x) => hp.includes(x.title)) && hp.indexOf(hs[4].title) < hp.indexOf("Stars first"), "stories over the list");
+  // Injuries
+  const hit = worstHit(men, T); ok(hit?.title === "No team is missing more than the Raptors" && /^The \d+(st|nd|rd|th) best team when healthy, \d+(st|nd|rd|th) with these injuries, by our estimate\. Out: /.test(hit.under) && !/Out:.*(Steph|Flagg|Quickley|KD)/.test(hit.under), "the team that misses most, and nobody in doubt called out", hit); ok(worstHit([], null) === null && worstHit([], T) === null, "nobody hurt, nothing said");
+  ok(at(cs, "fine").under.startsWith("9-1 since Dec 13, 20-5 before."), "the Spurs are 29-6"); const hp = text(await hurtHtml({ at: 0, seen: "2026-12-31T18:00:47.549Z", men }, now, false, T).text()); ok(hp.includes(hit!.title) && hp.indexOf(hit!.title) < hp.indexOf("Stars first") && !(await hurtHtml({ at: 0, seen: "2026-12-31T18:00:47.549Z", men }, now, false, T).text()).includes('class="ld'), "one line over the names, no stories");
   // two teammates
   const say = L.map(([k, , , p]) => [k, pairSay(p, X.cuts)] as const), of = (k: string) => say.find((x) => x[0] === k)![1];
   ok(say.map(([, q]) => q.kind).join() === "one,both,none,one,one" && of("luka").title === "Reaves scores like a star without Luka" && of("cade").title === "Their scoring barely changes without each other" && of("steph").title === "Steph scores more without Yaxel", "five real pairs", say.map(([, q]) => q.title));
@@ -69,6 +67,6 @@ const sane = (name: string, l: TopStory[], most = 5) => { ok(l.length <= most &&
   for (const [k, nick, ab, p] of L) { const html = await pairHtml(p, nick, ab, "2026-27", "2026-12-30", X.cuts).text(), gone = (html.match(/class="im i2 gone"/g) ?? []).length; ok(text(html).includes(of(k).title) && gone === (of(k).kind === "one" ? 1 : 0), `${k}: gray only for the man off the floor`, gone); }
 
   const w = process.argv.indexOf("--html"); if (w > 0) { const dir = process.argv[w + 1]; fs.mkdirSync(dir, { recursive: true }); const font = `data:font/woff2;base64,${Buffer.from(await fontFile().arrayBuffer()).toString("base64")}`, pair = (k: string) => { const [, nick, ab, p] = L.find((x) => x[0] === k)!; return pairHtml(p, nick, ab, "2026-27", "2026-12-30", X.cuts); };
-    for (const [f, r] of [["teamstories", teamsHtml({ ...R, behind: false }, T, O, rs)], ["hurtstories", hurtHtml({ at: 0, seen: "2026-12-31T18:00:47.549Z", men }, now, false, T)], ["stylestories", stylesHtml(S, sides)], ["pairgray", pair("luka")], ["pairboth", pair("shai")], ["pairsame", pair("cade")], ["pairlong", pair("wemby")], ["chapterstories", leagueHtml(D.league, cs)]] as const) fs.writeFileSync(`${dir}/${f}.html`, (await r.text()).replaceAll(FONT_PATH, font)); for (const l of [rs, cs, ss, hs]) console.log(l.map((x) => `${x.title} | ${x.under}`).join("\n") + "\n"); }
+    for (const [f, r] of [["teamstories", teamsHtml({ ...R, behind: false }, T, O, rs)], ["hurtstories", hurtHtml({ at: 0, seen: "2026-12-31T18:00:47.549Z", men }, now, false, T)], ["stylestories", stylesHtml(S, sides)], ["pairgray", pair("luka")], ["pairboth", pair("shai")], ["pairsame", pair("cade")], ["pairlong", pair("wemby")], ["chapterstories", leagueHtml(D.league, cs)]] as const) fs.writeFileSync(`${dir}/${f}.html`, (await r.text()).replaceAll(FONT_PATH, font)); for (const l of [rs, cs, ss]) console.log(l.map((x) => `${x.title} | ${x.under}`).join("\n") + "\n"); }
   console.log(`topstories: ${n} checks ${bad ? `, ${bad} FAILED` : "passed"}`); if (bad) process.exit(1);
 })();
