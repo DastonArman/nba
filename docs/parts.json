@@ -2599,6 +2599,45 @@
    "tests": ["scripts/injurycost-test.ts"]
   },
   {
+   "id": "records",
+   "name": "Misleading records: whose record flatters them, who is better than theirs, who is better once healthy, and all 30",
+   "kind": "page",
+   "state": "meets",
+   "pages": [
+    "/stats/records"
+   ],
+   "files": [
+    "src/records.ts",
+    "src/recordspage.ts"
+   ],
+   "tests": [
+    "scripts/records-test.ts"
+   ],
+   "bar": 3,
+   "checked": "2027-01-01",
+   "proof": "The count was tested on 90 team seasons (numbers in src/records.ts). Every record on the page is the standings' own and the three parts add up for all 30, on the 504 real games through Dec 31. Drawn at 390 and 320 px with that day's numbers; two fresh readers, one on the mocks and one on the built page, and what they found was fixed.",
+   "estimates": [
+    {
+     "what": "The line of 3 wins under which a record is called about right: our choice, not measured",
+     "since": "2027-01-01",
+     "ends": "A season of pages shows whether it names too many or too few teams"
+    }
+   ],
+   "next": "Read it on a few January mornings: does the paper tiger change, and do the same teams stand there for weeks? Add each line that reads wrong to scripts/records-test.ts.",
+   "daston": [
+    {
+     "day": "2026-12-31",
+     "words": "whose record is more fraud or paper tiger vs. teams to watch out for. Basically where the standings page might mislesd someone",
+     "about": "the ask"
+    },
+    {
+     "day": "2027-01-01",
+     "words": "1. Short lists, table (card)",
+     "about": "the look, over the standings corrected and a map of all 30"
+    }
+   ]
+  },
+  {
    "id": "rankings",
    "name": "Stats tab: find a player or team, a tile for each view, the offense and defense map, the four team rankings, and every regular player with EPM at both ends",
    "kind": "page",
@@ -2626,7 +2665,6 @@
    "next": "Look at it on his phone once live: the keyboard over the list of names, and the map on a 320 px screen. Read the five stories on a few January mornings: a rule that says the same thing every day is no news.",
    "files": [
     "src/rankings.ts",
-   "src/records.ts",
     "src/ranklists.ts",
     "src/teamlevels.ts",
     "src/statspage.ts",

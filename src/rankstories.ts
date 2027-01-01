@@ -16,7 +16,7 @@ import { shortNames } from "./shortnames";
 export const REACH = { record: 6, healthy: 5, moved: 2, ends: 15 } as const;
 const signed = (n: number) => { const r = Math.round(n); return r > 0 ? `+${r}` : r < 0 ? `−${-r}` : "0"; };
 
-export function rankStories(d: Rankings, now: TeamsNow | null, stars: Stars["teams"], idOf: Map<string, string>, league: LeagueRow[] = []): TopStory[] {
+export function rankStories(d: Rankings, now: TeamsNow | null, stars: Stars["teams"], idOf: Map<string, string>, league: LeagueRow[] = [], /** the misleading records page's first team (src/recordspage.ts); left out, the record is compared by places */ misled: Pick<TopStory, "title" | "under"> & { abbr: string } | null = null): TopStory[] {
   const T = d.teams; if (T.length !== 30) return []; const out: TopStory[] = [], led = new Set<string>(), face = (t: RankedTeam) => stars[idOf.get(t.abbr) ?? ""]?.[0]?.pid ?? 0;
   const add = (lesson: string, t: RankedTeam, s: Pick<TopStory, "title" | "under"> & Partial<TopStory>) => { led.add(t.abbr); out.push({ lesson, href: teamHref(t.abbr), pid: face(t), team: idOf.get(t.abbr) ?? "", ...s }); };
   const first = (l: RankedTeam[], fits: (t: RankedTeam) => boolean, by: (t: RankedTeam) => number) => l.filter((t) => !led.has(t.abbr) && idOf.has(t.abbr) && fits(t)).sort((a, b) => by(b) - by(a))[0];
@@ -29,10 +29,11 @@ export function rankStories(d: Rankings, now: TeamsNow | null, stars: Stars["tea
   if (pair) led.add(b.abbr);
   add("best", a, { title: pair ? `The ${a.name} and ${b.name} are a step ahead` : a.rating - b.rating >= 1.5 ? `The ${a.name} are a step ahead of everyone` : a.rating - b.rating < 0.5 ? `The ${a.name} and ${b.name} are neck and neck` : `The ${a.name} have been the best team`, under: [only, next].filter(Boolean).join(" "), nums });
 
-  // 2. a record that misleads, whichever way is further off
+  // 2. a record that misleads: the page about it says whose, so the two can't disagree; before it has numbers, whichever way is further off in places
   const gap = (t: RankedTeam) => t.place - t.byRecord, tied = (t: RankedTeam) => T.filter((u) => u.byRecord === t.byRecord).length > 1;
-  const m = first(T, (t) => Math.abs(gap(t)) >= REACH.record, (t) => Math.abs(gap(t)) - t.place / 100);
-  if (m) add("record", m, { title: `The ${m.name} are${gap(m) > 0 ? "n’t as good as" : " better than"} their record`, under: `${tied(m) ? "Tied for" : "They have"} the ${m.byRecord === 1 ? "" : `${ord(m.byRecord)} `}best record, but ${gap(m) > 0 ? "only " : ""}${ord(m.place)} in point margin once you count who they played.` });
+  const m = misled ? first(T, (t) => t.abbr === misled.abbr, () => 0) : first(T, (t) => Math.abs(gap(t)) >= REACH.record, (t) => Math.abs(gap(t)) - t.place / 100);
+  if (m && misled) add("record", m, { title: misled.title, under: misled.under, href: "/stats/records" });
+  else if (m) add("record", m, { title: `The ${m.name} are${gap(m) > 0 ? "n’t as good as" : " better than"} their record`, under: `${tied(m) ? "Tied for" : "They have"} the ${m.byRecord === 1 ? "" : `${ord(m.byRecord)} `}best record, but ${gap(m) > 0 ? "only " : ""}${ord(m.place)} in point margin once you count who they played.` });
 
   // 3. hidden by injuries: the best healthy team among those that would climb far
   if (now?.teams.length === 30) {

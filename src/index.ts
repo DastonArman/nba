@@ -93,6 +93,7 @@ import { coachTick } from "./coaches";
 import { signTick } from "./coachsigns";
 import { rimPage } from "./rimpage";
 import { stylesPage } from "./stylespage";
+import { recordsPage } from "./recordspage";
 import { ideaPage, ideaTick } from "./weekidea";
 import { skillsTick } from "./bestat";
 import { changedTick } from "./changed";
@@ -397,6 +398,7 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
     const cp = url.pathname.match(/^\/coach\/(\d{1,12})$/); if (cp) return coachPage(env, cp[1]);
     const wk = url.pathname.match(/^\/idea(?:\/(\d{4}-\d{2}-\d{2}))?$/); if (wk) return ideaPage(env, wk[1]);
     if (url.pathname === "/stats/styles") return stylesPage(env);
+    if (url.pathname === "/stats/records") return recordsPage(env);
     if (url.pathname === "/stats/changed") return changedPage(env);
     const bs = url.pathname.match(/^\/stats\/best(?:\/([\w-]{1,20}))?$/); if (bs) return bestPage(env, bs[1]);
     if (url.pathname === "/stats/next") return youngPage(env);

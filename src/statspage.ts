@@ -25,6 +25,7 @@ import { readChanged, type Changed } from "./changed";
 import { readRim, type Rim } from "./rim";
 import { readCoaches, type Coaches } from "./coaches";
 import { readYoung, type Young } from "./young";
+import { readData, recordsTile, RECORDS_HREF, saidOf } from "./recordspage";
 import { regularMinutes } from "../stats/src/seasonmarks";
 import type { Env } from "./ingest";
 import { findBar, findBox, FIND_BOX_CSS, FIND_JS, LIST_FIND_CSS, LIST_FIND_JS, plainKey } from "./listfind";
@@ -138,12 +139,12 @@ const signed = (v: number) => (v > 0 ? "+" : v < 0 ? "−" : "") + Math.abs(v).t
 const readOf = (t: Mapped) => `<a href="${teamHref(t.abbr)}"><b>${esc(t.name)}</b></a><span>${placeMark(t.off)} offense ${placeMark(t.def)} defense</span>`;
 const nickOf = (full: string) => (/Trail Blazers$/.test(full) ? "Trail Blazers" : full.split(" ").pop()!);
 
-function teamsPart(d: Awaited<ReturnType<typeof readRankings>>, now: TeamsNow | null, odds: TitleOdds | null, told: TopStory[]): { html: string; reads: Record<string, string> } {
+function teamsPart(d: Awaited<ReturnType<typeof readRankings>>, now: TeamsNow | null, odds: TitleOdds | null, told: TopStory[], /** the page of misleading records has numbers */ records = false): { html: string; reads: Record<string, string> } {
   if (!d?.teams.length) return { html: `<p>No rankings yet. They start once every team has played ten games, and fill in by themselves.</p>`, reads: {} };
   const T = d.teams.filter((t): t is Mapped => t.off !== null && t.def !== null && typeof t.o === "number" && typeof t.d === "number"), whole = T.length === 30;
   const reads = whole ? Object.fromEntries(T.map((t) => [t.abbr, readOf(t)])) : {};
   const map = whole ? `<p class="ms" id="ms" aria-live="polite">${readOf(T[0])}</p><div class="mp" id="mp">${STRIP_WIDTHS.map((w) => drawMap(T, w, T[0].abbr)).join("")}</div><div class="mk">${tapNote(`Points per 100 possessions${d.statsAsOf ? `, through ${day(new Date(Date.parse(d.statsAsOf) - 86400_000).toISOString().slice(0, 10))}` : ""}`, "The map", "A square is 5 points each way. Tap a team to read its numbers.")}</div>` : "";
-  return { reads, html: `${told.length ? `${topStories(told)}<h2 class="t2 tw">Every team</h2>` : ""}${map}${rankLists(d, now, odds)}` };
+  return { reads, html: `${told.length ? `${topStories(told)}${records ? `<a class="er" href="${RECORDS_HREF}">All misleading records</a>` : ""}<h2 class="t2 tw">Every team</h2>` : ""}${map}${rankLists(d, now, odds)}` };
 }
 function playersPart(p: People | null, teamOf: (abbr: string) => { name: string; color: string }): string {
   if (!p?.best.length) return `<p>The list of the best players isn’t ready yet. It fills in by itself.</p>`;
@@ -251,15 +252,15 @@ export function statsHtml(d: Ranked, p: People | null, awards: Awards | null = n
   return page("Stats", `${nav("stats")}${topLine("<h1>Stats</h1>")}${findBox("fq", "Player or team", "Find a player or team")}<div class="fr" id="fr" hidden></div>
 <div id="sb">${big}${small ? `<div class="gd">${small}</div>` : ""}</div>`, { css: FRONT_CSS, script: findJs(find), about: "Every team and player, and how the league stands" });
 }
-export const statsPage = async (env: Env, now = new Date()): Promise<Response> => { const [d, p, awards, st, ch, rim, co, how, yg, seasons, bs] = await Promise.all([readRankings(env, now), readPeople(env, now), readAwards(env, now), readStories(env, now), readChanged(env, now), readRim(env, now), readCoaches(env, now), readStyles(env, now), readYoung(env, now), readLeague(env, now), readBestAt(env, now)]); return statsHtml(d, p, awards, withTile(st), [...bestTile(bs, starOf), ...changedTile(ch), ...rimTile(rim), ...coachTile(co), ...stylesTile(how, p?.best), ...youngTile(yg), ...chaptersTile(seasons)]); };
+export const statsPage = async (env: Env, now = new Date()): Promise<Response> => { const [d, p, awards, st, ch, rim, co, how, yg, seasons, bs, recs] = await Promise.all([readRankings(env, now), readPeople(env, now), readAwards(env, now), readStories(env, now), readChanged(env, now), readRim(env, now), readCoaches(env, now), readStyles(env, now), readYoung(env, now), readLeague(env, now), readBestAt(env, now), readData(env, now)]); return statsHtml(d, p, awards, withTile(st), [...recordsTile(recs), ...bestTile(bs, starOf), ...changedTile(ch), ...rimTile(rim), ...coachTile(co), ...stylesTile(how, p?.best), ...youngTile(yg), ...chaptersTile(seasons)]); };
 
 // ---------- the views ----------
 const view = (v: View, inner: string, css: string, script: string, about: string) => page(VIEWS[v], `${nav("stats")}${back("/stats", "Stats")}<h1>${VIEWS[v]}</h1>${inner}`, { css, script, about });
-export const teamsHtml = (d: Ranked, now: TeamsNow | null = null, odds: TitleOdds | null = null, told: TopStory[] = []): Response => { const t = teamsPart(d, now, odds, told); return view("teams", t.html, (told.length ? `${TOP_CSS}main .tw{margin-bottom:12px}` : "") + VIEW_CSS, mapJs(t.reads) + RANK_JS, "The whole league in order, and at both ends"); };
+export const teamsHtml = (d: Ranked, now: TeamsNow | null = null, odds: TitleOdds | null = null, told: TopStory[] = [], records = false): Response => { const t = teamsPart(d, now, odds, told, records); return view("teams", t.html, (told.length ? `${TOP_CSS}main .tw{margin-bottom:12px}` : "") + VIEW_CSS, mapJs(t.reads) + RANK_JS, "The whole league in order, and at both ends"); };
 export const playersHtml = (d: Ranked, p: People | null): Response => view("players", playersPart(p, teamsOf(d, p)), VIEW_CSS + (p?.told?.list.length ? TOP_CSS : "") + LIST_FIND_CSS + PLAYERS_CSS, PLAYERS_JS, "Everyone with regular minutes, on offense and on defense");
 export const awardsHtml = (a: Awards | null, more = ""): Response => (a ? view("awards", awardList(a, more), AWARD_CSS, "", "Who is favored for each award") : emptyPage("Awards", `${nav("stats")}<h1>No award odds yet</h1><p class="sub">They come back with the season.</p>${goRows(["/stats", "Stats"])}`));
 export async function viewPage(env: Env, v: string, now = new Date()): Promise<Response> {
-  if (v === "teams") { const [d, men, odds, stars, league, ids] = await Promise.all([readRankings(env, now), readNow(env, now), readTitleOdds(env, now), todaysStars(env, now), readLeague(env, now), env.STATS_DB?.prepare("SELECT espn_id id, abbr FROM teams WHERE espn_id IS NOT NULL").all<{ id: string; abbr: string }>()]); return teamsHtml(d, men, odds, d ? rankStories(d, men, stars?.teams ?? {}, new Map((ids?.results ?? []).map((t) => [t.abbr, String(t.id)])), league?.rows ?? []) : []); }
+  if (v === "teams") { const [d, men, odds, stars, league, ids, recs] = await Promise.all([readRankings(env, now), readNow(env, now), readTitleOdds(env, now), todaysStars(env, now), readLeague(env, now), env.STATS_DB?.prepare("SELECT espn_id id, abbr FROM teams WHERE espn_id IS NOT NULL").all<{ id: string; abbr: string }>(), readData(env, now)]), first = recs && saidOf(recs).lead; return teamsHtml(d, men, odds, d ? rankStories(d, men, stars?.teams ?? {}, new Map((ids?.results ?? []).map((t) => [t.abbr, String(t.id)])), league?.rows ?? [], first && { abbr: first.abbr, title: first.title, under: `${first.nums!.rows[0][1]}, but they’ve played like ${first.nums!.rows[1][1]}. ${first.why}` }) : [], !!recs); }
   if (v === "players") { const [d, p] = await Promise.all([readRankings(env, now), readPeople(env, now)]); return playersHtml(d, p); }
   const [a, t] = await Promise.all([readAwards(env, now), readTeams(env, now)]); return awardsHtml(a, teamPosters(t, now));
 }
