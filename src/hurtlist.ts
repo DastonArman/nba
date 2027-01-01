@@ -13,6 +13,7 @@ import { onlyTraded } from "./hurt";
 import { day, faced, hurtCard, HURT_CARD_CSS, ny, typo, wrong, type HurtMan, type Spell } from "./hurtcard";
 import { seasonOf } from "./live";
 import { caught } from "./log";
+import { comingGames, nextFor, type Coming } from "./nextgame";
 import { backOn, soonest } from "./newshurt";
 import { poster } from "./playerart";
 import { readNow, stopped, type TeamsNow } from "./teamsnow";
@@ -47,7 +48,7 @@ export async function buildHurt(qs: Q, qk: Q, worth: Map<string, number>, now: D
   const men = notes.filter((n) => isHurt(n.c ?? "") && !onlyTraded(n.c, n.lc)), moved = new Set<string>(), nights = await manyNights(qk, seasonOf(now), men.map((m) => ({ espn: String(m.espn), abbr: m.abbr })), moved);
   return { at: Math.floor(+now / 1000), seen: notes.map((n) => n.seen as string).sort().pop() ?? now.toISOString(), men: men.map(({ club, seen, ...n }): HurtMan => {
     const g = nights.get(String(n.espn)) ?? [], off = g.filter((x) => x.min === null), on = g.filter((x) => x.min !== null);
-    return { ...n, espn: String(n.espn), team: String(n.team), nick: teamNick(club), worth: worth.get(`${n.name}|${n.abbr}`) ?? 0, last: on.length ? on[on.length - 1].night : "", missed: off.length, ...(moved.has(String(n.espn)) ? { moved: true } : {}), off: recordOf(off), on: recordOf(on), also: spells(past.filter((p) => p.pid === n.pid), wrong(n.c, n.lc)) };
+    return { ...n, espn: String(n.espn), team: String(n.team), nick: teamNick(club), worth: worth.get(`${n.name}|${n.abbr}`) ?? 0, last: on.length ? on[on.length - 1].night : "", missed: off.length, ...(g.length ? { done: g[g.length - 1].night } : {}), ...(moved.has(String(n.espn)) ? { moved: true } : {}), off: recordOf(off), on: recordOf(on), also: spells(past.filter((p) => p.pid === n.pid), wrong(n.c, n.lc)) };
   }).sort((a, b) => b.worth - a.worth || a.name.localeCompare(b.name)) };
 }
 
@@ -87,12 +88,12 @@ function groupNames(backs: string[]): string[] {
 }
 /** Faces of the list that load with the page, beside the five of the stories. The rest load as they come near: the site stops an address that asks for 100 things in 10 seconds, and this list alone has more men than that. */
 const FACES = 15;
-export function renderHurt(d: HurtList | null, now: Date, visitor: boolean, teams: TeamsNow | null = null): string {
+export function renderHurt(d: HurtList | null, now: Date, visitor: boolean, teams: TeamsNow | null = null, coming: Coming[] = []): string {
   const top = `${back("/news/hurt", "Who’s hurt")}<h1>Everyone who’s hurt</h1>`; if (!d) return `${top}<p class="sub">The injury report hasn’t loaded yet. Try again in a few minutes.</p>`;
   const all = d.men.map((m) => { const b = backOn(m, now); return { m, b, g: groupOf(b, now) }; }), names = groupNames(all.map((x) => x.b)), seen = new Date(d.seen), late = +now - +seen > 6 * 3600_000;
   const plain = (g: number, b: string) => (g === 0 && /^Maybe/.test(b) && !/next game/.test(names[0])) || g === 1 || (g === 2 && !/next game/.test(names[2])) || g > 4; // the group's name already says it
   const order = [...all].sort((x, y) => x.g - y.g || (x.g === 4 ? soonest(x.b, now) - soonest(y.b, now) : 0)), at = new Map(order.map((x, i) => [x, i])); // best first inside a group: `men` is, and the sort keeps it
-  const rows = all.map((x, i) => { const { m, b, g } = x, face = poster({ pid: m.pid, team: m.team }, 44, true, true); return `<li data-t="${esc(m.nick)}" data-g="${g}" data-o="${at.get(x)}">${opens(`hm${plain(g, b) ? " q" : ""}`, faced(i < FACES ? face : face.replace("<image href=", "<image data-f="), m.espn) + `<span><b>${typo(m.name)}</b><small><i>${esc(m.nick)}, </i><u>${typo(wrong(m.c, m.lc)) || "no reason given"}</u></small></span><em>${b}</em>`, typo(m.name), hurtCard(m, now, visitor, { row: true }))}</li>`; }).join("");
+  const rows = all.map((x, i) => { const { m, b, g } = x, face = poster({ pid: m.pid, team: m.team }, 44, true, true); return `<li data-t="${esc(m.nick)}" data-g="${g}" data-o="${at.get(x)}">${opens(`hm${plain(g, b) ? " q" : ""}`, faced(i < FACES ? face : face.replace("<image href=", "<image data-f="), m.espn) + `<span><b>${typo(m.name)}</b><small><i>${esc(m.nick)}, </i><u>${typo(wrong(m.c, m.lc)) || "no reason given"}</u></small></span><em>${b}</em>`, typo(m.name), hurtCard(m, now, visitor, { row: true, next: nextFor(coming, m.abbr, now)?.text }))}</li>`; }).join("");
   const when = seen.toLocaleString("en-US", { ...(late ? { weekday: "long" as const } : {}), hour: "numeric", minute: "2-digit", timeZone: "America/New_York" }).replace(/^(\w+day)(?:,| at)? /, "$1, ");
   const told = topStories(hurtStories(d.men, teams, now));
   return `${top}${told ? `${told}<h2 class="t2">Everyone</h2>` : ""}<p class="sub hs1">${d.men.length} players, as of ${when}.</p><div class="sg" id="hs" role="group" aria-label="Sort by">${["Stars first", "Return date", "By team"].map((x, i) => `<button type="button" aria-pressed="${!i}"><span>${x}</span></button>`).join("")}</div><div id="hl" data-names="${esc(JSON.stringify(names))}"><ul>${rows}</ul></div>`;
@@ -108,5 +109,5 @@ const turn=i=>{B.forEach((b,j)=>b.setAttribute("aria-pressed",String(i===j)));L.
 const G=i===1?N.map((n,g)=>[n,R.filter(r=>+r.dataset.g===g).sort((a,b)=>a.dataset.o-b.dataset.o)]):[...new Set(R.map(r=>r.dataset.t))].sort((a,b)=>a.localeCompare(b)).map(t=>[t,R.filter(r=>r.dataset.t===t)]);
 L.replaceChildren(...G.filter(g=>g[1].length).map(g=>box(...g)))};
 B.forEach((b,i)=>b.addEventListener("click",()=>{turn(i);try{sessionStorage.setItem("hurt:by",String(i))}catch(e){}}));try{const k=+sessionStorage.getItem("hurt:by");if(k===1||k===2)turn(k)}catch(e){}}}`;
-export const hurtHtml = (d: HurtList | null, now: Date, visitor: boolean, teams: TeamsNow | null = null): Response => page("Everyone who’s hurt", `${nav("news")}${renderHurt(d, now, visitor, teams)}`, { css: TOP_CSS + CSS + HURT_CARD_CSS, script: JS });
-export const hurtPage = async (env: Env, visitor: boolean, now = new Date()): Promise<Response> => { const [d, teams] = await Promise.all([savedHurt(env), readNow(env, now)]); return hurtHtml(d, now, visitor, teams); };
+export const hurtHtml = (d: HurtList | null, now: Date, visitor: boolean, teams: TeamsNow | null = null, coming: Coming[] = []): Response => page("Everyone who’s hurt", `${nav("news")}${renderHurt(d, now, visitor, teams, coming)}`, { css: TOP_CSS + CSS + HURT_CARD_CSS, script: JS });
+export const hurtPage = async (env: Env, visitor: boolean, now = new Date()): Promise<Response> => { const [d, teams, coming] = await Promise.all([savedHurt(env), readNow(env, now), comingGames(env, now).catch(caught("hurt list next games"))]); return hurtHtml(d, now, visitor, teams, coming ?? []); };
