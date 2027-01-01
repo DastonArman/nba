@@ -113,13 +113,16 @@ export function whichNews(question: string, named: { players: string[]; teams: s
   const deals = news.filter((n) => DEALS.has(n.kind)), asked = words(question.replace(/['’]s\b/g, "")), teams = [...named.teams, ...teamsIn(question)].map((t) => t.toLowerCase()), players = named.players.map((p) => nameNorm(p));
   const the = THE_ONE.test(question);
   if (!the && !MOVES.test(question)) return null;
-  const inIt = (n: News) => { const all = `${n.names.join(" ")} ${n.title} ${n.text.slice(0, 700)}`, said = ` ${nameNorm(all)} `; return { men: players.filter((p) => said.includes(` ${p} `)).length, teams: teams.filter((t) => said.includes(` ${nameNorm(t).split(" ").pop()} `)).length, main: !players.length && n.names.some((k) => !TEAMS_FULL.some((t) => t.toLowerCase() === k) && k.split(" ").some((w) => w.length > 3 && asked.has(nameNorm(w)))) }; };
+  const inIt = (n: News) => { const all = `${n.names.join(" ")} ${n.title} ${firstReport(n.text).slice(0, 700)}`, said = ` ${nameNorm(all)} `; return { men: players.filter((p) => said.includes(` ${p} `)).length, teams: teams.filter((t) => said.includes(` ${nameNorm(t).split(" ").pop()} `)).length, main: !players.length && n.names.some((k) => !TEAMS_FULL.some((t) => t.toLowerCase() === k) && k.split(" ").some((w) => w.length > 3 && asked.has(nameNorm(w)))) }; };
   // named: his own trade, not any question about him. A team alone needs "the trade", or "should the Warriors trade Kuminga" would be answered with the last one
   const hit = deals.map((n) => ({ n, x: inIt(n) })).filter(({ x }) => x.men || x.main || (the && x.teams)).sort((a, b) => b.x.men - a.x.men || b.x.teams - a.x.teams || b.n.at.localeCompare(a.n.at))[0];
   if (hit) return players.length > 1 && hit.x.men * 2 < players.length ? null : hit.n;
   if (!the || players.length || teams.length) return null;
   return deals.filter((n) => +now - Date.parse(n.at) < 3 * DAY).sort((a, b) => b.size - a.size || b.at.localeCompare(a.at))[0] ?? null;
 }
+const DATED = /(?:^|\s)(?=(?:January|February|March|April|May|June|July|August|September|October|November|December) \d{1,2}(?:st|nd|rd|th)?: )/;
+/** The report as it first came out. Hoops Rumors puts later news on top ("December 31: ... waived Gill and Vukcevic") and keeps the report below it: read from the top, two waived men were in the Davis trade and Porzingis wasn't. */
+export const firstReport = (text: string) => { const s = text.trim(); return /^[A-Z][a-z]+ \d{1,2}(?:st|nd|rd|th)?: /.test(s) ? s.split(DATED).filter((x) => x.trim()).pop()! : text; };
 /** Players and teams of a deal in the order the report gives them. A stub names them all in two sentences; a full article goes on to everyone's old trades, so only its start is read. */
 export function partiesOf(text: string, ix: NameIndex): { players: string[]; teams: string[] } {
   const w = plain(text).replace(/['’]s\b/g, "").split(/[\s,;:()"/]+/).map((x) => x.replace(/^[.'-]+|[.'!?]+$/g, "")).filter(Boolean), players: string[] = [], teams: string[] = [];
@@ -144,7 +147,7 @@ export async function freshOf(env: Env, question: string, plan: Plan, news: News
   if (!n && !pasted) return null;
   const ix = await nameIndex(env), report = question.split(/\n\s*\n/)[0];
   if (!n) { const p = partiesOf(report, ix), players = p.players.length ? p.players : plan.players, teams = p.teams.length ? p.teams : plan.teams; if (players.length < 2 || teams.length < 2) return null; return { title: "The report in the question", text: report.slice(0, 900), at: now.toISOString(), item: null, players, teams }; }
-  const p = partiesOf(`${n.title}. ${n.text.slice(0, 900)}`, ix), main = n.names.filter((k) => ix.byKey.get(k)?.kind === "person").map((k) => proper(ix, k));
+  const p = partiesOf(`${n.title}. ${firstReport(n.text).slice(0, 900)}`, ix), main = n.names.filter((k) => ix.byKey.get(k)?.kind === "person").map((k) => proper(ix, k));
   return { title: n.title, text: n.text, at: n.at, item: n.item, players: [...new Set([...main.slice(0, 1), ...p.players])].slice(0, 5), teams: p.teams.slice(0, 3) };
 }
 /** The plan for it: every side of the deal, every rating that bears on one, and searches for what people already thought. */

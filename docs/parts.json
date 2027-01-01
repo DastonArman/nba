@@ -913,13 +913,13 @@
    "name": "Early read on news that just broke",
    "kind": "answer",
    "state": "below",
-   "checked": "2026-12-29",
+   "checked": "2027-01-01",
    "bar": 1,
-   "proof": "Built after runs 129 and 130 (Davis to the Warriors, asked 3 minutes after the report): the site asked back about two older trades, then doubted the report he pasted and left out people who had named that exact package weeks before. Rules tested on the real trade and his two questions (scripts/freshnews-test.ts). Asked again on a test copy with the day's shows loaded: \"Trade reaction!!!!\" found the trade itself in 3.4 s and answered in 48 s for 6 cents, and each expert's view was checked against what he said. The first tries missed it, because reading the news took longer than the answer waited. Test copies have no Claude key, so the planner and the web reactions were not part of that. Dec 31: `bigSince` puts big news on top of an ordinary answer too (chat_sharper), tested on the Davis trade and a question about Curry the next day.",
+   "proof": "Built after runs 129 and 130 (Davis to the Warriors, asked 3 minutes after the report): the site asked back about two older trades, then doubted the report he pasted and left out people who had named that exact package weeks before. Rules tested on the real trade and his two questions (scripts/freshnews-test.ts). Asked again on a test copy with the day's shows loaded: \"Trade reaction!!!!\" found the trade itself in 3.4 s and answered in 48 s for 6 cents, and each expert's view was checked against what he said. The first tries missed it, because reading the news took longer than the answer waited. Test copies have no Claude key, so the planner and the web reactions were not part of that. Dec 31: `bigSince` puts big news on top of an ordinary answer too (chat_sharper), tested on the Davis trade and a question about Curry the next day. Jan 1: asked again on a test copy with three days of shows in it, it led with what Vecenie, Duncan, Leroux, Taylor and Lowe said after the trade (34 s, 6 cents). Two slips fixed: the updated report named two waived players first and they were taken for part of the trade, and Davis was called day-to-day because nothing said he was off the injury list while Green was on it.",
    "misses": [
-    "A1: not yet seen on a second trade, or a week later when the shows have reacted"
+    "A1: not yet seen on a second trade"
    ],
-   "next": "Read the next real one, and ask the same trade again once reaction podcasts are in: it should lead with what they said.",
+   "next": "Read the next real one, on a second trade.",
    "daston": [
     {
      "day": "2026-12-29",

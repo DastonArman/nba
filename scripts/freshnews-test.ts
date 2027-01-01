@@ -7,7 +7,7 @@ import { packSystem } from "../src/answerstyle";
 import { keepPicked } from "../src/answerwriter";
 import { startFrom } from "../src/askstart";
 import { bigStoriesTick } from "../src/bigstories";
-import { asksNews, dealMatch, dealTalk, EARLY, EVENT, bigSince, freshNote, freshOf, freshPlan, JUDGED, newsLines, partiesOf, recentNews, SINCE, sinceNote, SINCE_TITLE, tradeNote, tradeSince, TRADE_TITLE, whichNews, type News, type Side } from "../src/freshnews";
+import { asksNews, dealMatch, dealTalk, EARLY, EVENT, bigSince, firstReport, freshNote, freshOf, freshPlan, JUDGED, newsLines, partiesOf, recentNews, SINCE, sinceNote, SINCE_TITLE, tradeNote, tradeSince, TRADE_TITLE, whichNews, type News, type Side } from "../src/freshnews";
 import { HOOPS_EVERY_S, hoopsTick } from "../src/kbhoops";
 import { buildIndex, nameNorm, type NameRow } from "../src/names";
 import { askFixture } from "./ask-fixture";
@@ -34,6 +34,11 @@ ok(which("Trade reaction!!!!", none, [older]) === null, "a trade from nine days 
 { const l = newsLines([trade, older], now); ok(l.includes("Dec 29: Wizards To Trade") && !l.includes("Gordon") && newsLines([], now) === "", "the planner is told the last days' news", l); }
 
 const p = partiesOf(`${trade.title}. ${stub}`, ix); ok(p.players.join() === "Anthony Davis,Draymond Green,Kristaps Porzingis,Moses Moody" && p.teams.join() === "Washington Wizards,Golden State Warriors", "everyone in the deal, and not the reporter", p);
+
+{ // the same article on Dec 31: news on top, the report below
+  const later = `December 31: The trade is official, according to press releases from the Warriors and Wizards. As expected, Washington waived Anthony Gill and Tristan Vukcevic to finalize the transaction. December 29: ${stub}`;
+  ok(firstReport(later) === `December 29: ${stub}` && partiesOf(`${trade.title}. ${firstReport(later)}`, ix).players.length === 4 && firstReport(stub) === stub && firstReport("May 5: Only one date here.") === "May 5: Only one date here.", "the first report is the last dated part", firstReport(later).slice(0, 200));
+}
 
 // who had already argued about it
 const sides: Side[] = [{ player: true, said: ["anthony davis", "davis"] }, { player: true, said: ["draymond green", "draymond"] }, { player: true, said: ["kristaps porzingis", "porzingis"] }, { player: false, said: ["warriors"] }, { player: false, said: ["wizards"] }], pad = " That is how I see it, and I have thought about it for weeks because it keeps coming up on this show.";
