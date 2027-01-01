@@ -39,7 +39,7 @@ export const TEAM = {
   shots100: [SHOTS, "How many tries to score they get for every 100 times they have the ball. Getting their own misses back adds tries, turnovers take them away. A trip to the line counts as about one."], oshots100: [OPP(SHOTS), "How many tries to score opponents get for every 100 times they have the ball. A trip to the line counts as about one. Lower is better."],
 } as const satisfies Record<TeamKey, Named>;
 
-/** The ratings that carry a name of their own, always called by it (Daston, Dec 29 2026: "I also want to more clearly mark DARKO or EPM or whatever as what they are (ie DARKO not "Overall" or something)"). Never "overall", "impact" or "one model" in its place. */
+/** The ratings that carry a name of their own, always called by it (Daston, Dec 29 2026: "I also want to more clearly mark DARKO or EPM or whatever as what they are (ie DARKO not "Overall" or something)"). Never "impact" or "one model" in its place. The box on top of a player's page says Overall, Offense and Defense with EPM beside the number (`ratingBox` in src/posterpage.ts, his pick, Jan 1 2027). */
 const EPM = (side = "") => `Points his team gains${side} over a whole game with him in place of an average player. It counts what he does himself and how his team does with him on the floor. Short for Estimated Plus-Minus, from Dunks & Threes.`, DPM = "An estimate of how many points he adds over a whole game right now, compared with an average player";
 export const METRIC = {
   epm: ["EPM", EPM()], oepm: ["Off. EPM", EPM(" on offense")], depm: ["Def. EPM", EPM(" on defense")],
