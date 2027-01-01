@@ -111,6 +111,9 @@ import { SEEN, welcomeTick } from "./welcome";
 import { friendTick } from "./friendfill";
 import { build, emptyPage, goRows, loginPage, nav } from "./ui";
 import { logoFile } from "./teamlogo";
+import { jerseysFile } from "./playerart";
+import { findRoute } from "./findmeaning";
+import { scores, searchPage } from "./search";
 import { FONT_EXT_PATH, FONT_PATH, fontFile } from "./font";
 import { appFile } from "./appicon";
 import { reportTick } from "./gamereport";
@@ -315,6 +318,7 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
     }
 
     if (url.pathname === FONT_PATH) return fontFile();
+    const js = jerseysFile(url.pathname); if (js) return js;
     if (req.method === "GET") { const lg = await logoFile(url.pathname); if (lg) return lg; }
     if (url.pathname === FONT_EXT_PATH) return fontFile(true);
     const af = req.method === "GET" || req.method === "HEAD" ? appFile(url.pathname) ?? (await offlineFile(env, url.pathname)) : null; if (af) return af;
@@ -366,6 +370,7 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
     if (url.pathname === "/api/alerts") return alertRoute(req, env, user.id);
     const m = url.pathname.match(/^\/item\/(\d+)$/);
     if (m) return itemPage(env, Number(m[1]));
+    if (url.pathname === "/api/find" && req.method === "GET") return findRoute(env, url);
     if (url.pathname === "/api/search") {
       const q = url.searchParams;
       const params = { query: (q.get("q") ?? "").slice(0, 300), show: q.get("show") ?? undefined, since: q.get("since") ?? undefined, limit: Number(q.get("limit")) || undefined, cursor: q.get("cursor") ?? undefined, as_of: q.get("as_of") ?? undefined };
@@ -400,6 +405,8 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
     const np = partOf(url.pathname); if (np) return newsPage(env, false, np);
     const td = url.pathname.match(/^\/trade\/(\d{1,9})$/); if (td) return tradePage(env, td[1], false);
     if (url.pathname === "/hurt") return hurtPage(env, false);
+    if (url.pathname === "/search") return searchPage(env);
+    if (url.pathname === "/api/live/scores") return scores();
     if (url.pathname === "/games") return gamesPage(env, user.id, liveOpts.peek);
     const gn = url.pathname.match(/^\/games\/(\d{4}-\d{2}-\d{2})$/);
     if (gn) return nightPage(env, gn[1], liveOpts.peek, user.id);

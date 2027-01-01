@@ -2,6 +2,61 @@
  "bar": 3,
  "parts": [
   {
+   "id": "search-engine",
+   "name": "What a search finds and in what order",
+   "kind": "data",
+   "state": "not checked",
+   "bar": 1,
+   "estimates": [],
+   "daston": [{"day": "2027-01-01", "words": "Making a great search on the backend and indexing and making it state of the art quality to find what a user needs semantically as well", "about": "the ask, after two picks: the answer on top, and a magnifier in the top corner"}],
+   "next": "Learn from searches that found nothing, once real ones exist. Who someone is to another man (brother, old team) isn't known. The speed on a real iPhone.",
+   "files": ["src/find.ts", "src/findmeaning.ts"],
+   "pages": ["/api/find"],
+   "tests": ["scripts/find-test.ts", "scripts/findmeaning-test.ts"]
+  },
+  {
+   "id": "search-page",
+   "name": "Search the whole site",
+   "kind": "page",
+   "state": "not checked",
+   "bar": 1,
+   "estimates": [],
+   "daston": [
+    {
+     "day": "2026-12-31",
+     "words": "One thing we need is a better global search feature so I can earch things like Steph or warriors or injuries and get to whatever I want quickly once I open uo the app",
+     "about": "the ask"
+    },
+    {
+     "day": "2026-12-31",
+     "words": "That search entry point tho may not be perfect or perfect long term. There are pro cons. In some sense Ask and Search should long term be ripe for being merged, but we not ready for that rn",
+     "about": "the magnifier he had just picked"
+    },
+    {
+     "day": "2026-12-31",
+     "words": "Keep iterating more on these \"SERP\"s and high confidence entity units based on search",
+     "about": "the cards, after he picked the gray one"
+    },
+    {
+     "day": "2026-12-31",
+     "words": "I'm on a flight with bad wifi, this typeahesd isn't showing well, but prolly is fine I'm guessing lol.",
+     "about": "the copy to try, one 7 MB file; the real page then got a box that shows at once and opens from the last saved copy"
+    }
+   ],
+   "next": "See it on his iPhone: how fast it opens, and the keyboard. Then a card for Coach of the Year, which has no face yet, and one day one box with Ask.",
+   "files": [
+    "src/search.ts",
+    "src/searchicons.ts"
+   ],
+   "pages": [
+    "/search",
+    "/api/live/scores"
+   ],
+   "tests": [
+    "scripts/search-test.ts"
+   ]
+  },
+  {
    "id": "nametap",
    "name": "A player's name or picture opens his page",
    "kind": "page",

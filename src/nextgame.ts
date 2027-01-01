@@ -30,13 +30,16 @@ export async function weekGames(env: Env, now = new Date()): Promise<WeekGames |
   const r = await env.DB.prepare("SELECT value FROM kb_report WHERE key = ?").bind(WEEK).first<{ value: string }>(), d = r ? (JSON.parse(r.value) as WeekGames) : null;
   return d && +now - Date.parse(d.at) < 12 * HOUR ? d : null;
 }
+/** `text` is the short form; `day` (Tonight, Tomorrow, Saturday), `who` (vs Nets) and `at` (8:30, New York time) are for a page that writes its own sentence. `live` = it has started. */
+export interface NextGame { text: string; href: string | null; id: string; live: boolean; start: string; day: string; who: string; at: string }
 /** In words, and the game's page when it is tonight's. Null when we don't know of one. `played`: ids already finished, so a game that has just ended isn't still "next". */
-export function nextFor(games: Coming[], team: string, now: Date, played: Set<string> = new Set()): { text: string; href: string | null } | null {
+export function nextFor(games: Coming[], team: string, now: Date, played: Set<string> = new Set()): NextGame | null {
   const g = games.filter((x) => (x.home === team || x.away === team) && !played.has(x.id) && Date.parse(x.start) > +now - 4 * HOUR).sort((a, b) => a.start.localeCompare(b.start))[0]; if (!g) return null;
   const tip = new Date(g.start), who = g.home === team ? `vs ${g.awayNick}` : `at ${g.homeNick}`, night = nightOf(tip), tonight = night === nightOf(now);
-  if (+tip <= +now) return { text: `Playing now ${who}`, href: `/game/${g.id}` };
+  const more = { id: g.id, live: +tip <= +now, start: g.start, who, at: tipET(g.start).replace(/ [AP]M ET$/, "") };
+  if (more.live) return { text: `Playing now ${who}`, href: `/game/${g.id}`, day: "Now", ...more };
   const day = tonight ? (+tip.toLocaleString("en-US", { hour: "numeric", hourCycle: "h23", timeZone: "America/New_York" }) < 17 ? "Today" : "Tonight") : night === nightOf(new Date(+now + 24 * HOUR)) ? "Tomorrow" : tip.toLocaleDateString("en-US", { weekday: "short", timeZone: "America/New_York" });
-  return { text: `${day} ${who}${tonight ? `, ${tipET(g.start).replace(":00", "")}` : ""}`, href: tonight ? `/game/${g.id}` : null };
+  return { text: `${day} ${who}${tonight ? `, ${tipET(g.start).replace(":00", "")}` : ""}`, href: tonight ? `/game/${g.id}` : null, day: tonight || day === "Tomorrow" ? day : tip.toLocaleDateString("en-US", { weekday: "long", timeZone: "America/New_York" }), ...more };
 }
 
 /* ---------- the rest of the season (Daston, Dec 30 2026: "Why not bring in full regular season schedule? We already know it easily no?") ---------- */
