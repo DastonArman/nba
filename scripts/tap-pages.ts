@@ -46,7 +46,9 @@ import { SHOT_CSS, shotSub, STRIP_CSS } from "../src/charts";
 import { voicePoints } from "../src/voiceface";
 
 const dir = process.argv[2]; fs.mkdirSync(dir, { recursive: true });
-const side = (id: string, short: string, color: string, record: string) => ({ id, abbr: short.slice(0, 3).toUpperCase(), name: short, short, color, score: 0, record });
+/** ESPN's short codes, because the logo in a game's row goes by them. */
+const ABBR: Record<string, string> = { Pistons: "DET", "Trail Blazers": "POR", Spurs: "SA", Thunder: "OKC", Warriors: "GS", Timberwolves: "MIN", "76ers": "PHI", Cavaliers: "CLE" };
+const side = (id: string, short: string, color: string, record: string) => ({ id, abbr: ABBR[short], name: short, short, color, score: 0, record });
 const T = [["8", "Pistons", "#1d428a", "18-13"], ["22", "Trail Blazers", "#e03a3e", "17-14"], ["24", "Spurs", "#000000", "27-6"], ["25", "Thunder", "#007ac1", "17-14"], ["9", "Warriors", "#1d428a", "15-16"], ["16", "Timberwolves", "#266092", "21-11"], ["20", "76ers", "#1d428a", "20-11"], ["5", "Cavaliers", "#860038", "14-17"]].map((t) => side(...(t as [string, string, string, string])));
 const at = (h: number, m = 0) => new Date(Date.UTC(2026, 11, 28, h, m)).toISOString();
 const games = Array.from({ length: 12 }, (_, i) => ({ id: String(401900000 + i), state: "pre", detail: "", start: at([20, 23, 23, 23, 24, 24, 25, 25, 26, 26, 27, 27][i] - 24, i === 8 ? 30 : 0), home: T[(2 * i) % 8], away: T[(2 * i + 1) % 8], tv: i === 3 ? ["NBA TV"] : [] })) as unknown as GameRow[];

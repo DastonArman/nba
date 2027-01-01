@@ -19,7 +19,7 @@ const WEEK = JSON.parse(readFileSync(`${dir}/week.json`, "utf8"));
 const game = file("live").replace('data-src="x"', 'data-src="/api/live/game/1"');
 let slowDay = 0, noweek = false, grow = "", told = [], asks = [], hits = [], taps = [], build = "v1", down = false, signedOut = false, finish = null, slow = 0, script = null, icon = false, worker = "", hang = false, whose = "daston", extra = "", posts = [], starts = [], ends = "running";
 const server = createServer((req, res) => {
-  const u = new URL(req.url, "http://x"), path = u.pathname; hits.push(path + u.search); if (down) return req.socket.destroy(); if (hang) return;
+  const u = new URL(req.url, "http://x"), path = u.pathname; hits.push(path + u.search); if (down) return req.socket.destroy(); if (hang && !path.startsWith("/f/") && path !== "/sw.js") return; // the page hangs, never a picture: this server speaks HTTP/1, six connections to a browser, and on a slow machine pictures still on their way took all six, so the page tapped next was never even asked for. The site speaks HTTP/2, which has no such limit
   res.setHeader("connection", "close"); // a kept connection that is then cut seems to crash the network part of Safari's engine on Linux ("WebKit encountered an internal error", every request at once), a part no iPhone has. "opened with no signal" failed 70 of 180 tries with kept ones and none of 180 for that reason without (Dec 30 2026)
   const send = (body, type = "text/html", more = {}) => { res.writeHead(200, { "content-type": type, ...(type === "text/html" ? { "x-who": whose, ...rules(dir, String(body)) } : {}), ...more }); res.end(body); };
   if (path === "/api/live/week") return noweek ? (res.writeHead(500), res.end()) : send(JSON.stringify(WEEK), "application/json");
