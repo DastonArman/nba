@@ -18,7 +18,7 @@ import { readLeague, type LeagueRow } from "./chapters";
 import { CHAPTERS } from "./chapterspage";
 import { AWARD_CSS, awardList, readAwards, type Awards } from "./awards";
 import { readTeams, teamPosters } from "./awardteams";
-import { MARK_CSS, placeMark, STRIP_WIDTHS, textWidth, valueMark } from "./charts";
+import { MARK_CSS, placeMark, STRIP_WIDTHS, textWidth } from "./charts";
 import { readable } from "./gameline";
 import { readStories, type Stories } from "./pairstories";
 import { readChanged, type Changed } from "./changed";
@@ -49,7 +49,7 @@ import { back, emptyPage, esc, goRows, ICON, nav, opens, page, tapNote, topLine 
 
 const KEY = "stats:people", PEOPLE_V = 3, HOUR = 3600_000;
 /**
- * The list of players: everyone with regular minutes (`regularMinutes`, the rule his own page follows: one good week is not a season), with EPM overall and at both ends, like the table on Dunks & Threes ("a very, very valuable look for me").
+ * The list of players: everyone with regular minutes (`regularMinutes`, the rule his own page follows: one good week is not a season), with their places by EPM overall and at both ends and the exact number small under each (his pick "1. Places first", Jan 1 2027: Deanna couldn't tell what +0.6 is), like the table on Dunks & Threes ("a very, very valuable look for me").
  * This many are drawn at first and the rest come by themselves while scrolling, already in the page. Never a button: "look what Instagram does. It doesn't make you hit a button to load more stuff" (Daston, Dec 29 2026).
  */
 export const TOP = 25;
@@ -148,12 +148,12 @@ function teamsPart(d: Awaited<ReturnType<typeof readRankings>>, now: TeamsNow | 
 function playersPart(p: People | null, teamOf: (abbr: string) => { name: string; color: string }): string {
   if (!p?.best.length) return `<p>The list of the best players isn’t ready yet. It fills in by itself.</p>`;
   const short = shortNames(p.best.map((b) => b.name)), full = new Map(p.teams), keyOf = (name: string, abbr: string) => { const s = short.get(name) ?? shortName(name); return esc(plainKey(`${name} ${s === name ? "" : s} ${full.get(abbr) ?? ""} ${teamOf(abbr).name} ${abbr}`).replace(/\s+/g, " ")); };
-  const row = (b: Best) => { const t = teamOf(b.abbr), nick = short.get(b.name) ?? b.name; return `<li data-o="${b.place}" data-t="${esc(b.abbr)}" data-k="${keyOf(b.name, b.abbr)}"><a href="${playerHref(b.espn)}"><i class="rk">${b.place[0]}</i>${poster({ pid: b.pid, team: b.team }, 36, true, true)}<span><b>${esc(nick)}</b><small>${dotOf(t.color)}${esc(t.name)}</small></span>${b.epm.map((v, i) => valueMark(signed(v), b.place[i], p.of)).join("")}</a></li>`; };
+  const row = (b: Best) => { const t = teamOf(b.abbr), nick = short.get(b.name) ?? b.name; return `<li data-o="${b.place}" data-t="${esc(b.abbr)}" data-k="${keyOf(b.name, b.abbr)}"><a href="${playerHref(b.espn)}">${poster({ pid: b.pid, team: b.team }, 36, true, true)}<span><b>${esc(nick)}</b><small>${dotOf(t.color)}${esc(t.name)}</small></span>${b.epm.map((v, i) => `<span class="pv">${placeMark(b.place[i], p.of)}<small>${signed(v)}</small></span>`).join("")}</a></li>`; };
   // someone typed who isn't in the list: he is on a roster but hasn't played enough. He gets a line that says so and opens his page, instead of "nobody"
-  const ranked = new Set(p.best.map((b) => b.espn)), rest = p.players.filter(([espn]) => !ranked.has(espn)).map(([espn, name, abbr]) => { const t = teamOf(abbr); return `<li data-t="${esc(abbr)}" data-k="${keyOf(name, abbr)}"><a href="${playerHref(espn)}"><i class="rk"></i><span><b>${esc(name)}</b><small>${dotOf(t.color)}${esc(t.name)}</small></span><small class="few">Too few minutes</small></a></li>`; }).join("");
+  const ranked = new Set(p.best.map((b) => b.espn)), rest = p.players.filter(([espn]) => !ranked.has(espn)).map(([espn, name, abbr]) => { const t = teamOf(abbr); return `<li data-t="${esc(abbr)}" data-k="${keyOf(name, abbr)}"><a href="${playerHref(espn)}"><span><b>${esc(name)}</b><small>${dotOf(t.color)}${esc(t.name)}</small></span><small class="few">Too few minutes</small></a></li>`; }).join("");
   const told = bestStories(p.told?.list ?? []);
   return `${told && `<p class="sub">So far this season. Players with regular minutes.</p>${told}<h2 class="t2">Every player</h2>`}${findBar(p.teams.map(([abbr]) => ({ abbr, ...teamOf(abbr) })))}<p class="sub bh">${opens("mw", "EPM", METRIC.epm[0], `<p>${esc(METRIC.epm[1])}</p><p>${esc(METRIC.oepm[0])} counts only offense, ${esc(METRIC.depm[0])} only defense.</p><p>Orange is high among players with regular minutes, blue is low.</p>`)} from <a href="https://dunksandthrees.com/epm">Dunks &amp; Threes</a>${p.asOf ? `, ${day(p.asOf)}` : ""}</p>
-<div class="bs" id="bs" role="group" aria-label="Sort by">${(["epm", "oepm", "depm"] as const).map((k, i) => `<button type="button" aria-pressed="${!i}" data-w="${esc(SORTED[k])}">${METRIC[k][0]}</button>`).join("")}</div><p class="bw" id="bw" aria-live="polite">${esc(SORTED.epm)}</p>
+<div class="bs" id="bs" role="group" aria-label="Sort by">${(["epm", "oepm", "depm"] as const).map((k, i) => `<button type="button" aria-pressed="${!i}" data-w="${esc(SORTED[k](p.of))}">${["Overall", "Offense", "Defense"][i]}</button>`).join("")}</div><p class="bw" id="bw" aria-live="polite">${esc(SORTED.epm(p.of))}</p>
 <ol class="bps" id="bp">${p.best.slice(0, TOP).map(row).join("")}</ol><template id="bt">${p.best.slice(TOP).map(row).join("")}</template><template id="bn">${rest}</template><p id="bz" aria-live="polite" hidden>Nobody by that name. Try a last name.</p><i id="be"></i>`;
 }
 
@@ -173,8 +173,8 @@ ${MARK_CSS}
 .hr{display:flex;align-items:baseline;gap:10px;margin:28px 0 6px}.hr h2{margin:0}.hr span{color:var(--mut);font-size:16px}
 .ft{margin-top:6px}.bh{font-size:14px;margin:0 0 6px}
 .bps a:active{opacity:.55}.bps{list-style:none;margin:0;padding:0}.bps li{border-top:1px solid var(--line)}.bps a{display:flex;align-items:center;gap:10px;min-height:58px;text-decoration:none}.bps span{flex:1;min-width:0}.bps span b{font-size:18px;font-weight:600;display:block;line-height:1.25}.bps small{display:flex;align-items:center;font-size:14px;color:var(--mut)}.bps small .td{width:9px;height:9px;margin-right:6px}.bps em{font-style:normal;font-size:18px;font-weight:600;font-variant-numeric:tabular-nums}
-.bps a{gap:7px}.rk{font-style:normal;flex:none;min-width:30px;white-space:nowrap;letter-spacing:-.03em;color:var(--mut);font-size:16px;font-weight:600;font-variant-numeric:tabular-nums}.bps a>em{flex:none;width:46px;box-sizing:border-box;padding:6px 0;border-radius:7px;text-align:center;font-size:16px;font-weight:700;line-height:1.1}.bps a>em+em{margin-left:-3px}
-.bs{display:flex;justify-content:flex-end}main .bw{font-size:14px;line-height:1.4;min-height:40px;margin:0 0 8px}.mw{all:unset;cursor:pointer;color:var(--fg);font-weight:600;padding:12px 6px 12px 0;margin:-12px -6px -12px 0}.mw:active{opacity:.55}.mw:focus-visible{outline:2px solid var(--fg)}.bs button{all:unset;box-sizing:border-box;width:50px;height:44px;line-height:1.2;text-align:center;font-size:14px;color:var(--mut);cursor:pointer;touch-action:manipulation}.bs button:first-child{width:58px}.bs{margin-right:-2px}.bs button[aria-pressed=true]{color:var(--fg);font-weight:700;text-decoration:underline;text-underline-offset:4px}.bs button:focus-visible{outline:2px solid var(--fg)}@media(max-width:359px){.bps svg{display:none}}#be{display:block;height:1px}.bh a{color:inherit}
+.bps a{gap:7px}.bps .pv{flex:none;width:54px;text-align:center}.pv+.pv{margin-left:-1px}.bps .pv .pl{display:block;min-width:0;padding:6px 0}.bps .pv small{justify-content:center;margin-top:3px;font-variant-numeric:tabular-nums}
+.bs{display:flex;justify-content:flex-end}main .bw{font-size:14px;line-height:1.4;min-height:40px;margin:0 0 8px}.mw{all:unset;cursor:pointer;color:var(--fg);font-weight:600;padding:12px 6px 12px 0;margin:-12px -6px -12px 0}.mw:active{opacity:.55}.mw:focus-visible{outline:2px solid var(--fg)}.bs button{all:unset;box-sizing:border-box;width:60px;height:44px;white-space:nowrap;letter-spacing:-.02em;text-align:center;font-size:14px;color:var(--mut);cursor:pointer;touch-action:manipulation}.bs{margin-right:-3px}.bs button[aria-pressed=true]{color:var(--fg);font-weight:700;text-decoration:underline;text-underline-offset:4px}.bs button:focus-visible{outline:2px solid var(--fg)}@media(max-width:359px){.bps svg{display:none}}#be{display:block;height:1px}.bh a{color:inherit}
 ${MAP_CSS}${RANK_CSS}`;
 
 /** A list of three is as tall as a list of 255 to the page, so nothing jumps while someone types. */
@@ -189,7 +189,7 @@ ${FIND_JS}box(q,look)}`;
 /** The list, its order and what is asked for. The numbers beside the names stay each man's place in the league, however few lines are left. */
 const PLAYERS_JS = `{const $=i=>document.getElementById(i);const bp=$("bp");if(bp){const A=[...bp.children,...$("bt").content.children],N=[...$("bn").content.children],be=$("be"),bz=$("bz"),bs=[...$("bs").children];let L=A,O=A,n=bp.children.length;const io=new IntersectionObserver(e=>{if(!e.at(-1).isIntersecting||n>=L.length)return;bp.append(...L.slice(n,n+${TOP}));n+=${TOP};io.unobserve(be);io.observe(be)},{rootMargin:"0px 0px 1600px"});io.observe(be);
 const redraw=()=>{L=O.filter(narrow);if(typed)L.push(...N.filter(narrow));bz.hidden=!!L.length;bz.textContent=team?"Nobody by that name on this team. Try all teams.":"Nobody by that name. Try a last name.";n=${TOP};bp.replaceChildren(...L.slice(0,n));io.unobserve(be);io.observe(be)};
-bs.forEach((x,i)=>x.addEventListener("click",()=>{bs.forEach((y,j)=>y.setAttribute("aria-pressed",String(i===j)));$("bw").textContent=x.dataset.w;const at=r=>+r.dataset.o.split(",")[i];O=A.slice().sort((a,b)=>at(a)-at(b));for(const r of A)r.querySelector(".rk").textContent=r.dataset.o.split(",")[i];redraw()}));
+bs.forEach((x,i)=>x.addEventListener("click",()=>{bs.forEach((y,j)=>y.setAttribute("aria-pressed",String(i===j)));$("bw").textContent=x.dataset.w;const at=r=>+r.dataset.o.split(",")[i];O=A.slice().sort((a,b)=>at(a)-at(b));redraw()}));
 ${LIST_FIND_JS}}}`;
 const mapJs = (reads: Record<string, string>) => `{const S=${JSON.stringify(reads)},$=i=>document.getElementById(i),mp=$("mp"),ms=$("ms");if(mp)mp.addEventListener("click",e=>{let best=null,d=1e9;for(const g of mp.querySelectorAll("g[data-a]")){const c=g.lastElementChild.getBoundingClientRect();if(!c.width)continue;const k=Math.hypot(c.x+c.width/2-e.clientX,c.y+c.height/2-e.clientY);if(k<d){d=k;best=g.dataset.a}}
 if(!best||!S[best])return;for(const g of mp.querySelectorAll("g[data-a]"))g.classList.toggle("on",g.dataset.a===best);ms.innerHTML=S[best]})}`;
