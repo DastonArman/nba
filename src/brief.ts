@@ -232,16 +232,25 @@ async function write(env: Env, L: League, plan: Plan, day: string, now: Date, sp
 }
 
 /** Monday's look back (src/briefweek.ts), or null when the week has too little for it. Without an answer from the model its rows keep the rules' own words. */
-export async function lookBack(env: Env, day: string, now: Date, asOf: string, spent: Spent): Promise<{ brief: Brief; notes: string[] } | null> {
+export async function lookBack(env: Env, day: string, now: Date, asOf: string, spent: Spent, /** filled with what was asked and answered */ seen?: object): Promise<{ brief: Brief; notes: string[] } | null> {
   const f = await weekFacts(env, day, now).catch(caught("the week's look back")); if (!f || !weekPage(f, [], new Map(), asOf)) return null;
   const asked = await askedOf(env, f), said = asked.length ? await ask(env, WEEK_SYSTEM, promptOf(asked), spent).then(readSaid, (e) => { console.warn("the week's look back has no written lines:", e); return new Map(); }) : new Map();
+  if (seen) Object.assign(seen, { asked, said: [...said] });
   return weekPage(f, asked, said, asOf);
+}
+/** A past week looked back at again, to read what the writer makes of it: `jobs_settings` `brief_week_try` holds the days still to do ("2026-12-21 2026-12-28"), one each five minutes and one call each. The answer goes to `kb_report` key `week:try:DAY`, never to the page. */
+async function tryWeek(env: Env, days: string): Promise<void> {
+  const [day, ...rest] = days.split(/\s+/).filter(Boolean); await env.DB.prepare("UPDATE jobs_settings SET value = ? WHERE key = 'brief_week_try'").bind(rest.join(" ")).run(); // off the list first, so no day is ever paid for twice
+  if (!/^\d{4}-\d\d-\d\d$/.test(day ?? "")) return;
+  const spent = new Spent(), seen = {}, got = await lookBack(env, day, new Date(`${day}T11:40:00Z`), day, spent, seen).catch((e) => ({ error: String(e) }));
+  await env.DB.prepare("INSERT OR REPLACE INTO kb_report (key, value) VALUES (?, ?)").bind(`week:try:${day}`, JSON.stringify({ usd: spent.usd, got, ...seen })).run();
 }
 
 /** Cron hook. The stats refresh ends about 5:30 AM ET; the brief is meant to be up by 7. */
 export const START = 6 * 60 + 35, STATS_WAIT = 8 * 60 + 30, END = 11 * 60, RETRY_S = 600;
 export async function briefTick(env: Env, now = new Date()): Promise<void> {
-  const { day, min } = et(now); if (min < START || min >= END || min % 5) return;
+  const { day, min } = et(now); if (min % 5) return;
+  if (min < START || min >= END) { const again = await getSetting(env, "brief_week_try"); return /^\d{4}-/.test(again) ? tryWeek(env, again) : undefined; }
   if ((await getSetting(env, "brief")) !== "on") return;
   await env.DB.prepare(DDL).run(); await env.DB.prepare(OFF_DDL).run(); // one monthly limit covers both briefs
   const t = Math.floor(now.getTime() / 1000), have = await env.DB.prepare("SELECT status, plan, usd FROM briefs WHERE day = ?").bind(day).first<Row>();

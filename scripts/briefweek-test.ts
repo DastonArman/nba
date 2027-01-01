@@ -84,6 +84,10 @@ const SAID = { lines: [
   k.exec("DELETE FROM briefs"); k.prepare("INSERT INTO jobs_settings VALUES ('brief_week','on')").run(); answer = { lines: [] };
   await briefTick(env, mon); const m = day("2026-12-28"), mb = m?.brief && JSON.parse(m.brief); ok(m?.status === "ok" && m.plan === null && m.cutoff === null && mb.week.from === "2026-12-21" && mb.headline === "The Heat have a real problem. The Suns had bad luck.", "switched on, it looks back, and leaves no window for Tuesday to miss", [m?.status, m?.error, mb?.headline]);
   ok((await (await briefPage(env, "2026-12-28", mon)).text()).includes("Who was for real?"), "its page");
+  // a past week tried again in the evening: one call, kept away from the page, and never asked twice
+  { const before = k.prepare("SELECT COUNT(*) n FROM briefs").get() as any, at = new Date("2026-12-30T03:40:00Z"); k.prepare("INSERT INTO jobs_settings VALUES ('brief_week_try','2026-12-28')").run(); answer = { lines: [] }; await briefTick(env, at); await briefTick(env, new Date("2026-12-30T03:45:00Z"));
+    const r = k.prepare("SELECT value FROM kb_report WHERE key = 'week:try:2026-12-28'").get() as any, v = r && JSON.parse(r.value), left = (k.prepare("SELECT value FROM jobs_settings WHERE key = 'brief_week_try'").get() as any).value;
+    ok(v?.got?.brief?.week?.from === "2026-12-21" && Array.isArray(v.asked) && left === "" && (k.prepare("SELECT COUNT(*) n FROM briefs").get() as any).n === before.n, "a try is saved on its own and leaves the list", [v && Object.keys(v), left]); }
   answer = { leads: [], also: [] }; await briefTick(env, new Date("2026-12-29T13:35:00Z")); ok(day("2026-12-29")?.status === "empty" && day("2026-12-29").plan, "Tuesday is a usual day");
 
   const i = process.argv.indexOf("--html"); if (i > 0) { const dir = process.argv[i + 1]; fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(`${dir}/week.json`, JSON.stringify(b)); fs.writeFileSync(`${dir}/week.html`, await (await (async () => { k.prepare("UPDATE briefs SET brief = ? WHERE day = '2026-12-28'").run(JSON.stringify(b)); return briefPage(env, "2026-12-28", mon); })()).text()); }
