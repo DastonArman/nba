@@ -21,7 +21,7 @@ const t0 = (h: string) => /id="ws"[\s\S]*?<\/div>/.exec(h)![0].match(/<button/g)
   const r = changedOf(men, rates), titles = r.stories.map((s) => s.title);
   ok(titles.join("|") === "Scottie Barnes scores like a star now|Cooper Flagg runs a lot more of the offense|Jaylen Brown has a smaller role|Bones Hyland scores a lot more|Alperen Sengun sets up more teammates|Joel Embiid scores a lot less", "six stories, six men", titles);
   ok(r.stories[0].was === 20 && r.stories[0].now === 30 && r.stories[0].place === 6, "Barnes: 20 to 30, sixth in the league", r.stories[0]);
-  ok(under(r.stories[2]) === "Part of 38% of his team’s plays when he’s on the floor, 55% last season with the Celtics" && under(r.stories[3]) === "26 points per 75 possessions, 18 last season", "the line under a title says what the number is, and an old team", [under(r.stories[2]), under(r.stories[3])]);
+  ok(under(r.stories[2]) === "Part of 38% of his team’s plays when he’s on the floor, 55% last season with the Celtics" && under(r.stories[3]) === "26 points in 36 minutes, 18 last season", "the line under a title says what the number is, and an old team", [under(r.stories[2]), under(r.stories[3])]);
   ok(r.all.pts.length === men.length && r.all.pts.every(([i, a, b, s]) => (s === 1) === isShift(men[i], "pts") && a === Math.round(men[i].was.pts[0]) && b === Math.round(men[i].now.pts[0])), "the table has everyone, gray below the luck line");
   ok(r.all.load.every(([, a, b], j, l) => !j || Math.abs(b - a) <= Math.abs(l[j - 1][2] - l[j - 1][1])), "biggest change first, up or down");
   { // TS%: a star's line is lower than a man's who hardly shoots, and it never makes a story

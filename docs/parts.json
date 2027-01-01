@@ -2570,9 +2570,14 @@
    "kind": "page",
    "state": "meets",
    "checked": "2026-12-31",
-   "proof": "The tiles (Dec 29) are drawn and checked at 390 and 320 px, not yet seen live. The four team rankings are live since Dec 28 (looked at on the live page). The players table is new and not yet seen live. Drawn from the real rankings through Dec 27 and about 220 real players at 390 and 320 px: nothing cut off, the map's letters cover no other letters or dots, 272 taps moved nothing, moving between pages keeps its place. Not yet looked at on the live site or a real phone. Dec 30, from his recording: the Stats box has a cross, keeps its words on the way back and is empty when the tab is opened; a place past 200 stays on one line. Dec 30, drawn at 390 px: the notes under the map, the lists and Best players are one line each, the rest on a tap. Dec 30, drawn at 390 and 320 px with that night's real numbers: Points is now Adj. net rating with a tap that explains it, and the overall place stands beside offense and defense. Dec 30, Best players opens with four stories (his pick), drawn at 390 and 320 px with real players of Dec 29, nothing cut off. Dec 31, the tiles are color posters with one star each, drawn at 390 and 320 px with that night's real names, nothing cut off; not yet seen live. Dec 31, held up against docs/standard.md: the first two screens drawn at 390 px and looked at by a thread that did not build it. Dec 31, opens with a poster and four stories by rules (his pick \"1. Poster and faces\"), drawn at 390 px on that day's real numbers; live the same day. Dec 31: the large story of Best players shows its numbers as two lines like the five newer pages (his card \"Yes, and match 5 more\"), drawn at 390 and 320 px on that day’s real numbers and read by a fresh reader.",
+   "proof": "The tiles (Dec 29) are drawn and checked at 390 and 320 px, not yet seen live. The four team rankings are live since Dec 28 (looked at on the live page). The players table is new and not yet seen live. Drawn from the real rankings through Dec 27 and about 220 real players at 390 and 320 px: nothing cut off, the map's letters cover no other letters or dots, 272 taps moved nothing, moving between pages keeps its place. Not yet looked at on the live site or a real phone. Dec 30, from his recording: the Stats box has a cross, keeps its words on the way back and is empty when the tab is opened; a place past 200 stays on one line. Dec 30, drawn at 390 px: the notes under the map, the lists and Best players are one line each, the rest on a tap. Dec 30, drawn at 390 and 320 px with that night's real numbers: Points is now Adj. net rating with a tap that explains it, and the overall place stands beside offense and defense. Dec 30, Best players opens with four stories (his pick), drawn at 390 and 320 px with real players of Dec 29, nothing cut off. Dec 31, the tiles are color posters with one star each, drawn at 390 and 320 px with that night's real names, nothing cut off; not yet seen live. Dec 31, held up against docs/standard.md: the first two screens drawn at 390 px and looked at by a thread that did not build it. Dec 31, opens with a poster and four stories by rules (his pick \"1. Poster and faces\"), drawn at 390 px on that day's real numbers; live the same day. Dec 31: the large story of Best players shows its numbers as two lines like the five newer pages (his card \"Yes, and match 5 more\"), drawn at 390 and 320 px on that day’s real numbers and read by a fresh reader. Jan 1 2027: headings part the list into levels (Contenders, Playoff level, Play-in level, Bottom of the league), drawn at 390 px in all its views; his card is open.",
    "bar": 3,
    "estimates": [
+   {
+    "what": "Where a team stops being a contender: the top 8, because all 26 champions since 2000-01 ranked there by net rating. Playoff level (#16) and Play-in level (#22) are round numbers from how many teams get in, not measured",
+    "since": "2027-01-01",
+    "ends": "The two lower lines measured against which teams made the playoffs"
+   },
     {
      "what": "A rating is good to about 2 points either way. The page calls a run of teams close when no neighbor is 0.8 points ahead, a cutoff set by eye on Dec 26",
      "since": "2026-12-27",
@@ -2588,6 +2593,7 @@
    "files": [
     "src/rankings.ts",
     "src/ranklists.ts",
+    "src/teamlevels.ts",
     "src/statspage.ts",
     "src/listfind.ts",
     "src/teamlogo.ts",
