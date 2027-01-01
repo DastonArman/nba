@@ -38,13 +38,14 @@
      "about": "the cards, after he picked the gray one"
     }
    ],
-   "next": "A card for each kind of search and the icons, from his picks. Then finding by meaning, and one day one box with Ask.",
+   "next": "See it on his iPhone: how fast it opens, and the keyboard. Then a card for Coach of the Year, which has no face yet, and one day one box with Ask.",
    "files": [
     "src/search.ts",
     "src/searchicons.ts"
    ],
    "pages": [
-    "/search"
+    "/search",
+    "/api/live/scores"
    ],
    "tests": [
     "scripts/search-test.ts"

@@ -139,7 +139,7 @@ const drawn=(text,last=[])=>{const r=found(text);if(!r){const l=last.map(h=>by.g
 const f=r.tops[0],one=r.tops.length===1;if(!f&&!r.news.length&&!r.rest.length)return'<p class="sub">No player, team or page called “'+E(text.trim())+"”.</p>"+ask(text);let own="",news=head(f?f.y==="p"?"New about him":"News":"",list(r.news))||list(r.news);
 if(f&&f.y==="t"&&one){const men=P.filter(p=>T[p.t]===f),bad=men.filter(p=>p.hurt).slice(0,5);own=head("Hurt",list(bad,true))+news+head(bad.length?"Rest of the team":"The team",list(men.filter(p=>!p.hurt).slice(0,6),true));news=""}
 if(f&&f.h==="/hurt")own=head("The biggest names",list(P.filter(p=>p.hurt&&!/^Rest\b/.test(p.hurt.line)).slice(0,8)));
-if(f&&f.y==="p"&&one){own=news+(f.r&&r.rest.filter(x=>x.y!=="c"&&x.y!=="g").length<3/* more than that: still typing */?head("On his page",row(f.h+"#trends",icon("trend"),"Trends","","His career and this season’s games",keep(f))+row(f.h+"#shots",icon("shots"),"Where he shoots from","","Spots and how well",keep(f))):"");news=""}
+if(f&&f.y==="p"&&one){own=news+(f.r&&r.rest.filter(x=>x.y!=="c"&&x.y!=="g").length<3/* more than that: still typing */?head("On his page",row(f.h+"#trends",icon("trend"),"Trends","","His career and this season’s games",keep(f))+row(f.h+"#where",icon("shots"),"Where he shoots from","","Spots and how well",keep(f))):"");news=""}
 if(f&&f.lead&&one)own=line(G.find(x=>x.h==="/stats/awards"));
 const rest=r.rest.filter(x=>!(f&&f.lead&&x.h==="/stats/awards")).slice(0,f&&f.y==="t"?2:7);return(one?top(f):f?both(r.tops):"")+own+(own&&rest.length?head(f.y==="p"?"Other matches":"More",list(rest)):list(rest))+news+ask(text)};
 // what the shows said comes a moment later, so it goes under everything and nothing moves
