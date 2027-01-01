@@ -166,7 +166,8 @@ if(want==="back"||want==="game"){const man=tops.every(x=>D.players.includes(x));
 // "ad trade": the story that is about exactly this
 if(want==="news"&&tops.length===1){const s=D.news.find(x=>/^\/trade\//.test(x.h)&&asked.ws.some(w=>/^trad/.test(w))&&x.who.includes(tops[0].n));if(s){push(tops);tops=[s]}else if(told.length===1){push(tops);tops=[...told]}}}
 // not sure: everyone it could be, the best known first. A word nothing explains keeps every name below what fits the whole text
-const near=names.map(p=>none.length?{...p,l:p.l.filter(c=>c.s>.78)}:p).flatMap((p,i)=>p.l.slice(0,names.length>1?3:8).map((c,j)=>[c,i,j])).sort((a,b)=>names.length>1?a[2]-b[2]||(b[0].how==="l"&&b[0].s>.9)-(a[0].how==="l"&&a[0].s>.9)||a[1]-b[1]:0).map(c=>c[0].e.x);
+// beside a name as it is written, one that only looks like it is noise: "cade" isn't Wade
+const near=names.map(p=>none.length||p.l[0].s>=.97?{...p,l:p.l.filter(c=>c.s>.78||c.how==="f"&&c.s>.73)}:p).flatMap((p,i)=>p.l.slice(0,names.length>1?3:8).map((c,j)=>[c,i,j])).sort((a,b)=>names.length>1?a[2]-b[2]||(b[0].how==="l"&&b[0].s>.9)-(a[0].how==="l"&&a[0].s>.9)||a[1]-b[1]:0).map(c=>c[0].e.x);
 const f=tops[0];if(!sure&&told.length)push(told);if(!sure&&(from||told2>1))push(men);if(!sure&&G.length&&(none.length||!names.length)&&!(from||told2>1))push(G.slice(0,4).map(g=>g.x));if(!(sure&&f===exact))push(near);if(sure&&f===exact)push(near.filter(x=>names.some(p=>p.l.some(c=>c.e.x===x&&c.s>.9))));if(!sure)push(men);push(G.slice(0,3).map(g=>g.x));
 const about=x=>tops.some(t=>t===x||D.players.includes(t)?x.who.includes(t.n):D.teams.includes(t)&&D.teams[x.t]===t),news=(sure?D.news.filter(x=>!tops.includes(x)&&about(x)):told.filter(x=>!rest.includes(x))).slice(0,3);
 return{tops,sure,want:sure?want:"",rest,news}};
