@@ -160,15 +160,18 @@ export function injuryNote(today: Today | null, now: number): string {
   return !today || !Object.keys(today.stars).length ? `<p class="none">No injury news yet, so no stars shown.</p>` : now - at > 3 * 3600_000 ? `<p class="none">Injury news is from ${new Date(at).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: NY })}.</p>` : "";
 }
 
-/** The ball and the name under it, on home and on an earlier night. */
-export const MARK_CSS = `.tap{display:flex;margin-right:-9px}.tap button,.tap>span{position:relative;width:52px;height:56px;padding:0 0 14px;display:grid;place-items:center}.tap i{display:grid;place-items:center;width:36px;height:36px}.mb{display:block}.tap :not(.hit)>i circle{fill:#fff;stroke:#8b94a3;stroke-width:6}.tap :not(.hit)>i path{stroke:#8b94a3}
-.tap em{position:absolute;right:9px;bottom:1px;font-style:normal;font-size:14px;line-height:16px;font-weight:600;letter-spacing:-.03em;color:var(--fg);white-space:nowrap}`;
+/**
+ * The ball and the name under it, on home and on an earlier night. IT STANDS HALFWAY BETWEEN THE TWO TEAMS (Daston, Dec 31 2026: "isn't centered and is looking a little lost given all the played circles, we shouldn't let this decay it's really key").
+ * `.tap` is exactly as tall as the two team lines, so the ball follows when those change; in a big row it stands beside the clock. scripts/look-check.mjs measures both. `--b` = how large it is.
+ */
+export const MARK_CSS = `.tap{--b:27px;position:absolute;right:-9px;width:56px;height:calc(2*var(--f) + 16px)}.tap button,.tap>span{position:relative;width:100%;height:100%;padding:0 9px 0 0;display:grid;place-items:center end}.tap i,.tap .mb{display:block;width:var(--b);height:var(--b)}.tap :not(.hit)>i circle{fill:#fff;stroke:#8b94a3;stroke-width:6}.tap :not(.hit)>i path{stroke:#8b94a3}
+.tap em{position:absolute;right:9px;top:calc(50% + var(--b)/2);font-style:normal;font-size:14px;line-height:16px;font-weight:600;letter-spacing:-.03em;color:var(--fg);white-space:nowrap}`;
 /** A team's line with its stars' faces beside it, on home and on an earlier night. `--f` = a face: 34px, a little less where four of them and the ball leave no room for that. */
-export const DUO_CSS = `.duo{display:block;--f:min(34px,calc((100vw - 234px)/4))}.pt{display:flex;align-items:center;min-height:calc(var(--f) + 8px)}.pt .w{flex:none;width:126px;font-size:16px;gap:6px}.pt .w small{font-size:14px}.ps{flex:1;min-width:0;display:flex;gap:6px;margin-left:10px}
+export const DUO_CSS = `.duo,.ongame,.dm{display:block;--f:min(34px,calc((100vw - 234px)/4))}.dm{position:relative}.dm>.tap{top:0}.dm:has(>.tap) .pt{padding-right:44px}.pt{display:flex;align-items:center;min-height:calc(var(--f) + 8px)}.pt .w{flex:none;width:126px;font-size:16px;gap:6px}.pt .w small{font-size:14px}.ps{flex:1;min-width:0;display:flex;gap:6px;margin-left:10px}
 .fc{position:relative;display:block;width:var(--f);height:var(--f);text-decoration:none;font-style:normal}.fc svg{display:block;width:100%;height:100%}.fc u{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 :is(s,.no).fc svg{filter:grayscale(1);opacity:.5}s.fc:after{content:"";position:absolute;left:6%;right:6%;top:calc(50% - 1px);height:2px;border-radius:2px;background:#4a5362;transform:rotate(-45deg)}
 i.fc:after{content:"?";position:absolute;right:-3px;bottom:-2px;width:16px;height:16px;border-radius:50%;background:#fff;box-shadow:0 0 0 1px var(--line);font-size:14px;line-height:16px;font-weight:700;text-align:center;color:var(--fg)}
-@media(max-width:350px){.duo{--f:22px}.ps{gap:4px;margin-left:6px}}`;
+@media(max-width:350px){.duo,.ongame,.dm{--f:22px}.ps{gap:4px;margin-left:6px}}`;
 export const LIST_CSS = `#live:has([data-begun])~.last{display:none}.lnh{font-size:28px;letter-spacing:-.03em;margin:44px 0 2px}
 ${MARK_CSS}${DUO_CSS}.tap button{min-height:0;background:none;color:var(--mut);border-radius:12px}
 .fin .tap button:not(.hit,.was){visibility:hidden}
@@ -176,11 +179,11 @@ ${MARK_CSS}${DUO_CSS}.tap button{min-height:0;background:none;color:var(--mut);b
 .yp{position:fixed;left:0;right:0;bottom:calc(var(--dock) + env(safe-area-inset-bottom));z-index:4;margin:0;padding:11px 18px;background:#fff;border-top:1px solid var(--line);font-size:16px;line-height:1.4;font-weight:600}.yp:empty{display:none}
 /* every heading sits on the line Watch has, with or without Lion (Daston, Dec 29 2026: "I don't like lack of horizontal line separating visually like the main Lion one for Watch") */
 #days h2.gh:not(.lh>*,.bf>*){min-height:0;margin:30px 0 8px;padding-bottom:3px;line-height:1.5;border-bottom:1.9px solid var(--fg)}
-.ongame{position:relative;border-top:1px solid var(--line)}.gh+.ongame,.lh+.ongame{border-top-color:transparent}/* never 0: a row must not change height as it moves */.ongame .tap{position:absolute;right:0;top:14px}.wc{padding:10px 0 11px}
+.ongame{position:relative;border-top:1px solid var(--line)}.gh+.ongame,.lh+.ongame{border-top-color:transparent}/* never 0: a row must not change height as it moves */.ongame .tap{bottom:11px}.wc{padding:10px 0 11px}
 /* the clock in black, then what stands out and the channel in gray with a dot before each (his pick "1. Dots", Dec 31 2026, after "The line of text starting with End seems cramped and not clearly separated"); a channel never breaks in two */
-.tl{display:block;margin-bottom:6px;font-size:14px;line-height:1.4;color:var(--mut)}.tl :is(b,time){font-weight:700;color:var(--fg)}.tl em{font-style:normal;color:var(--body)}.tl .ch{display:inline-block;white-space:nowrap}.tl :is(em,.ch):before{content:"·";margin:0 5px 0 2px;font-weight:700;color:var(--mut)}:is(.vt,.vm) .tl{padding-right:52px}:is(.vt,.vm) .wc .pt{padding-right:44px}
+.tl{display:block;margin-bottom:6px;font-size:14px;line-height:1.4;color:var(--mut)}.tl :is(b,time){font-weight:700;color:var(--fg)}.tl em{font-style:normal;color:var(--body)}.tl .ch{display:inline-block;white-space:nowrap}.tl :is(em,.ch):before{content:"·";margin:0 5px 0 2px;font-weight:700;color:var(--mut)}:is(.vt,.vm) .wc .pt{padding-right:44px}
 .ln{display:none}.big .ln{display:block;margin-top:6px;font-size:16px;line-height:1.35;color:var(--body);text-wrap:pretty}.big .cl{display:none}
-.ongame.big .duo{--f:40px}.ongame.big .duo .pt{display:block;padding-right:0}.ongame.big .duo .w{width:100%;font-size:22px;gap:8px}.big .w strong{font-size:36px;letter-spacing:-.04em;line-height:1.15}.big .ps{gap:8px;margin:2px 0 10px 17px}.big .tl{margin-bottom:12px;font-size:16px}.ongame.big .tap{top:1px}
+.ongame.big .duo{--f:40px}.ongame.big .duo .pt{display:block;padding-right:0}.ongame.big .duo .w{width:100%;font-size:22px;gap:8px}.big .w strong{font-size:36px;letter-spacing:-.04em;line-height:1.15}.big .ps{gap:8px;margin:2px 0 10px 17px}.big .tl{margin-bottom:12px;font-size:16px}.ongame.big .tap{top:0;bottom:auto;height:42px}.big:is(.vt,.vm) .tl{padding-right:52px}.big:has(.tap em:not(:empty)) .tl{padding-right:100px}.ongame.big .tap em{right:calc(15px + var(--b));top:50%;transform:translateY(-50%)}
 [data-state]:not([data-begun]) .tl time{font-size:16px}.far time:after{content:" ET"}
 .none{margin:18px 0 0;font-size:16px;color:var(--body)}`;
 
