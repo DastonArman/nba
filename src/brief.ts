@@ -12,6 +12,7 @@ import type { Lion } from "./newsfront";
 import { coverTick, DAILY, lionCss, lionPoster, type Cover } from "./dailylion";
 import { sentWindow } from "./kbtools";
 import { noReaders } from "./answerwriter";
+import { askedOf, isMonday, promptOf, readSaid, renderWeek, WEEK_CSS, WEEK_SYSTEM, weekFacts, weekPage, type WeekPage } from "./briefweek";
 import { costOf, readChat, WRITERS } from "./writers";
 import { caught } from "./log";
 import { checkBrief, hurtInLead, injuryNote, mainGraph, missed, sideText, tidy, type Draft, type Graph, type LeadWho, type Line, type Ref } from "./briefcheck";
@@ -195,7 +196,7 @@ function draftOf(j: any): Draft {
 }
 
 /* ---------- storage ---------- */
-export interface Brief { headline: string; call: string; rows: Line[]; graph: Graph | null; also: Line[]; trade: Line | null; quietFrom: string | null; sources: Source[]; asOf: string; /** whose poster it opens with, added after it is written (src/dailylion.ts) */ cover?: Cover }
+export interface Brief { headline: string; call: string; rows: Line[]; graph: Graph | null; also: Line[]; trade: Line | null; quietFrom: string | null; sources: Source[]; asOf: string; /** whose poster it opens with, added after it is written (src/dailylion.ts) */ cover?: Cover; /** Monday's look back at the week (src/briefweek.ts), in place of the rows */ week?: WeekPage }
 const DDL = "CREATE TABLE IF NOT EXISTS briefs (day TEXT PRIMARY KEY, status TEXT NOT NULL, at INTEGER NOT NULL, attempts INTEGER NOT NULL DEFAULT 0, usd REAL NOT NULL DEFAULT 0, cutoff TEXT, plan TEXT, draft TEXT, brief TEXT, error TEXT)";
 interface Row { day: string; status: string; at: number; attempts: number; usd: number; cutoff: string | null; plan: string | null; brief: string | null; /** the off-court page only */ stories?: string | null }
 export const et = (d: Date) => { const p = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(d).map((x) => [x.type, x.value])); return { day: `${p.year}-${p.month}-${p.day}`, min: +p.hour * 60 + +p.minute }; };
@@ -230,6 +231,13 @@ async function write(env: Env, L: League, plan: Plan, day: string, now: Date, sp
   return { draft: d, notes: bad.map((p) => `${p.where}: ${p.why}`), brief: { headline: t.headline, call: t.call, rows, graph, also: plan.quiet ? [] : t.also, trade: plan.quiet ? null : t.trade, quietFrom: plan.quiet ? plan.lead!.day : null, sources, asOf: L.asOf } };
 }
 
+/** Monday's look back (src/briefweek.ts), or null when the week has too little for it. Without an answer from the model its rows keep the rules' own words. */
+export async function lookBack(env: Env, day: string, now: Date, asOf: string, spent: Spent): Promise<{ brief: Brief; notes: string[] } | null> {
+  const f = await weekFacts(env, day, now).catch(caught("the week's look back")); if (!f || !weekPage(f, [], new Map(), asOf)) return null;
+  const asked = await askedOf(env, f), said = asked.length ? await ask(env, WEEK_SYSTEM, promptOf(asked), spent).then(readSaid, (e) => { console.warn("the week's look back has no written lines:", e); return new Map(); }) : new Map();
+  return weekPage(f, asked, said, asOf);
+}
+
 /** Cron hook. The stats refresh ends about 5:30 AM ET; the brief is meant to be up by 7. */
 export const START = 6 * 60 + 35, STATS_WAIT = 8 * 60 + 30, END = 11 * 60, RETRY_S = 600;
 export async function briefTick(env: Env, now = new Date()): Promise<void> {
@@ -249,7 +257,8 @@ export async function briefTick(env: Env, now = new Date()): Promise<void> {
   if (!got.meta.changes) return;
   const spent = new Spent(), save = (sql: string, ...b: unknown[]) => env.DB.prepare(`UPDATE briefs SET usd = MAX(0, usd - ? + ?), ${sql} WHERE day = ?`).bind(hold, spent.usd, ...b, day).run();
   try {
-    const L = await leagueOf(env, now);
+    const L = await leagueOf(env, now), look = isMonday(day) && !have?.plan && (await getSetting(env, "brief_week")) === "on" ? await lookBack(env, day, now, L.asOf, spent) : null;
+    if (look) { await save("status = 'ok', brief = ?, error = ?", JSON.stringify(look.brief), look.notes.length ? look.notes.join(" | ").slice(0, 1500) : null); return; } // no plan and no cutoff, so Tuesday chooses from both days
     let plan = have?.plan ? (JSON.parse(have.plan) as Plan) : null;
     if (!plan) {
       const from = Math.min(now.getTime() - DAY_MS, Math.max(now.getTime() - 2 * DAY_MS, Date.parse(last?.cutoff ?? "") || Infinity)); // no gap after a late or missed day
@@ -287,6 +296,7 @@ ${also.length ? `<h2>Also happened</h2>${sides(also)}` : ""}
 }
 /** Its poster, then the reasons, the chart and the smaller ideas. */
 export function renderBrief(b: Brief, day: string, note = ""): string {
+  if (b.week) return `${renderWeek(b, b.week, note)}<details class="bd"><summary>Sources</summary><p>${b.sources.map((s) => `${typo(s.show)}, ${shortDay(s.date)}`).join(". ")}${b.sources.length ? ". " : ""}Scores and box scores: ESPN, through ${shortDay(b.week.to)}. Shooting luck: our estimate.</p></details></div>`;
   return `${lionPoster(b.cover, longDay(day), typo(b.headline), "/news")}<div class="brief">${note}${called(b)}${sides(b.rows)}
 ${b.graph ? `<p class="bg">${typo(b.graph.title)}</p><p class="bs">${b.graph.shots ? shotNote(b.graph.sub) : typo(b.graph.sub)}</p>${b.graph.strip ? leagueStrip(b.graph.strip) : b.graph.shots ? shotChart(b.graph.shots) : `<div class="bv">${b.graph.svg}</div>`}` : ""}
 ${ideas(b).length ? `<h2>${ideas(b).length > 1 ? "Smaller ideas" : "One smaller idea"}</h2>${sides(ideas(b))}` : ""}
@@ -311,7 +321,7 @@ export async function briefPage(env: Env, day: string | undefined, now = new Dat
   const one = day ? rows.find((r) => r.day === day) ?? (await load(env, "SELECT day, brief FROM briefs WHERE status = 'ok' AND day = ?", day))[0] : rows[0];
   if (!one) return emptyPage(DAILY, `${nav("news")}${back("/news", "News")}<h1>${day ? `No ${DAILY.slice(4)} for that day` : `No ${DAILY.slice(4)} yet`}</h1><p class="sub">A new one comes each morning around 7 AM ET.</p>`, 200);
   const old = !day && one.day !== today.day ? `<p class="bq">${today.min < 9 * 60 ? "Today’s isn’t ready yet." : "There is none today."} This is the latest one.</p>` : "", b = JSON.parse(one.brief!) as Brief;
-  return page(`${DAILY}, ${longDay(one.day)}`, `${nav("news")}${renderBrief(b, one.day, old)}<div class="brief">${others(rows, one.day, "/brief/", day)}</div>`, { css: BRIEF_CSS + lionCss(b.cover) + STRIP_CSS + SHOT_CSS + TOUCH_CSS, link: `${DAILY}: ${b.headline}`, script: b.graph?.strip || b.graph?.shots ? `${CHART_JS}touchCharts(document)` : undefined });
+  return page(`${DAILY}, ${longDay(one.day)}`, `${nav("news")}${renderBrief(b, one.day, old)}<div class="brief">${others(rows, one.day, "/brief/", day)}</div>`, { css: BRIEF_CSS + (b.week ? WEEK_CSS : "") + lionCss(b.cover) + STRIP_CSS + SHOT_CSS + TOUCH_CSS, link: `${DAILY}: ${b.headline}`, script: b.graph?.strip || b.graph?.shots ? `${CHART_JS}touchCharts(document)` : undefined });
 }
 /** The clock for someone reading. Until the hour the next brief is written it is still the evening before (min runs past 1440), so nothing turns at midnight (Daston, Dec 29 2026: "we night owls lol"). */
 const readerNow = (now: Date) => { const n = et(now); return n.min < START ? { day: new Date(Date.parse(`${n.day}T12:00:00Z`) - 86400_000).toISOString().slice(0, 10), min: n.min + 1440 } : n; };

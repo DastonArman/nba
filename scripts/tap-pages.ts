@@ -4,6 +4,7 @@ import * as fs from "fs";
 import { gunzipSync } from "node:zlib";
 import { DatabaseSync } from "node:sqlite";
 import { renderBrief, BRIEF_CSS } from "../src/brief";
+import { WEEK_CSS } from "../src/briefweek";
 import { appFile, iconPath } from "../src/appicon";
 import { accountPages } from "./account-pages";
 import { dressOf, drawDress, type Cast } from "../src/answertop";
@@ -151,6 +152,7 @@ const line = (tag: string) => ({ tag, bold: "One thing to know", rest: words, co
     halftime: game(HALF.g, "", "", "", HALF.men),
     gone: emptyPage("Not found", `${nav("none")}<h1>There’s no page here</h1>${goRows(["/", "Tonight’s games"], ["/ask", "Ask a question"])}`),
     ask: askPage({ id: "daston", name: "Daston", team: "" }, budget, true, startFrom(askFixture()), [{ qid: 3, question: "Why did the rockets lose today" }, { qid: 2, question: "why did the rockets lose today?" }, { qid: 1, question: "how have the rockets changed this season?" }]), answer: questionPage([run], budget, "Daston"), answerlong: questionPage([answered("How have the Rockets changed this season?", LONG, TREND)], { ...budget, follow: true, haiku_ok: true }, "Daston"), answerrank: questionPage([answered("Who is best sophomore", RANK, rows([["Cooper Flagg", 4.1], ["Cedric Coward", 1.9], ["Dylan Harper", 1.2], ["VJ Edgecombe", 0.6]]))], { ...budget, follow: true, haiku_ok: true }, "Daston"), history: historyPage([{ qid: 1, user_id: "daston", question: "Who are the best three-point shooters off the dribble this season, and who is open the most?", at: 1798300000, model: "terra", status: "ok", snip: "**Curry, by a distance.** Shows agree on him first.\n\n1. **Stephen Curry** makes more of them than anyone\n2. The next name is much closer to the pack, and Coope" }, { qid: 2, user_id: "deanna", question: "Why did the Rockets lose?", at: 1798290000, model: "terra", status: "ok", snip: "They missed open threes." }, { qid: 3, user_id: "daston", question: "Is Flagg an All-Star?", at: 1798280000, model: "terra", status: "running", snip: null }], "", null),
+    briefweek: page("The Daily Lion", `${nav("news")}${renderBrief(JSON.parse(fs.readFileSync("scripts/fixtures/briefweek-page.json", "utf8")), "2026-12-31")}`, { css: BRIEF_CSS + WEEK_CSS + lionCss({ pid: 270, team: "14" }) }),
     brief: page("Brief", `${nav("news")}${renderBrief({ cover: { pid: 183, team: "10" }, headline: "One idea", call: words, rows: [line("Why")], graph: { title: "Bane on threes", sub: shotSub("2026-12-26"), shots: JSON.parse(fs.readFileSync("scripts/fixtures/shot-maps-dec26.json", "utf8"))[0].map }, also: [line("Also")], trade: null, quietFrom: null, sources: [{ show: "A Show", date: "2026-12-20" }] as any, asOf: "2026-12-22" }, "2026-12-23")}`, { css: BRIEF_CSS + lionCss({ pid: 183, team: "10" }) + STRIP_CSS + SHOT_CSS }),
   };
   { const x = JSON.parse(fs.readFileSync("scripts/fixtures/stories-dec28.json", "utf8")), all = { ...duos, pairs: [...duos.pairs, ...x.pairs], help: [...duos.help, ...x.help] }; pages.with = withHtml({ v: 3, sig: "", season: duos.season, through: duos.through, ...storiesOf(all, x.rates, x.cuts) }); }

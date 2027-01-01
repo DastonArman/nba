@@ -776,6 +776,21 @@
    "tests": ["scripts/brief-test.ts"]
   },
   {
+   "id": "brief-week",
+   "name": "Monday's look back at the week",
+   "kind": "answer",
+   "state": "meets",
+   "checked": "2026-12-31",
+   "bar": 1,
+   "proof": "Every line of all ten weeks of the season read; the page for Dec 24 to 30 looked at with real games and takes at 390 and 320 px; read cold by a fresh reader, who found the caption, a bare 0 and a cut date, all fixed. The model's own lines have not been seen: the ones in the pictures were written by hand from the same takes.",
+   "estimate": "The margin without shooting luck is our own estimate, and it is about one week. What it says about the next ten games is in the file's comment.",
+   "daston": [{"day": "2026-12-31", "words": "1. One poster, then rows (card)", "about": "the look, over four posters and one table"}],
+   "next": "Read the first real one, Monday Jan 4 2027, line by line against its takes.",
+   "files": ["src/briefweek.ts"],
+   "pages": ["/brief"],
+   "tests": ["scripts/briefweek-test.ts"]
+  },
+  {
    "id": "brief-off",
    "name": "Off-court brief",
    "kind": "answer",
