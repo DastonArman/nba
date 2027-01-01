@@ -42,6 +42,6 @@ ok(reasonOf({ ...teams.find((t) => t.abbr === "LAL")! }) === "They win by 5 poin
 { const h = await recordsHtml(D).text(), b = h.replace(/<(script|style)[\s\S]*?<\/\1>/g, ""); ok((b.match(/<tr>/g) ?? []).length === 31 && !/undefined|NaN/.test(b) && b.includes("teams usually win by 10.") && recordsTile(D)[0].href === "/stats/records" && !recordsTile(null).length, "the page and its tile");
   const none: any = { prepare: () => ({ bind() { return this; }, all: async () => ({ results: [] }), first: async () => null }) }, early = await recordsPage({ DB: none, STATS_DB: none } as any); ok(early.status === 404 && (await early.text()).includes("Starts once every team has played ten games"), "before there are numbers"); }
 const f = process.argv.indexOf("--html");
-if (f > 0) { const font = `data:font/woff2;base64,${Buffer.from(await fontFile().arrayBuffer()).toString("base64")}`; fs.writeFileSync(`${process.argv[f + 1]}/records.html`, (await recordsHtml(D).text()).replaceAll(FONT_PATH, font)); if (process.env.LOOKS) for (const l of ["two", "one", "short"] as const) fs.writeFileSync(`${process.argv[f + 1]}/look-${l}.html`, (await recordsHtml(D, l).text()).replaceAll(FONT_PATH, font)); }
+if (f > 0) { const font = `data:font/woff2;base64,${Buffer.from(await fontFile().arrayBuffer()).toString("base64")}`; fs.writeFileSync(`${process.argv[f + 1]}/records.html`, (await recordsHtml(D).text()).replaceAll(FONT_PATH, font)); }
 console.log(fails ? `${fails} of ${n} failed` : `records: ${n} checks passed`); process.exit(fails ? 1 : 0);
 })();
