@@ -15,12 +15,15 @@ for (const [q, want] of Object.entries({
   Steph: "Stephen Curry", warriors: "Warriors", injuries: "Everyone who’s hurt", cade: "Cade Cunningham", "when is cade back": "Cade Cunningham", "steph and cade": "Stephen Curry, Cade Cunningham", "is steph playing tonight": "Stephen Curry",
   curry: "Stephen Curry", "stephen curry": "Stephen Curry", "lakers injuries": "Lakers", injured: "Everyone who’s hurt", "injury report": "Everyone who’s hurt", hurt: "Everyone who’s hurt",
   jokic: "Nikola Jokić", doncic: "Luka Dončić", sga: "Shai Gilgeous-Alexander", "gilgeous-alexander": "Shai Gilgeous-Alexander", wemby: "Victor Wembanyama", ant: "Anthony Edwards", "de'aaron": "De’Aaron Fox", lebron: "LeBron James",
-  gsw: "Warriors", okc: "Thunder", sixers: "76ers", "golden state": "Warriors", "trail blazers": "Blazers", ny: "Knicks", nets: "Nets", heat: "Heat", magic: "Magic", kings: "Kings", la: "Clippers",
+  gsw: "Warriors", okc: "Thunder", sixers: "76ers", "golden state": "Warriors", "trail blazers": "Blazers", ny: "Knicks", nets: "Nets", heat: "Heat", magic: "Magic", kings: "Kings",
   kerr: "Steve Kerr", "steve kerr": "Steve Kerr", mvp: "MVP", awards: "Awards", rankings: "Team rankings", trades: "What happened", "next stars": "Next stars", "all star": "All-Stars", "tonight's games": "Tonight’s games", coaches: "Coaches",
   // one letter off
   gianis: "Giannis Antetokounmpo", cunnigham: "Cade Cunningham", wariors: "Warriors", jokci: "Nikola Jokić",
 })) { const got = top(q).normalize("NFC"), a = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, ""); ok(a(got) === a(want), `"${q}" should open on ${want}`, got); }
-ok(!top("zzzz") && /Nothing called “zzzz” here/.test(words("zzzz")) && S.drawn("zzzz").includes("/ask#ask=zzzz"), "nobody by that name: says so, and Ask is one tap away");
+ok(!S.found("la").tops.length && ["Clippers", "Lakers"].every((n) => S.found("la").rest.slice(0, 2).some((x: { n: string }) => x.n === n)), "\"la\" is two teams, so both are listed and neither is the answer");
+ok(!top("zzzz") && /No player, team or page called “zzzz”/.test(words("zzzz")) && S.drawn("zzzz").includes("/ask#ask=zzzz"), "nobody by that name: says so, and Ask is one tap away");
+{ const l = (S as unknown as { said: (l: object[]) => string }).said; ok(l([]) === "" && /What the shows said[\s\S]*href="\/item\/5#s9"[\s\S]*<b>Load &lt;management[\s\S]*A show, Dec 17/.test(l([{ n: "Load <management", u: "A show, Dec 17", h: "/item/5#s9" }])), "a part of an episode is a row, and silence draws nothing"); }
+ok(!/No player/.test(S.drawn("serbian center")) && S.drawn("serbian center").includes("Jokić"), "a search that only lists still shows its list");
 ok(!S.drawn('<img src=x onerror="1">').includes("<img src=x"), "what was typed is text, never HTML");
 
 const c = words("steph and cade"); ok(c.includes("Knee. Could play Saturday|Warriors vs Nets, 8:30|"), "Steph: when he may play, and that this is his team's next game", c); ok(c.includes("Knee. Out until at least Jan 9|Will miss tomorrow vs Magic, 7:30|"), "Cade: until when, and the game he misses", c);
@@ -42,6 +45,7 @@ const first = S.drawn(""), again = S.drawn("", ["/player/3975", "/team/gs", "/pl
 ok((S.drawn("s").match(/<image/g) ?? []).length <= 8, "few pictures for each letter: the site stops an address that asks for 100 things in 10 seconds");
 
 (async () => {
+  ok(/id="sh"/.test(await searchHtml(facts).text()) && !/id="sh"/.test(await searchHtml(facts, false).text()), "what the shows said is only asked for by someone signed in");
   const h = await searchHtml(facts).text(), j = jerseysFile(JERSEYS_PATH)!, shapes = JSON.parse(await j.text()); ok(h.length < 330_000, "the page stays small", h.length); ok(facts.players.every((p) => !p.p || shapes[p.p[0]]?.length === 2) && shapes[0].length === 2 && !shapes["-1000000046"], "every drawn man has his jersey's shape in the file, and so does nobody");
   ok(jerseysFile("/f/jerseys-1-1.json") === null && /immutable/.test(j.headers.get("cache-control")!), "only its own address, kept for good");
   if (process.argv[2] === "--html") { fs.mkdirSync(process.argv[3] + "/f", { recursive: true }); for (const [f, q] of [["", ""], ["-player", "steph"], ["-two", "steph and cade"], ["-team", "warriors"], ["-injuries", "injuries"], ["-none", "zzzz"], ["-star", "anthony davis"], ["-award", "mvp"], ["-coach", "kerr"]]) fs.writeFileSync(`${process.argv[3]}/search${f}.html`, h.replace('id="sq"', `id="sq" value="${q}"`)); fs.writeFileSync(process.argv[3] + JERSEYS_PATH, JSON.stringify(shapes)); }

@@ -2,7 +2,20 @@
  "bar": 3,
  "parts": [
   {
-   "id": "find",
+   "id": "search-engine",
+   "name": "What a search finds and in what order",
+   "kind": "data",
+   "state": "not checked",
+   "bar": 1,
+   "estimates": [],
+   "daston": [{"day": "2027-01-01", "words": "Making a great search on the backend and indexing and making it state of the art quality to find what a user needs semantically as well", "about": "the ask, after two picks: the answer on top, and a magnifier in the top corner"}],
+   "next": "Learn from searches that found nothing, once real ones exist. Who someone is to another man (brother, old team) isn't known. The speed on a real iPhone.",
+   "files": ["src/find.ts", "src/findmeaning.ts"],
+   "pages": ["/api/find"],
+   "tests": ["scripts/find-test.ts", "scripts/findmeaning-test.ts"]
+  },
+  {
+   "id": "search-page",
    "name": "Search the whole site",
    "kind": "page",
    "state": "not checked",

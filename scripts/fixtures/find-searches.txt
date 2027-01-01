@@ -1,0 +1,347 @@
+# Real kinds of searches and what each should find. Written before the code that answers them (Jan 1 2027); "hold" was not looked at until the first rules stood: 77 of 135 before them, 120 after.
+# set | what is typed | answer | want
+#   =A        A is the one answer, on a card        =A+B  both on cards       ~A,B  listed among the first five, and nothing wrong is on a card
+#   !A,B      too many could be meant: A and B are listed, no card            -     nothing of ours: no card
+# A page is written by its address.
+dev | steph | =Stephen Curry
+dev | warriors | =Warriors
+dev | injuries | =/hurt
+dev | cade | =Cade Cunningham
+dev | when is cade back | =Cade Cunningham | back
+dev | steph and cade | =Stephen Curry+Cade Cunningham
+dev | is steph playing tonight | =Stephen Curry | back
+dev | curry | =Stephen Curry
+dev | lakers injuries | =Lakers | back
+dev | injury report | =/hurt
+dev | wemby | =Victor Wembanyama
+dev | sga | =Shai Gilgeous-Alexander
+dev | shai | =Shai Gilgeous-Alexander
+dev | gilgeous | =Shai Gilgeous-Alexander
+dev | ant | =Anthony Edwards
+dev | anthony | !Anthony Edwards,Anthony Davis
+dev | jalen | !Jalen Brunson,Jalen Williams
+dev | williams | !Jalen Williams,Mark Williams
+dev | johnson | !Jalen Johnson,Keldon Johnson
+dev | brown | !Jaylen Brown,Mike Brown
+dev | jaylen brown | =Jaylen Brown
+dev | j brown | ~Jaylen Brown
+dev | kat | =Karl-Anthony Towns
+dev | towns | =Karl-Anthony Towns
+dev | ad | =Anthony Davis
+dev | the greek freak | =Giannis Antetokounmpo
+dev | greek freak | =Giannis Antetokounmpo
+dev | gianis | =Giannis Antetokounmpo
+dev | giannis antetokumpo | =Giannis Antetokounmpo
+dev | jokich | =Nikola Jokic
+dev | luca doncic | =Luka Doncic
+dev | sengoon | =Alperen Sengun
+dev | porzingus | =Kristaps Porzingis
+dev | hali | =Tyrese Haliburton
+dev | haliburton | =Tyrese Haliburton
+dev | labron | =LeBron James
+dev | wembanyma | =Victor Wembanyama
+dev | brunsen | =Jalen Brunson
+dev | podz | =Brandin Podziemski
+dev | dort | =Luguentz Dort
+dev | lu dort | =Luguentz Dort
+dev | yaxel | =Yaxel Lendeborg
+dev | rj | =RJ Barrett
+dev | oubre | =Kelly Oubre Jr.
+dev | gary trent | =Gary Trent Jr.
+dev | tim hardaway | =Tim Hardaway Jr.
+dev | sixers | =76ers
+dev | philly | =76ers
+dev | okc | =Thunder
+dev | dubs | =Warriors
+dev | golden state | =Warriors
+dev | bay area team | ~Warriors
+dev | new york | =Knicks
+dev | la | !Lakers,Clippers
+dev | los angeles | !Lakers,Clippers
+dev | nola | =Pelicans
+dev | spurs vs lakers | =Spurs+Lakers
+dev | lakers celtics | =Lakers+Celtics
+dev | luka vs sga | =Luka Doncic+Shai Gilgeous-Alexander
+dev | steve kerr | =Steve Kerr
+dev | kerr | =Steve Kerr
+dev | spo | =Erik Spoelstra
+dev | lakers coach | =JJ Redick
+dev | who coaches the lakers | =JJ Redick
+dev | redick | =JJ Redick
+dev | mvp | =/award/mvp
+dev | mvp odds | =/award/mvp
+dev | who is winning mvp | =/award/mvp
+dev | roty | =/award/roy
+dev | rookie of the year | =/award/roy
+dev | dpoy | =/award/dpoy
+dev | all star | =/award/stars
+dev | all nba | =/award/nba
+dev | standings | =/stats/teams
+dev | power rankings | =/stats/teams
+dev | best defense | ~/stats/teams
+dev | best shooters | =/stats/best/shooting
+dev | who is the best shooter | =/stats/best/shooting
+dev | best passer | =/stats/best/passing
+dev | rim protectors | =/stats/rim
+dev | shot blockers | ~/stats/rim
+dev | best young players | =/stats/next
+dev | rookies | ~/stats/next,/award/roy
+dev | trades | =/news/happened
+dev | schedule | =/
+dev | scores | =/
+dev | games tonight | =/
+dev | epm | ~/stats/players
+dev | on off | =/stats/with
+dev | coaches | =/stats/coaches
+dev | the daily lion | =/brief
+dev | most improved | =/award/mip
+dev | who got better this year | ~/stats/changed,/award/mip
+dev | pace | ~/stats/styles
+dev | quotes | =/news/said
+dev | warriors score | =Warriors | game
+dev | did the warriors win | =Warriors | game
+dev | next lakers game | =Lakers | game
+dev | when do the knicks play | =Knicks | game
+dev | steph stats | =Stephen Curry | stats
+dev | steph trends | =Stephen Curry | stats
+dev | knicks roster | =Knicks | team
+dev | what do experts say about wemby | =Victor Wembanyama | said
+dev | lakers news | =Lakers | news
+dev | anthony davis trade | =/trade/56
+dev | ad trade | =/trade/56
+dev | derozan waived | ~Nuggets waive DeMar DeRozan
+dev | zzzz | -
+dev | asdfgh | -
+dev | michael jordan | -
+dev | taylor swift | -
+dev | weather | -
+dev | tallest player | -
+dev | st | !Stephen Curry
+dev | ste | ~Stephen Curry
+dev | lak | =Lakers
+dev | cunn | =Cade Cunningham
+dev | vict | =Victor Wembanyama
+dev | settings | =/account
+dev | alerts | =/account/alerts
+dev | french center | ~Victor Wembanyama,Rudy Gobert
+dev | tall french guy on the spurs | ~Victor Wembanyama
+dev | lebrons son | ~Bronny James
+dev | best player on the spurs | ~Spurs,Victor Wembanyama
+dev | why are the knicks bad | =Knicks | why
+dev | what is wrong with jokic | =Nikola Jokic | why
+hold | kd | =Kevin Durant
+hold | durant knee | =Kevin Durant | back
+hold | is giannis hurt | =Giannis Antetokounmpo | back
+hold | kawhi return date | =Kawhi Leonard | back
+hold | anthony edwards injury | =Anthony Edwards | back
+hold | who is out for the celtics | =Celtics | back
+hold | tatum | =Jayson Tatum
+hold | jason tatum | =Jayson Tatum
+hold | demar derozan | ~Nuggets waive DeMar DeRozan
+hold | zion | =Zion Williamson
+hold | zion and trey murphy | =Zion Williamson+Trey Murphy III
+hold | dame | =Damian Lillard
+hold | lillard | =Damian Lillard
+hold | embid | =Joel Embiid
+hold | embiid | =Joel Embiid
+hold | siakim | =Pascal Siakam
+hold | vucevich | =Nikola Vucevic
+hold | schroeder | =Dennis Schroder
+hold | bogdanovich | =Bogdan Bogdanovic
+hold | valanciunas | -
+hold | chet | =Chet Holmgren
+hold | jdub | =Jalen Williams
+hold | j-dub | =Jalen Williams
+hold | mpj | =Michael Porter Jr.
+hold | kcp | =Kentavious Caldwell-Pope
+hold | jjj | =Jaren Jackson Jr.
+hold | flag | =Cooper Flagg
+hold | cooper | ~Cooper Flagg
+hold | flagg | =Cooper Flagg
+hold | dybansa | =AJ Dybantsa
+hold | thompson | !Amen Thompson,Ausar Thompson
+hold | thompson twins | ~Amen Thompson,Ausar Thompson
+hold | amen | =Amen Thompson
+hold | davis | =Anthony Davis
+hold | mitchell | ~Donovan Mitchell
+hold | murray | ~Jamal Murray
+hold | green | !Draymond Green,Jalen Green
+hold | draymond | =Draymond Green
+hold | bridges | ~Mikal Bridges
+hold | jones | !Tre Jones,Herbert Jones
+hold | isaiah | !Isaiah Hartenstein,Isaiah Joe
+hold | harper | ~Dylan Harper
+hold | cavs | =Cavs
+hold | cleveland | =Cavs
+hold | clevland | =Cavs
+hold | timberwolves | =Wolves
+hold | minnesota | =Wolves
+hold | trailblazers | =Blazers
+hold | portland | =Blazers
+hold | boston | =Celtics
+hold | celtcs | =Celtics
+hold | utah | =Jazz
+hold | brooklyn | =Nets
+hold | bos | =Celtics
+hold | memphis griz | =Grizzlies
+hold | raptors lineup | =Raptors | team
+hold | bucks record | =Bucks | team
+hold | houston | =Rockets
+hold | heat vs thunder | =Heat+Thunder
+hold | rockets warriors | =Rockets+Warriors
+hold | knicks and nets and sixers | =Knicks+Nets+76ers
+hold | spoelstra | =Erik Spoelstra
+hold | mazzulla | =Joe Mazzulla
+hold | celtics coach | =Joe Mazzulla
+hold | ty lue | =Tyronn Lue
+hold | coach of the year | =/award/coy
+hold | sixth man | =/award/6moy
+hold | 6th man of the year | =/award/6moy
+hold | defensive player of the year | =/award/dpoy
+hold | mvp race | =/award/mvp
+hold | all stars | =/award/stars
+hold | award odds | =/stats/awards
+hold | nba standings | =/stats/teams
+hold | team rankings | =/stats/teams
+hold | best teams | =/stats/teams
+hold | top players | =/stats/players
+hold | who is the best player | =/stats/players
+hold | player rankings | =/stats/players
+hold | playmakers | ~/stats/best/passing
+hold | three point shooters | =/stats/best/shooting
+hold | who finishes best at the rim | =/stats/best/finishing
+hold | best isolation scorers | ~/stats/best/own-shot
+hold | perimeter defenders | ~/stats/best/guarding
+hold | lockdown defender | ~/stats/best/guarding
+hold | who blocks the most shots | ~/stats/rim
+hold | future superstars | ~/stats/next
+hold | young stars | =/stats/next
+hold | whos hurt | =/hurt
+hold | who is injured | =/hurt
+hold | out tonight | ~/hurt
+hold | latest news | =/news/happened
+hold | trade rumors | =/news/happened
+hold | what games are on | =/
+hold | tonights games | =/
+hold | morning brief | =/brief
+hold | offensive style | ~/stats/styles
+hold | fast teams | ~/stats/styles
+hold | teams without their star | ~/stats/with
+hold | breakout players | ~/stats/changed,/award/mip
+hold | true shooting | ~/stats/players,/stats/best/shooting
+hold | press conference | ~/news/said
+hold | logout | ~/account
+hold | change password | ~/account
+hold | notifications | =/account/alerts
+hold | steph curry next game | =Stephen Curry | game
+hold | are the lakers playing tonight | =Lakers | game
+hold | thunder game | =Thunder | game
+hold | luka points per game | =Luka Doncic | stats
+hold | brunson shooting | =Jalen Brunson | stats
+hold | wolves news | =Wolves | news
+hold | what are people saying about jj redick | =JJ Redick | said
+hold | why did the rockets lose | =Rockets | why
+hold | whats up with jeremiah fears | =Jeremiah Fears | why
+hold | porzingis buyout | ~Wizards will reportedly buy out Kristaps Porzingis
+hold | draymond jersey retirement | ~Warriors will retire Draymond Green's No. 23 jersey
+hold | kobe bryant | -
+hold | kobe | !Kobe Sanders,Kobe Brown
+hold | shaq | -
+hold | yankees | -
+hold | pizza near me | -
+hold | qwerty | -
+hold | tim duncan | -
+hold | serbian center | ~Nikola Jokic
+hold | joker | =Nikola Jokic
+hold | slovenian star | ~Luka Doncic
+hold | steph curry teammate traded from washington | ~Anthony Davis
+hold | beard | ~James Harden
+hold | rookie on dallas | ~Morez Johnson Jr.
+hold | oldest player | -
+hold | jo | !Nikola Jokic,Joel Embiid
+hold | anth | !Anthony Edwards,Anthony Davis
+hold | warri | =Warriors
+hold | dono | ~Donovan Mitchell
+hold | hawks trade | =Hawks | news
+hold | nba cup | -
+# new: written once those were fixed, 57 of 60 right on its first run
+new | kd | =Kevin Durant
+new | wemby injury | =Victor Wembanyama | back
+new | is jokic playing | =Nikola Jokic | back
+new | did the lakers win | =Lakers | game
+new | nuggets score | =Nuggets | game
+new | tatum rest | =Jayson Tatum | back
+new | brunson stats | =Jalen Brunson | stats
+new | halliburton | =Tyrese Haliburton
+new | embid | =Joel Embiid
+new | donovan mitchel | =Donovan Mitchell
+new | chet | =Chet Holmgren
+new | jaylen brown trade | ~Jaylen Brown,What happened
+new | thunder record | =Thunder | team
+new | rockets roster | =Rockets | team
+new | when do the knicks play next | =Knicks | game
+new | celtics vs knicks | =Celtics+Knicks
+new | giannis or jokic | =Giannis Antetokounmpo+Nikola Jokic
+new | heat coach | =Erik Spoelstra
+new | who coaches the thunder | =Mark Daigneault
+new | steve ker | =Steve Kerr
+new | johnson | -
+new | brown | -
+new | murray | ~Jamal Murray
+new | jalen | !Jalen Brunson,Jalen Williams
+new | green | -
+new | thompson | !Amen Thompson,Ausar Thompson
+new | thompson twins | ~Amen Thompson,Ausar Thompson
+new | mvp race | =/award/mvp
+new | dpoy | =/award/dpoy
+new | who is hurt tonight | =/hurt
+new | injury report | =/hurt
+new | warriors injuries | =Warriors | back
+new | nba standings | =/stats/teams
+new | power rankings | =/stats/teams
+new | best defenders | ~/stats/best/guarding,/stats/rim
+new | best three point shooters | =/stats/best/shooting
+new | best rookies | ~/stats/next,/award/roy
+new | trade rumors | =/news/happened
+new | games tomorrow | ~/
+new | michael jordan | -
+new | shaq | -
+new | asdfgh | -
+new | pizza | -
+new | kyrie return date | =Kyrie Irving | back
+new | dame | ~Damian Lillard
+new | pg13 | ~Paul George
+new | zion weight | ~Zion Williamson
+new | why are the kings bad | =Kings | why
+new | whats wrong with the clippers | =Clippers | why
+new | what do people think of flagg | =Cooper Flagg | said
+new | canadian guards | ~Shai Gilgeous-Alexander
+new | german forward | ~Franz Wagner
+new | 7 footers | ~Victor Wembanyama,Tacko Fall
+new | oldest player | ~LeBron James
+new | spurs rookie | -
+new | curry brother | ~Stephen Curry
+new | sengun trend | =Alperen Sengun | stats
+new | okc | =Thunder
+new | philly | =76ers
+new | minny | ~Wolves
+# ways: what a page is about, said without its words. Used to compare models that read meaning (none beat more ways to ask), so these are learned, not a test of what is new
+ways | guys who swat everything | ~/stats/rim
+ways | who got way better this year | ~/stats/changed
+ways | which teams run the most | ~/stats/styles
+ways | who can play tonight | ~/hurt
+ways | who will win it all | ~/stats/teams
+ways | future superstars | ~/stats/next
+ways | fell off a cliff | ~/stats/changed
+ways | who got traded | ~/news/happened
+ways | turn off notifications | ~/account/alerts
+ways | change my password | ~/account
+ways | what should i watch | ~/
+ways | unselfish players | ~/stats/best/passing
+ways | lob threats | ~/stats/best/finishing
+ways | teams that shoot a lot of threes | ~/stats/styles
+ways | last second shots | ~/award/clutch
+ways | long range bombers | ~/stats/best/shooting
+ways | pizza delivery | -
+ways | weather tomorrow | -
+ways | stock price | -

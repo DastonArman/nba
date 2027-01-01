@@ -250,7 +250,7 @@ export async function visitorRoutes(req: Request, env: VEnv, ctx: ExecutionConte
   const np = partOf(path); if (np) return asVisitor(await newsPage(env, true, np));
   const td = path.match(/^\/trade\/(\d{1,9})$/); if (td) return asVisitor(await tradePage(env, td[1], true));
   if (path === "/hurt") return asVisitor(await hurtPage(env, true));
-  if (path === "/search") return asVisitor(await searchPage(env));
+  if (path === "/search") return asVisitor(await searchPage(env, false));
   if (path === "/api/live/scores") return scores();
   if (path === "/history") {
     const before = Number(url.searchParams.get("before")) || 4e9, q = (url.searchParams.get("q") ?? "").trim().slice(0, 100), rows = v || p ? await recentQuestions(env, me.id, q, before, 30) : [];

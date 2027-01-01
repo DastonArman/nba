@@ -112,6 +112,7 @@ import { friendTick } from "./friendfill";
 import { build, emptyPage, goRows, loginPage, nav } from "./ui";
 import { logoFile } from "./teamlogo";
 import { jerseysFile } from "./playerart";
+import { findRoute } from "./findmeaning";
 import { scores, searchPage } from "./search";
 import { FONT_EXT_PATH, FONT_PATH, fontFile } from "./font";
 import { appFile } from "./appicon";
@@ -369,6 +370,7 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
     if (url.pathname === "/api/alerts") return alertRoute(req, env, user.id);
     const m = url.pathname.match(/^\/item\/(\d+)$/);
     if (m) return itemPage(env, Number(m[1]));
+    if (url.pathname === "/api/find" && req.method === "GET") return findRoute(env, url);
     if (url.pathname === "/api/search") {
       const q = url.searchParams;
       const params = { query: (q.get("q") ?? "").slice(0, 300), show: q.get("show") ?? undefined, since: q.get("since") ?? undefined, limit: Number(q.get("limit")) || undefined, cursor: q.get("cursor") ?? undefined, as_of: q.get("as_of") ?? undefined };
