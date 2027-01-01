@@ -1,0 +1,140 @@
+{
+"after": [
+"401910212,2026-12-29,CHA,ORL,102,79,97,98",
+"401910211,2026-12-29,ATL,CHI,112,111,119,110",
+"401910213,2026-12-29,IND,LAC,120,118,113,112",
+"401910216,2026-12-29,OKC,MIL,116,104,108,97",
+"401910215,2026-12-29,MEM,SA,104,123,115,115",
+"401910214,2026-12-29,DAL,MIA,115,99,109,91",
+"401910217,2026-12-29,POR,BKN,132,118,122,111",
+"401910218,2026-12-29,SAC,PHI,85,128,104,127",
+"401910219,2026-12-29,LAL,HOU,131,113,119,108",
+"401910220,2026-12-30,DET,NO,115,97,112,108",
+"401910221,2026-12-30,TOR,WSH,113,100,112,98",
+"401910222,2026-12-30,CHI,BOS,100,115,110,120",
+"401910223,2026-12-30,PHX,PHI,123,117,108,109",
+"401910224,2026-12-30,UTAH,NY,111,115,114,119",
+"401910225,2026-12-30,GS,HOU,106,105,109,115"
+],
+"clips": [
+{
+"who": "miami heat",
+"speaker": "Adam Mares",
+"show": "The ALL NBA Podcast",
+"date": "2026-12-28",
+"facet": "scheme",
+"stance": "bearish",
+"summary": "Mares offers the theory that opponents have figured out Miami by walling off Giannis and top-locking Klay Thompson, while saying he doesn't fully understand why that works.",
+"seg": 167842,
+"text": "Have teams sort of figured them out? It doesn't make sense to me that this is the case, but walling off Giannis, you see a lot of teams that just say you gotta build that wall, putting three, four guys in front of him and forcing the ball to go somewhere else. And top-locking Klay Thompson, and Miami doesn't seem to have a great counter for those two things."
+},
+{
+"who": "miami heat",
+"speaker": "Daniel Li",
+"show": "Coach Daniel",
+"date": "2026-12-29",
+"facet": "scheme",
+"stance": "bullish",
+"summary": "Daniel Li says the Heat have one of the best offenses after making Giannis a screener.",
+"seg": 178901,
+"text": "The Heat are now one of the best teams in the Eastern Conference. Spoelstra has made Giannis into a screener."
+},
+{
+"who": "denver nuggets",
+"speaker": "Nekias Duncan",
+"show": "The Dunker Spot",
+"date": "2026-12-29",
+"facet": "trade_impact",
+"stance": "bullish",
+"summary": "Nekias Duncan says the Nuggets' added activity and versatility fixed their two-way balance, citing a sharp defensive improvement since the trade.",
+"seg": 179038,
+"text": "The defense has been roughly 8 points better per 100 possessions since the trade. They're forcing way more turnovers, the average pickup point is higher defensively, that's very much Kris Dunn slash Derrick Jones Jr. effect."
+},
+{
+"who": "boston celtics",
+"speaker": "Daniel Li",
+"show": "Coach Daniel",
+"date": "2026-12-29",
+"facet": "defensive_scheme",
+"stance": "bullish",
+"summary": "He says the Celtics sit third in the East because of their revamped defense, which forces turnovers and wins the possession battle on the margins.",
+"seg": 178899,
+"text": "They protect the paint, and gamble in the passing lanes, and that has paid off. The reason they do this is because they recover really well. By forcing more turnovers, opponents have less chances of getting a shot up."
+},
+{
+"who": "cooper flagg",
+"speaker": "Ben Taylor",
+"show": "Thinking Basketball (audio)",
+"date": "2026-12-29",
+"facet": "player_eval",
+"stance": "bullish",
+"summary": "Ben Taylor says Cooper Flagg keeps improving rapidly and may be on pace for one of the biggest single-season changes in a long time.",
+"seg": 180141,
+"text": "Cooper Flagg just keeps getting better and better."
+},
+{
+"who": "cooper flagg",
+"speaker": "Sam Vecenie",
+"show": "Game Theory",
+"date": "2026-12-28",
+"facet": "player_eval",
+"stance": "bullish",
+"summary": "Vecenie says Flagg's December surge comes mainly from his downhill aggression whenever he sees a mismatch.",
+"seg": 167687,
+"text": "More than anything, to me, it's the pure downhill aggression with Cooper Flagg. If he sees anything resembling a mismatch, he's just going. He's leading the NBA in free throw attempts per game in the month of December at 12.1 per game."
+},
+{
+"who": "denver nuggets",
+"speaker": "Sam Vecenie",
+"show": "Game Theory",
+"date": "2026-12-28",
+"facet": "trade_fit",
+"stance": "bullish",
+"summary": "Sam says the Derrick Jones Jr. trade solved many Nuggets problems and has made their defense more aggressive and reshaped the team, because their athleticism lets them switch and recover.",
+"seg": 167688,
+"text": "The Nuggets solved so many problems with this trade for Derrick Jones and Kris Dunn. It's all about the athleticism difference for me. They're so much quicker to the ball. They're able to play a more committed brand of defense knowing that they have athleticism behind them in recovery."
+}
+],
+"flagg": {
+"401910193": [
+41,
+7,
+15
+],
+"401910214": [
+39,
+11,
+10
+]
+},
+"news": [
+{
+"id": 56,
+"kind": "trade",
+"size": 85,
+"at": "2026-12-29T18:25:55.000Z",
+"title": "Wizards Trade Anthony Davis To Warriors",
+"head": "Warriors agree to trade for Anthony Davis",
+"why": "The package includes Draymond Green, Kristaps Porzingis, Moses Moody and an unprotected 2032 first-round pick. Green could be traded again or seek a buyout.",
+"people": [
+"anthony davis",
+"washington wizards",
+"golden state warriors",
+"draymond green"
+]
+},
+{
+"id": 29,
+"kind": "signing",
+"size": 75,
+"at": "2026-12-24T16:19:34.000Z",
+"title": "Nuggets Waive DeMar DeRozan",
+"head": "Nuggets waive DeMar DeRozan",
+"why": "DeRozan reportedly gave up his remaining salary to secure his release. He can sign with another team if he clears waivers, except for the Kings or Nuggets.",
+"people": [
+"demar derozan",
+"denver nuggets"
+]
+}
+]
+}

@@ -87,9 +87,11 @@ const calm=!o.dir||!D.startViewTransition||matchMedia("(prefers-reduced-motion:r
 const slide=()=>{D.documentElement.dataset.go=o.dir;if(o.how==="pop")hold();const t=D.startViewTransition(swap);t.ready.catch(()=>{});t.finished.catch(()=>{}).finally(()=>{if(D.documentElement.go===t)delete D.documentElement.dataset.go});D.documentElement.go=t};
 if(!K.offsetHeight)return slide();const was=shade();K.style.background=topOf(v);if(shade()===was)return slide();if(o.how==="pop")hold();const w=setTimeout(()=>{due=null;slide()},100);due=()=>{clearTimeout(w);due=null;swap()}};
 const built=(d,u,r)=>{const v=view(d,u);if(v.on<0)v.on=cur.on;/* a player, a team, a pair: the tab he came from stays lit */v.code=[...d.querySelectorAll("script[data-page]")].find(s=>s.getAttribute("nonce")===r.nonce)?.textContent??"";/* only the page's own script: the server says which in the header, where text on the page can't reach */return v};
+// A page asked for ahead of the tap can hang on a bad connection, and nothing stops that request. So it gets two and a half seconds more, then the page is asked for again and the first to come counts
+const early=(p,again)=>{const good=p.then(r=>r.ok&&!r.saved?r:null,()=>null);return Promise.race([good.then(r=>r||new Promise(()=>{})),Promise.race([good,new Promise(k=>setTimeout(k,2500))]).then(r=>r||again())])};
 const go=async(to,o)=>{const u=new URL(to,location.href),n=++seq;if(ctrl)ctrl.abort();const full=()=>{o.how==="pop"?location.reload():o.how==="replace"?location.replace(u):location.assign(u)};
 let r;const c=ctrl=new AbortController(),timer=setTimeout(()=>c.abort(),20000);if(!o.quiet)ui.on(true);
-const q=at(u),got=ready[q];delete ready[q];try{if(got&&!o.quiet&&!o.fresh&&Date.now()<got.till)r=await got.p.catch(()=>null);if(!r||!r.ok||r.saved)r=await get(u,c.signal)}catch(e){r=null}clearTimeout(timer);if(n!==seq)return;ui.on(false);
+const q=at(u),got=ready[q];delete ready[q];try{if(got&&!o.quiet&&!o.fresh&&Date.now()<got.till)r=await early(got.p,()=>get(u,c.signal));else r=await get(u,c.signal)}catch(e){r=null}clearTimeout(timer);if(n!==seq)return;ui.on(false);
 if(!r){if(o.quiet)return;mark(cur.on);if(D.getElementById("wt"))return pen.no();if(o.how!=="pop")return ui.oops("Couldn’t load that. Try again.");
 const d=new DOMParser().parseFromString(${JSON.stringify(NO_LOAD)},"text/html"),v=view(d,u);v.on=cur.on;v.main.querySelector("button").onclick=()=>go(v.url,{how:"replace",fresh:true});return show(v,{...o,fresh:true})}
 if(o.quiet&&r.saved)return line(cur.main,r.saved);// still no signal: what is on the page stays
