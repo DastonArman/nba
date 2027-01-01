@@ -12,7 +12,7 @@ import { starHtml, starPoster, STAR_CSS } from "../src/starwhypage";
 
 let n = 0, bad = 0; const ok = (c: unknown, m: string, x: unknown = "") => { n++; if (!c) { bad++; console.log("FAIL", m, typeof x === "string" ? x : JSON.stringify(x)); } };
 const F = JSON.parse(fs.readFileSync("scripts/fixtures/starwhy-dec31.json", "utf8")), now = new Date("2026-12-31T23:00:00Z");
-const T: Record<number, StarIn> = Object.fromEntries(F.men.map((m: any) => [m.pid, { ...m, mates: matesOf(F as any, m.espn, m.team), here: [...F.men.filter((x: any) => x.team === m.team).map((x: any) => x.pid), 310], typical: (k: string) => F.typical[k] ?? null }]));
+const T: Record<number, StarIn> = Object.fromEntries(F.men.map((m: any) => [m.pid, { ...m, mates: matesOf(F as any, m.espn, m.team), here: [...F.men.filter((x: any) => x.team === m.team).map((x: any) => x.pid), 310, 504, 517], typical: (k: string) => F.typical[k] ?? null }]));
 
 for (const [pid, e] of Object.entries(STARS)) {
   const t = T[+pid], who = t?.name ?? pid; if (!t) { ok(false, `${pid}: has real numbers`); continue; }
