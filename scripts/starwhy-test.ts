@@ -26,7 +26,7 @@ for (const [pid, e] of Object.entries(STARS)) {
   // his words, Dec 31 2026: "Nobody care Joe Shmoe said whatever, they want to know the reasoning why"
   ok(w.said.length >= 2 && new Set(w.said.map((s) => s.name)).size === w.said.length && w.said.every((s) => !s.why.includes(s.name.split(" ").pop()!) && s.why.length <= 50 && s.text.length >= 50 && s.text.length <= 135), `${who}: two experts, the reason first`, w.said.map((s) => [s.name, s.why.length, s.text.length]));
   ok(/\d/.test(w.rows.map((r) => r.text).join("")), `${who}: a number in the reasons`); ok(hasPoster(t.pid), `${who}: is drawn`);
-  ok(w.sources.every((s) => s.day >= "2026-12-01" && s.day <= "2026-12-31"), `${who}: who said it and when`);
+  ok(w.sources.every((s) => s.day >= "2026-12-01" && /^\d{4}-\d\d-\d\d$/.test(s.day)), `${who}: who said it and when`);
   // room to spare: a small move of any number keeps the poster (the Jazz lost theirs the first evening)
   const tight = [e.if, ...e.rows.map((r) => r.if)].flatMap((c) => (c ?? "").split(" ").filter(Boolean)).filter((x) => { const m = /^(.+?)(<=|>=)([\d.]+)$/.exec(x)!, v = numberOf(m[1], t)!, room = Math.abs(v - +m[3]); return room < (m[1].startsWith("p.") ? 2 : v > 40 ? 2 : v * 0.05) && !m[1].endsWith("-"); }); ok(!tight.length, `${who}: room to spare`, tight.map((x) => `${x} is ${numberOf(x.split(/[<>]=/)[0], t)}`));
 }

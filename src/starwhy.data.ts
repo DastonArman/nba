@@ -11,7 +11,7 @@ export interface Star {
   /** the poster's number, last season and now, only when it carries the title */ nums?: { cap: string; key: string; /** beside a typical regular instead of last season, when the story is a weakness he has had all along */ typical?: true };
   rows: StarRow[]; ask: string; verdict: string; said: Said[]; /** teammates named, who must still be there */ men?: number[];
 }
-const s = (name: string, why: string, text: string, show: string, day: string): Said => ({ name, why, text, show, day: `2026-12-${day}` });
+const s = (name: string, why: string, text: string, show: string, day: string): Said => ({ name, why, text, show, day: day.length > 2 ? day : `2026-12-${day}` });
 const DUNC = "Dunc’d On", PRIME = "Dunc’d On Prime", LOWE = "The Zach Lowe Show", DUNKER = "The Dunker Spot", ALLNBA = "The ALL NBA Podcast", HOOP = "The Hoop Collective", REAL = "RealGM Radio", TB = "Thinking Basketball";
 
 export const STARS: Record<number, Star> = {
@@ -65,4 +65,59 @@ export const STARS: Record<number, Star> = {
     rows: [{ title: "He does it from midrange, not from three", text: "He makes {midP} of his twos away from the rim, and only {tp} of his threes.", if: "p.midP>=60 p.tp<=25" }, { title: "And he still defends", text: "#{#def} in the league by Def. EPM.", if: "#def<=45" }],
     ask: "Can he keep carrying this much?", verdict: "That’s the worry.",
     said: [s("Nate Duncan", "Nobody can do this much for long", "He uses almost a third of their plays, guards one of the best scorers each night and helps everyone else.", DUNC, "21"), s("Mike Shearer", "A 14-foot jumper can’t be the plan", "He has made them, and it has worked. But an offense that hunts that shot for one man won’t last.", REAL, "16")] },
+  // Victor Wembanyama
+  476: { team: "24", title: "The best defender now scores like a star", say: "#{#epm} in the league by EPM.", if: "#def<=3 pts>=28 #epm<=3", nums: { cap: "Points a game", key: "pts" },
+    rows: [{ title: "He gets to the basket more", text: "{rimA} shots a game at the rim, up from {rimA-}. He makes {rimP}.", if: "p.rimA>=90 rimA>=7.5" }, { title: "He gets to the line more too", text: "{fta} free throws a game, up from {fta-}.", if: "p.fta>=93 fta>=8" }],
+    ask: "Can he win it all without a co-star?", verdict: "The Spurs are the favorites. He closes games himself now.",
+    said: [s("Jason Timpf", "He can score late in close games now", "By Christmas he made 59% of those shots, up from 44% last season. In last season’s Finals he looked far from ready for it.", ALLNBA, "26"), s("Nate Duncan", "Alone, he can be slowed", "On Christmas the Knicks kept him from the basket. He had no assists, and only one other Spur reached 10 points.", DUNC, "26")] },
+  // Nikola Jokic
+  134: { team: "7", title: "He isn’t scoring like he did a year ago", say: "He still sets up teammates better than almost anyone.", if: "p.made>=90 pts<=25.5 pts->=27", nums: { cap: "Points a game", key: "pts" },
+    rows: [{ title: "He gets fewer shots at the rim", text: "{rimA} a game, down from {rimA-}. He still makes {rimP} of them.", if: "rimA<=4.3" }, { title: "His three isn’t falling", text: "He makes {tp}, down from {tp-} last season.", if: "tp<=34.4" }],
+    ask: "Can he get back to that?", verdict: "The Nuggets need it to beat the best teams.",
+    said: [s("Nate Duncan", "If he scores 30 again, they can beat anyone", "They’ve put enough around him now, and Jamal Murray is playing well. Jokic hasn’t had a huge game like last season’s.", DUNC, "26"), s("Zach Lowe", "He gets the ball near the basket less", "He gets fewer passes in the post, and his defense isn’t good either. So far Murray has made up for a lot of it.", LOWE, "2027-01-01")] },
+  // Karl-Anthony Towns
+  354: { team: "18", title: "He rarely wastes a shot, and he defends now", say: "{reb} rebounds a game too. Hardly anyone gets more.", if: "p.ts>=90 ts>=64.5 p.reb>=94 #def<=60", nums: { cap: "TS%", key: "ts" },
+    rows: [{ title: "He got much better from midrange", text: "He makes {midP} of his twos away from the rim, up from {midP-}.", if: "p.midP>=80 midP>=50" }, { title: "The numbers like his defense", text: "#{#def} in the league by Def. EPM.", if: "#def<=60" }],
+    ask: "Will it last?", verdict: "That depends on his defense.",
+    said: [s("Jason Timpf", "He defends better, but forgets to run back", "He guards the basket far better than two years ago. But he still chases rebounds when he’s the last man back, and that ends in dunks.", ALLNBA, "31"), s("Sam Vecenie", "It depends on how well he still moves", "He moves well on defense this season. He’ll age well if he can keep that up.", "Game Theory", "28")] },
+  // LeBron James
+  401: { team: "20", title: "He scores less and still sets everyone up", say: "{ast} assists a game, about as many as last season.", if: "p.made>=88 pts<=19.5 ast>=6.2", nums: { cap: "Points a game", key: "pts" },
+    rows: [{ title: "His three goes in", text: "He makes {tp}, up from {tp-} last season.", if: "p.tp>=75 tp>=37" }, { title: "More of his baskets come off a pass", text: "Only {self} of his points from the field come without one, down from {self-}.", if: "self<=42" }],
+    ask: "How much do the Sixers need him?", verdict: "A lot, above all as a passer.",
+    said: [s("Nate Duncan", "Let him stand still and pass", "He’s the only real passer they have, and one of the best ever at finding open threes. It hardly costs him energy.", DUNC, "26"), s("Zach Lowe", "They’re better when he plays", "By early December they were three points better per 100 possessions with him on the floor.", LOWE, "10")] },
+  // Stephen Curry
+  163: { team: "9", title: "At 38, he’s still one of the best on offense", say: "#{#off} in the league by Off. EPM.", if: "#off<=5 p.ts>=93 pts>=25", nums: { cap: "TS%", key: "ts" },
+    rows: [{ title: "He gets to the line far more", text: "{fta} free throws a game, up from {fta-}. He makes {ft}.", if: "fta>=6.2 p.fta>=88" }, { title: "He has missed a lot of games", text: "{gp} played so far, at {min} minutes each.", if: "gp<=25" }],
+    ask: "Can his body hold up?", verdict: "That’s the worry with these Warriors.",
+    said: [s("Mo Dakhil", "His elbow, knee and ankles all need care", "He has had heat packs on his elbow and his knee, and his ankles are always an issue.", REAL, "30"), s("Nate Duncan", "He probably won’t play two nights in a row", "Neither will Jimmy Butler. On those nights the rest play like one of the worst teams.", DUNC, "30")] },
+  // Alperen Sengun
+  186: { team: "10", title: "He gets all the way to the rim now", say: "And {ast} assists a game, up from {ast-}.", if: "p.rimA>=92 rimA>=7.3 ast>=6.6", nums: { cap: "Shots at the rim a game", key: "rimA" },
+    rows: [{ title: "He scores more and misses less", text: "{pts} points a game, up from {pts-}. His TS% is {ts}, up from {ts-}.", if: "pts>=21.5 ts>=59.5" }, { title: "The numbers don’t like his defense", text: "#{#def} of the league’s regulars by Def. EPM.", if: "#def>=110" }],
+    ask: "Is this who he is now?", verdict: "Mostly, yes. Late help can still fool him.",
+    said: [s("Nate Duncan", "It comes from getting closer", "He isn’t shooting much better from the same spots. Far more of the shots he makes for himself are at the rim.", PRIME, "15"), s("Nekias Duncan", "He has to see the late help coming", "He reads a double team well before he dribbles. It goes wrong when a defender shows up after he starts his move.", DUNKER, "15")] },
+  // Luka Doncic
+  233: { team: "13", title: "Hardly anyone carries more of an offense", say: "He makes most of his shots without anyone’s pass.", if: "p.load>=96 p.self>=94 self>=57 pts>=33", nums: { cap: "Points a game", key: "pts" },
+    rows: [{ title: "He takes even more threes", text: "{tpa} a game, up from {tpa-}. He makes {tp}.", if: "p.tpa>=96 tpa>=12.5" }, { title: "The numbers call his defense average", text: "#{#def} of the league’s regulars by Def. EPM.", if: "#def>=60 #def<=140" }],
+    ask: "Can the Lakers win with his defense?", verdict: "So far, yes. Teams with many scorers may test him.",
+    said: [s("Tim MacMahon", "He has never defended better", "He gets help too: the Lakers keep changing how they defend, and Walker Kessler protects the rim behind him.", HOOP, "23"), s("Nate Duncan", "Some teams give him nobody easy to guard", "Against the Wolves he had to stay with Ayo Dosunmu, and that’s part of how he got in foul trouble.", PRIME, "17")] },
+  // Kevin Durant
+  183: { team: "10", title: "At 38, he does less, and it still goes in", say: "His TS% is {ts}, about the same as last season.", if: "p.ts>=78 pts<=23.5 ts>=61 ts<=67", nums: { cap: "Points a game", key: "pts" },
+    rows: [{ title: "More of his baskets come off a pass", text: "Only {self} of his points from the field come without one, down from {self-}.", if: "self<=39" }, { title: "He hardly misses at the rim", text: "He makes {rimP} there, up from {rimP-}.", if: "p.rimP>=90 rimP>=80" }],
+    ask: "Is he doing too little?", verdict: "On some nights, the experts say.",
+    said: [s("Zach Lowe", "He stands in the corner and watches", "About 15 times in one game against the Raptors he didn’t move at all. Standing there keeps a defender busy, but he does it too much.", LOWE, "24"), s("Mo Dakhil", "He needs the ball late in close games", "The Rockets run everything through Alperen Sengun then. In the playoffs they’ll need Durant’s shot too.", LOWE, "21")] },
+  // Joel Embiid
+  398: { team: "20", title: "He gets to the line, but misses more of the rest", say: "{fta} free throws a game, and he makes {ft} of them.", if: "p.fta>=90 p.ts<=38 ts<=56.5", nums: { cap: "TS%", key: "ts" },
+    rows: [{ title: "He misses more at the rim", text: "He makes {rimP}, down from {rimP-} last season.", if: "p.rimP<=40 rimP<=64" }, { title: "The three is gone", text: "He takes {tpa} a game and makes {tp}, down from {tp-}.", if: "tp<=26" }],
+    ask: "Is this who he is now?", verdict: "It may be. His body isn’t what it was.",
+    said: [s("Tim MacMahon", "He has lost a lot of his athleticism", "Next to his old highlights it’s shocking. And he was always the first option. Now he may be the fourth.", HOOP, "16"), s("Jason Timpf", "He steps out and then won’t shoot", "After a screen he waits far from the basket and passes up the three, so the play dies.", ALLNBA, "14")] },
+  // Jalen Brunson
+  343: { team: "18", title: "He gets to the rim, but misses more there", say: "Few players carry more of an offense.", if: "p.load>=90 p.rimP<=20 rimP<=60", nums: { cap: "Shots made at the rim", key: "rimP" },
+    rows: [{ title: "His threes are down too", text: "He makes {tp} of them, down from {tp-} last season.", if: "tp<=36" }, { title: "He gets to the line more", text: "{fta} free throws a game, up from {fta-}.", if: "p.fta>=88 fta>=6.2" }],
+    ask: "Can he turn it around?", verdict: "Probably. The worry is how open he gets.",
+    said: [s("Ben Taylor", "He’s probably as good as he was", "Few players take tougher shots, and those come and go for anyone. Teams still send their best defenders at him.", TB, "29"), s("Sam Quinn", "He doesn’t get as open as he did", "In last season’s playoffs he got further away from his defender. Some of his drop is only bad luck, though.", "Third Apron", "20")] },
+  // Giannis Antetokounmpo
+  270: { team: "14", title: "The Heat changed how they use him", say: "He sets more screens now, and more of his baskets come off a pass.", if: "self<=46 p.rimA>=95", nums: { cap: "Baskets without a pass", key: "self" },
+    rows: [{ title: "Hardly anyone gets to the rim more", text: "{rimA} shots a game there, and he makes {rimP} of them.", if: "p.rimA>=95 rimP>=69" }, { title: "The numbers like his defense", text: "#{#def} in the league by Def. EPM.", if: "#def<=40" }],
+    ask: "How far can he take the Heat?", verdict: "They’re in the mix in the East, but it rests on him.",
+    said: [s("Nate Duncan", "They struggle to defend and rebound without him", "They could use a big man to do that job while he rests, and one more man who can create a shot.", HOOP, "23"), s("Danny Leroux", "They have five good players, then little", "So they need to stay healthy more than any other team in the East.", PRIME, "22")] },
 };
