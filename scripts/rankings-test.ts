@@ -1,4 +1,5 @@
 /** The team rankings and the Stats tab that shows them: order, records, notes and the tied stretch, the map, the best players and the box that finds a name, on a made-up season in a real SQLite copy. Run: npm run test:rankings. `--html <file>` also writes the page, for scripts/layout-check.mjs. */
+import { TEAM_LEVELS, teamLevel } from "../src/teamlevels";
 import { bestTile } from "../src/bestpage";
 import { starOf } from "../src/statspage";
 import { DatabaseSync } from "node:sqlite";
@@ -164,8 +165,10 @@ const team = (place: number, rating: number, more: Partial<RankedTeam> = {}): Ra
     const h = await teamsHtml(c, now, odds).text(); ok(h.includes('data-o="1,30,1,1,1"') && h.includes("not our view. DraftKings, Dec 28.") && h.includes("<span>All</span>") && !/undefined|NaN/.test(h.replace(/<script[\s\S]*?<\/script>/g, "")), "the page has all four and a fifth choice that shows them side by side");
     { // the number says what it is: its name over it, and a sentence for that team and that list on a tap (Deanna, Dec 30 2026, didn't get "Points")
       const row = h.slice(h.indexOf('<tr data-o="1,30'), h.indexOf("</tr>", h.indexOf('<tr data-o="1,30'))), top = c.teams[0], cells = [...row.matchAll(/<td class="(\w)"/g)].map((m) => m[1]).join("");
-      ok(h.includes("Adj. net<br>rating") && !h.includes(">Points<") && cells === "npssucccc", "name, the overall place beside offense and defense, then net rating", cells);
+      ok(h.includes("It goes by adjusted net rating") && !h.includes(">Points<") && cells === "npssucccc" && !/<td class="u">[^<]*[+−]/.test(h), "name, the overall place beside offense and defense; the rating is behind the place and only the title has a number in a column", cells);
       ok(row.includes(`All season, the ${top.name} have been ${Math.round(top.rating)} point`) && row.includes("20 points worse than an average team") && row.includes("If nobody were hurt") && h.includes(`Best: ${top.name}, +`) && h.includes("Minutes after a game was already decided"), "a tap on the number says it in words, for each list's own lineup"); }
+    { const lv = [...h.matchAll(/<small class="lv">(.*?)<\/small>/g)].map((m) => [...m[1].matchAll(/<span class="v v\d">([^<]*)</g)].map((x) => x[1])), count = (k: number) => TEAM_LEVELS.map((l) => lv.filter((x) => x[k] === l[2]).length).join();
+      ok(lv.length === 30 && count(0) === "8,8,6,8" && lv[0][0] === "Contender level" && lv[0][1] === "Bottom of the league" && lv.every((x) => x[3] === ""), "under each name stands its level in the list that shows, none for the title", [count(0), lv[0]]); ok(teamLevel(8) === 0 && teamLevel(9) === 1 && teamLevel(23) === 3, "every champion of 26 seasons was in the top 8"); }
     const alone = await teamsHtml(c).text(); ok(!alone.includes('id="rs"') && alone.match(/<tr data-o="/g)?.length === 30, "with only the season so far there is nothing to switch"); }
   const v = await visitorRoutes(new Request("https://x.test/stats"), w.env, { waitUntil() {} } as any, new URL("https://x.test/stats")); ok(v.status === 200 && (await v.text()).includes("<h1>Stats</h1>"), "a visitor can open it");
   const moved = await visitorRoutes(new Request("https://x.test/rankings"), w.env, { waitUntil() {} } as any, new URL("https://x.test/rankings")); ok(moved.status === 302 && moved.headers.get("location") === "https://x.test/stats/teams", "the old address leads to it");

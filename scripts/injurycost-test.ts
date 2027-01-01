@@ -18,8 +18,8 @@ for (const x of D.teams) { const p = placesHurt(D, x), both = x.men.map((m) => e
 ok(placesNow({ ...D, teams: D.teams.slice(1) }, "GS") === null && costRows({ ...D, teams: D.teams.slice(1) }, g("GS", "PHX"), []) === null && costRows(null, g("GS", "PHX"), []) === null, "without the whole league there is no place, and the page keeps its words");
 // a game's page
 const gs = rows("GS", "PHX"), s = plain(gs); console.log("  GS at PHX:", s);
-ok(/^GS Stephen Curry Knee[^#]* Jimmy Butler III Knee Also out: Moses Moody \(knee\), De'Anthony Melton \(knee\), Al Horford \(rest\) and Draymond Green NBA rank with everyone #10 NBA rank without them #28 PHX/.test(s), "who is out first, then the ranks, each with its words", s);
-ok(/PHX Dillon Brooks [^#]*Mark Williams [^#]*NBA rank with everyone #21 NBA rank without them #23/.test(s), "small absences still show who, and the Suns drop (Dec 28 it said #21 to #17: 'How can a team be better WITH injuries ?')", s);
+ok(/^GS Stephen Curry Knee[^#]* Jimmy Butler III Knee Also out: Moses Moody \(knee\), De'Anthony Melton \(knee\), Al Horford \(rest\) and Draymond Green If nobody were hurt #10 Without them #28 PHX/.test(s), "who is out first, then the ranks, each with its words", s);
+ok(/PHX Dillon Brooks [^#]*Mark Williams [^#]*If nobody were hurt #21 Without them #23/.test(s), "small absences still show who, and the Suns drop (Dec 28 it said #21 to #17: 'How can a team be better WITH injuries ?')", s);
 ok(!/→|\bpoints?\b|%|\b11\b/.test(s) && !/class="c[kr]"/.test(gs), "no points per player, no bars, no arrow (his words, Dec 29)", s);
 ok((gs.match(/<svg/g) ?? []).length === 4 && gs.includes("/f/player-163-"), "a picture for each man with his own row", (gs.match(/<svg/g) ?? []).length); ok(s.includes("our estimate, against the other 29 teams at full strength"), "it says it is an estimate");
 const old = costRows({ ...D, teams: D.teams.map((t) => ({ ...t, men: t.men.map(({ pid, ...m }) => m) })) }, g("GS", "PHX"), [])!; ok((old.match(/<svg/g) ?? []).length === 4 && !old.includes("/f/player-") && !/undefined/.test(old), "a list saved without ids shows team jerseys");
@@ -37,13 +37,13 @@ for (const t of D.teams) {
 }
 const box = (a: string) => plain(costBox(D, a, "9").split("<template>")[0]); for (const a of ["OKC", "SA", "LAL", "SAC", "PHX", "MIN"]) console.log(`  ${a}:`, box(a));
 ok(box("OKC").startsWith("5 players out, led by Chet and") || box("OKC").startsWith("5 players out, led by Holmgren and"), "how many and who", box("OKC"));
-ok(box("LAL").includes("Luka is questionable"), "one man in doubt", box("LAL")); ok(box("SAC").startsWith("Keegan Murray is out NBA rank with everyone #30"), "one man out", box("SAC"));
-ok(box("SAC").includes("NBA rank without him #30"), "one man, and last either way", box("SAC"));
+ok(box("LAL").includes("Luka is questionable"), "one man in doubt", box("LAL")); ok(box("SAC").startsWith("Keegan Murray is out If nobody were hurt #30"), "one man out", box("SAC"));
+ok(box("SAC").includes("Without him #30"), "one man, and last either way", box("SAC"));
 // the Stats tab: its own two lists, everyone healthy and everyone as they are
 const ranks: any = { v: 1, season: "2026-27", through: "2026-12-28", since: null, teams: D.teams.map((t, i) => ({ abbr: t.abbr, name: t.abbr, record: "1-1", place: i + 1, byRecord: 1, off: 1, def: 1, rating: 0, moved: 0, color: "#111111" })) };
 for (const key of ["now", "full"] as const) { const at = listsOf(ranks, D, null).find((l) => l.key === key)!.at; ok(D.teams.every((t) => at.get(t.abbr)!.place === placesNow(D, t.abbr)![key]), `the same places as on the Stats tab (${key})`); }
 // the read uses it before tip and keeps the words afterwards
 const side = (abbr: string) => ({ id: "1", abbr, name: abbr, short: abbr, color: "#111111", score: 0, record: "" }) as any, G = { away: side("GS"), home: side("PHX") };
 const read = { v: 3, verdict: "", rec: { home: "", away: "" }, season: [], out: [{ side: "away", name: "Stephen Curry", avail: "out", what: "knee", regular: true, reported: "Dec 28", since: "new" }], watch: [], players: [], takes: [], regulars: [], dropped: 0, tries: 1, stats_as_of: null, players_as_of: null, model: "terra", usd: 0, at: "2026-12-28T20:00:00Z" } as unknown as PreRead;
-ok(renderRead(read, G, false, (o) => costRows(D, g("GS", "PHX"), o)).includes("NBA rank without them") && !renderRead(read, G).includes("NBA rank"), "only when the page asks for it, which is before tip");
+ok(renderRead(read, G, false, (o) => costRows(D, g("GS", "PHX"), o)).includes("Without them") && !renderRead(read, G).includes("NBA rank"), "only when the page asks for it, which is before tip");
 console.log(`${n - fails} of ${n} passed`); process.exit(fails ? 1 : 0);
