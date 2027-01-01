@@ -20,10 +20,13 @@ export const endWord = (place: number, of: number): string => ENDS[place <= 10 ?
  * "Or better" is only said of a level worth keeping, and a man at his best now is never told what he was.
  */
 export function careerTale(v: (number | null)[], seasons: { y: string; age: number | null }[], end: End): string {
-  const S = seasons.flatMap((s, i) => (v[i] == null ? [] : [{ ...s, l: levelOf(v[i]!, end) }])), last = S.length - 1; if (last < 1) return "";
+  const S = seasons.flatMap((s, i) => (v[i] == null ? [] : [{ ...s, v: v[i]!, l: levelOf(v[i]!, end) }])), last = S.length - 1; if (last < 1) return "";
   const N = namesOf(end), L = S.map((s) => s.l), now = L[last], best = Math.min(...L), aged = S.every((s) => s.age != null), on = end === "all" ? "" : ` on ${end === "off" ? "offense" : "defense"}`;
   const low = (k: number) => (k < 3 && end === "all" ? N[k][1] : N[k][1].toLowerCase()), cap = (s: string) => `${s[0].toUpperCase()}${s.slice(1)}.`, since = (i: number) => (aged ? `since he was ${S[i].age}` : `since ${S[i].y}`);
   const from = (k: number) => { let i = last; while (i > 0 && L[i - 1] <= k) i--; return i; }, a = L.indexOf(best), z = L.lastIndexOf(best), solid = L.slice(a, z + 1).every((x) => x === best);
+  // a man who sits on the line between two levels didn't drop (a fresh reader on Derrick White, Jan 1 2027: "his last four dots are nearly flat")
+  const by = S.map((s) => s.v), near = CUTS[end][best] - 0.3; let edge = last; while (edge > 0 && by[edge - 1] >= near) edge--;
+  if (end === "all" && best === now - 1 && by[last] >= near && last - edge >= 2) return cap(`around ${low(best)}${on} ${edge ? since(edge) : "his whole career"}`);
   if (best < now && (now - best > 1 || (solid && z - a >= 2))) return cap(`${low(best)}${on} ${!solid ? "at his best" : a === z ? (aged ? `at ${S[a].age}` : `in ${S[a].y}`) : `from ${aged ? `age ${S[a].age}` : S[a].y}\u00a0to\u00a0${aged ? S[z].age : S[z].y}`}, ${low(now)} now`);
   const r = from(now); if (best === now && r > 0 && r < last) return cap(`${low(now)}${on} ${since(r)}`);
   if (L.every((x) => x === now)) return cap(`${low(now)}${on} his whole career`);
