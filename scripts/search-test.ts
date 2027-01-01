@@ -12,8 +12,8 @@ const facts = factsFrom(raw(), now), S = open(facts), top = (q: string) => S.fou
 
 for (const [q, want] of Object.entries({
   // his own, Jan 1 2027
-  Steph: "Stephen Curry", warriors: "Warriors", injuries: "Everyone who’s hurt", cade: "Cade Cunningham", "when is cade back": "Cade Cunningham", "steph and cade": "Stephen Curry, Cade Cunningham", "is steph playing tonight": "Stephen Curry",
-  curry: "Stephen Curry", "stephen curry": "Stephen Curry", "lakers injuries": "Lakers", injured: "Everyone who’s hurt", "injury report": "Everyone who’s hurt", hurt: "Everyone who’s hurt",
+  Steph: "Stephen Curry", warriors: "Warriors", injuries: "Injuries", cade: "Cade Cunningham", "when is cade back": "Cade Cunningham", "steph and cade": "Stephen Curry, Cade Cunningham", "is steph playing tonight": "Stephen Curry",
+  curry: "Stephen Curry", "stephen curry": "Stephen Curry", "lakers injuries": "Lakers", injured: "Injuries", "injury report": "Injuries", hurt: "Injuries",
   jokic: "Nikola Jokić", doncic: "Luka Dončić", sga: "Shai Gilgeous-Alexander", "gilgeous-alexander": "Shai Gilgeous-Alexander", wemby: "Victor Wembanyama", ant: "Anthony Edwards", "de'aaron": "De’Aaron Fox", lebron: "LeBron James",
   gsw: "Warriors", okc: "Thunder", sixers: "76ers", "golden state": "Warriors", "trail blazers": "Blazers", ny: "Knicks", nets: "Nets", heat: "Heat", magic: "Magic", kings: "Kings",
   kerr: "Steve Kerr", "steve kerr": "Steve Kerr", mvp: "MVP", awards: "Awards", rankings: "Team rankings", trades: "What happened", "next stars": "Next stars", "all star": "All-Stars", "tonight's games": "Tonight’s games", coaches: "Coaches",
@@ -23,6 +23,9 @@ for (const [q, want] of Object.entries({
 ok(!S.found("la").tops.length && ["Clippers", "Lakers"].every((n) => S.found("la").rest.slice(0, 2).some((x: { n: string }) => x.n === n)), "\"la\" is two teams, so both are listed and neither is the answer");
 ok(!top("zzzz") && /No player, team or page called “zzzz”/.test(words("zzzz")) && S.drawn("zzzz").includes("/ask#ask=zzzz"), "nobody by that name: says so, and Ask is one tap away");
 { const l = (S as unknown as { said: (l: object[]) => string }).said; ok(l([]) === "" && /What the shows said[\s\S]*href="\/item\/5#s9"[\s\S]*<b>Load &lt;management[\s\S]*A show, Dec 17/.test(l([{ n: "Load <management", u: "A show, Dec 17", h: "/item/5#s9" }])), "a part of an episode is a row, and silence draws nothing"); }
+ok(words("best shooters").includes("|Best shooters|Who shoots threes best|Stephen Curry makes 46% of his threes|On 11 a game. The average is 35%.|") && words("best players").includes("|Victor Wembanyama is first|"), "a list answers with who is first on it", words("best shooters"));
+ok(words("anthony davis").includes("|Warriors, just traded|"), "a man in doubt who isn't hurt: why");
+ok(words("jalen").includes("|Jalen Brunson|Knicks|Plays at Suns tonight, 9:00|"), "a list says each man's next game", words("jalen"));
 ok(!/No player/.test(S.drawn("serbian center")) && S.drawn("serbian center").includes("Nikola Jok"), "a search that only lists still shows its list");
 ok(!S.drawn('<img src=x onerror="1">').includes("<img src=x"), "what was typed is text, never HTML");
 
@@ -30,7 +33,7 @@ const c = words("steph and cade"); ok(c.includes("Knee. Could play Saturday|Warr
 ok(/Hawks|Heat|Bulls/.test(words("warriors")) === false && /\|Warriors\|17-17\|Saturday, 8:30\|Nets\|[^|]*[\s\S]*Stephen Curry\| in doubt\|/.test(words("warriors").replace(/ (in doubt|out)\|/g, "| $1|")) && /Hurt\|[\s\S]*Stephen Curry\|Knee\. Could play Saturday\|[\s\S]*Rest of the team/.test(words("warriors")), "a team: its record, next game, who is hurt and the rest", words("warriors"));
 ok(words("luka").includes("|Lakers|Plays at Pelicans tonight, 8:00|36 points, 6 rebounds, 8 assists a game|"), "a healthy man: his next game, then his averages", words("luka")); ok(words("anthony davis").includes("|Could play vs Nets Saturday, 8:30|24 points, 11 rebounds, 2 assists a game|"), "in doubt on his team's card is in doubt on his own", words("anthony davis"));
 ok(/New about him\|[\s\S]*Anthony Davis\|What it means for both teams\|[\s\S]*On his page\|[\s\S]*Trends\|[\s\S]*Where he shoots from\|[\s\S]*Ask about/.test(words("anthony davis")) && /href="\/player\/6583#where"/.test(S.drawn("anthony davis")), "under his card: news about him, then parts of his page", words("anthony davis")); ok(!words("luka").includes("New about him"), "no news, no heading");
-ok((S.drawn("steph and cade").match(/class="st/g) ?? []).length === 1, "two men share one card"); ok(words("mvp").includes("|MVP race|Victor Wembanyama leads|Wemby has a 72% chance|Luka is next at 20%, by betting odds|"), "an award: who leads and by how much", words("mvp"));
+ok((S.drawn("steph and cade").match(/class="st/g) ?? []).length === 1, "two men share one card"); ok(words("mvp").includes("|MVP race|By betting odds|Victor Wembanyama has a 72% chance|Luka is next at 20%|"), "an award: who leads and by how much", words("mvp"));
 ok(facts.pages.every((p) => p.i in ICONS) && !/undefined|NaN/.test(facts.teams.map((t) => S.drawn(t.n)).join()), "every page has an icon, every team a card");
 ok(!/Magic .*tonight|Out tonight/i.test(words("franz wagner")), "his team has already played tonight", words("franz wagner"));
 { process.env.TZ = "Asia/Kolkata"; ok(open(facts).drawn("steph").includes("vs Nets, 8:30 ET"), "on a phone outside New York a time says whose it is"); process.env.TZ = "America/New_York"; }
