@@ -7,6 +7,7 @@ import { artPath, coachPid, hasPoster, looks, poster, POSTER_COLORS, standing } 
 let fails = 0, n = 0;
 const ok = (c: unknown, msg: string, more?: unknown) => { n++; if (!c) { fails++; console.log("FAIL", msg, more === undefined ? "" : JSON.stringify(more)); } };
 const light = (h: string) => { const [r, g, b] = [1, 3, 5].map((i) => { const v = parseInt(h.slice(i, i + 2), 16) / 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+const sat = (h: string) => { const c = [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)), hi = Math.max(...c); return hi ? (hi - Math.min(...c)) / hi : 0; };
 
 (async () => {
   const ids = Object.keys(ART).map(Number); ok(ids.length >= 65, "a poster for every star of Dec 28 2026", ids.length);
@@ -23,7 +24,7 @@ const light = (h: string) => { const [r, g, b] = [1, 3, 5].map((i) => { const v 
   ok(Object.keys(POSTER_COLORS).sort().join() === Array.from({ length: 30 }, (_, i) => String(i + 1)).sort().join(), "all 30 teams have colors");
   for (const [t, [back, jersey]] of Object.entries(POSTER_COLORS)) {
     const [a, b] = [light(back), light(jersey)].sort((x, y) => y - x);
-    ok(light(back) > 0.13, `black hair shows on team ${t}'s color`, light(back)); ok((a + 0.05) / (b + 0.05) > 1.25, `team ${t}'s jersey shows on its color`, (a + 0.05) / (b + 0.05));
+    ok(light(back) > 0.13, `black hair shows on team ${t}'s color`, light(back)); ok(light(back) < 0.6 || sat(back) > 0.15, `team ${t} does not stand on light gray`, back); ok((a + 0.05) / (b + 0.05) > 1.25, `team ${t}'s jersey shows on its color`, (a + 0.05) / (b + 0.05));
   }
   const cle = poster({ pid: 94, team: 5 }, 92), mia = poster({ pid: 94, team: "14" }, 92);
   ok(cle.includes(POSTER_COLORS[5][1]) && mia.includes(POSTER_COLORS[14][1]) && !mia.includes(POSTER_COLORS[5][1]) && cle.includes(artPath(94)) && mia.includes(artPath(94)), "after a trade the same picture has the new team's colors");

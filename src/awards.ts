@@ -19,7 +19,7 @@ import type { Env } from "./ingest";
 import { playerHref, coachHref } from "./links";
 import { seasonOf } from "./live";
 import { once } from "./once";
-import { coachPid, cutout, heroColors, POSTER_COLORS, poster, standing } from "./playerart";
+import { coachPid, cutout, heroColors, lineColor, POSTER_COLORS, poster, standing } from "./playerart";
 import { shortNames } from "./shortnames";
 import { teamNick } from "./rows";
 import { SEED, SEED_SEASON } from "./awardseed";
@@ -132,7 +132,7 @@ export function awardList(a: Awards, /** the posters of All-NBA and the All-Star
 /** A color for each line: his jersey, or the color behind it when a teammate or a team much like his has that already. */
 export function lineColors(men: { team: string | null }[]): string[] {
   const used: string[] = [];
-  for (const m of men) { const [behind, jersey] = POSTER_COLORS[String(m.team ?? "")] ?? ["#5b6472", "#5b6472"], all = [jersey, behind, "#0c7c8c", "#b3541e", "#7a3fa0", "#5b6472"].map((c) => readable(c, 4.5)); used.push(all.find((c) => used.every((u) => apart(u, c) >= 80)) ?? all[0]); }
+  for (const m of men) { const behind = POSTER_COLORS[String(m.team ?? "")]?.[0] ?? "#5b6472", all = [lineColor(m.team), behind, "#0c7c8c", "#b3541e", "#7a3fa0", "#5b6472"].map((c) => readable(c, 4.5)); used.push(all.find((c) => used.every((u) => apart(u, c) >= 80)) ?? all[0]); }
   return used;
 }
 const LINES = 4, /** a chance too small to tell from the bottom of the graph */ LOW = 0.025, H = 250, GAP = 18, X0 = 38, Y0 = 10, Y1 = H - 24;
