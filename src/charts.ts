@@ -27,7 +27,7 @@
  *
  * Say the stat, the season and the last day counted, and which way is better in the line above the chart: the caller writes it.
  */
-import { CUTS, levelOf, namesOf, pctWord, type End } from "./levels";
+import { pctWord } from "./levels";
 import { esc, opens, tapNote } from "./ui";
 import { readable } from "./gameline";
 import type { ShotMap } from "../stats/src/shotmap";
@@ -193,41 +193,29 @@ function trendTold(t: Trend): string {
 // ---------- a career ----------
 /**
  * One stat over a player's career, a dot per season (Daston's picks, Dec 29 2026: "1. One stat at a time", age along the bottom, one line and never offense and defense laid over the whole).
- * A percentile runs from 0 to 100 and wears its five colors; a rating in points (DARKO) is in his team's color around 0, an average player. A season without a number leaves a gap, dotted across.
+ * A percentile runs from 0 to 100 and wears its five colors; a rating in points (DARKO) is in his team's color under one line, his own best season, and never beside a level or an average player: EPM on top of the page is the one verdict (his pick, Jan 2 2027). A season without a number leaves a gap, dotted across.
  * `x` is the year each season began in, so a year away from the league takes its room. `data-x` and `data-y` are where a finger finds the dots (CAREER_JS in src/touch.ts).
  */
-export interface Career { x: number[]; /** what stands under a season: his age, or ’26 when we don't know it */ under: string[]; aged: boolean; v: (number | null)[]; /** null: a percentile */ color: string | null; label: string; /** DARKO: levels a fan knows stand behind the line (src/levels.ts) */ end?: End }
+export interface Career { x: number[]; /** what stands under a season: his age, or ’26 when we don't know it */ under: string[]; aged: boolean; v: (number | null)[]; /** null: a percentile */ color: string | null; label: string }
 export const careerSigned = (v: number, dec = 1) => { const s = Math.abs(v).toFixed(dec); return `${+s === 0 ? "" : v < 0 ? "−" : "+"}${s}`; };
 /** The five pastels of a percentile (HEAT) a few steps deeper, so a thin line and the rim of a dot show on white. */
 const DEEP = ["#5b97cf", "#8ab4de", "#a9b1bd", "#eeaa78", "#e8823b"];
-/** The levels behind a career's line, best first: quieter than a color behind a number, because they fill the whole chart (his pick "1. Colored levels", Jan 1 2027, over plain lines and steps). */
-const BANDS: Record<"all" | "end", string[]> = { all: ["#f9c49b", "#fcdcc3", "#feeee1", "#fff9f4", "#f4f7fa", "#e3edf7"], end: ["#f9c49b", "#fcdcc3", "#feeee1", "#f6f7f9", "#e9f0f8", "#d3e3f3"] };
-function drawLevels(c: Career, W: number): string {
-  const end = c.end!, N = namesOf(end), C = CUTS[end], n = (x: number) => String(+x.toFixed(1)), H = 242, top = 2, bot = H - 30, L = Math.ceil(Math.max(...N.map((x) => textWidth(x[0], 14, 700)))) + 9, R = W - 1, n0 = c.x[0], last = c.x.length - 1, step = (R - L - 26) / Math.max(1, c.x[last] - n0), X = (i: number) => L + 13 + (c.x[i] - n0) * step;
-  const seen = c.v.filter((v): v is number => v != null), lo = Math.min(C[C.length - 1] - 1.5, Math.min(...seen) - 0.4), hi = Math.max(C[0] + (end === "all" ? 2 : 1.4), Math.max(...seen) + 0.4), E = [hi, ...C, lo], Y = (v: number) => bot - ((v - lo) / (hi - lo)) * (bot - top), at = levelOf(seen[seen.length - 1], end);
-  let g = N.map(([w], k) => `<rect x="${L}" y="${n(Y(E[k]))}" width="${n(R - L)}" height="${n(Y(E[k + 1]) - Y(E[k]) - 1.5)}" rx="3" fill="${BANDS[end === "all" ? "all" : "end"][k]}"/><text${k === at ? ' class="on"' : ""} x="0" y="${n((Y(E[k]) + Y(E[k + 1])) / 2 + 4.5)}">${w}</text>`).join("");
-  const ink = readable(c.color ?? "#0c1220"); let d = "", gap = "", was = -1; c.v.forEach((v, i) => { if (v == null) return; const p = `${n(X(i))} ${n(Y(v))}`, on = was >= 0 && c.x[i] - c.x[was] === 1; if (was >= 0 && !on) gap += `M${n(X(was))} ${n(Y(c.v[was]!))}L${p}`; d += (on ? "L" : "M") + p; was = i; });
-  g += `<path class="cl" stroke="${ink}" d="${d}"/>${gap ? `<path class="cl" stroke="${ink}" stroke-dasharray="2 5" d="${gap}"/>` : ""}`; const r = step < 17 ? 4 : 6; c.v.forEach((v, i) => { if (v != null) g += `<circle cx="${n(X(i))}" cy="${n(Y(v))}" r="${i === was ? r + 1 : r}" fill="${ink}"/>`; });
-  if (c.aged) g += `<text x="0" y="${H - 5}">Age</text>`; const each = Math.ceil(28 / step); c.x.forEach((x, i) => { const w = textWidth(c.under[i], 14) / 2; if ((c.x[last] - x) % each === 0 && X(i) - w > (c.aged ? textWidth("Age", 14) + 8 : 0)) g += `<text x="${n(Math.min(X(i), W - w))}" y="${H - 5}" text-anchor="middle">${esc(c.under[i])}</text>`; });
-  return `<svg viewBox="0 0 ${W} ${H}" data-x="${c.v.map((v, i) => (v == null ? "" : n(X(i)))).join(" ")}" data-y="${c.v.map((v) => (v == null ? "" : n(Y(v)))).join(" ")}" role="img" aria-label="${esc(c.label)}">${g}</svg>`;
-}
 function drawCareer(c: Career, W: number, id: string): string {
-  if (c.end) return drawLevels(c, W);
-  const pct = c.color == null, H = 222, top = 12, bot = H - 28, /* the words of the mark above the line: bare numbers here were read as the stat itself */ L = pct ? Math.ceil(textWidth("Average", 14)) + 7 : 38, R = W - 10, n = (x: number) => String(+x.toFixed(1)), n0 = c.x[0], N = c.x.length, X = (i: number) => L + 8 + ((c.x[i] - n0) / Math.max(1, c.x[N - 1] - n0)) * (R - L - 16);
-  const seen = c.v.filter((v): v is number => v != null), lo = pct ? 0 : Math.min(-2, Math.floor(Math.min(...seen) / 2) * 2), hi = pct ? 100 : Math.max(4, Math.ceil(Math.max(...seen) / 2) * 2), Y = (v: number) => bot - ((v - lo) / (hi - lo)) * (bot - top), step = hi - lo > 8 ? 4 : 2;
-  const ticks: [number, string][] = pct ? [90, 50, 10].map((v) => [v, pctWord(v)]) : [...Array((hi - lo) / 2 + 1)].map((_, k) => lo + 2 * k).filter((v) => v % step === 0).map((v) => [v, careerSigned(v, 0)]);
-  let g = ""; for (const [v, t] of ticks) g += `<path class="${v === (pct ? 50 : 0) ? "md" : "gr"}" d="M${L} ${n(Y(v))}H${R}"/><text x="${L - 7}" y="${n(Y(v) + 5)}" text-anchor="end">${t}</text>`;
+  const pct = c.color == null, H = 222, top = 12, bot = H - 28, /* the words of the mark above the line: bare numbers here were read as the stat itself */ L = Math.ceil(textWidth(pct ? "Average" : "His best", 14)) + 7, R = W - 10, n = (x: number) => String(+x.toFixed(1)), n0 = c.x[0], N = c.x.length, X = (i: number) => L + 8 + ((c.x[i] - n0) / Math.max(1, c.x[N - 1] - n0)) * (R - L - 16);
+  const seen = c.v.filter((v): v is number => v != null), least = Math.min(...seen), most = Math.max(...seen), /* at least five points from top to bottom, so a flat career looks flat */ room = Math.max(0.4, (5 - most + least) / 2), lo = pct ? 0 : least - room, hi = pct ? 100 : most + room, Y = (v: number) => bot - ((v - lo) / (hi - lo)) * (bot - top);
+  const ticks: [number, string][] = pct ? [90, 50, 10].map((v) => [v, pctWord(v)]) : [[most, "His best"]];
+  let g = ""; for (const [v, t] of ticks) g += `<path class="${v === 50 && pct ? "md" : "gr"}" d="M${L} ${n(Y(v))}H${R}"/><text x="${L - 7}" y="${n(Y(v) + 5)}" text-anchor="end">${t}</text>`;
   if (pct) g += `<linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="${n(Y(0))}" y2="${n(Y(100))}">${DEEP.map((q, k) => `<stop offset="${k / 5}" stop-color="${q}"/><stop offset="${(k + 1) / 5}" stop-color="${q}"/>`).join("")}</linearGradient>`;
   const ink = pct ? `url(#${id})` : readable(c.color!); let d = "", gap = "", last = -1; c.v.forEach((v, i) => { if (v == null) return; const at = `${n(X(i))} ${n(Y(v))}`, on = last >= 0 && c.x[i] - c.x[last] === 1; if (last >= 0 && !on) gap += `M${n(X(last))} ${n(Y(c.v[last]!))}L${at}`; d += (on ? "L" : "M") + at; last = i; });
   g += `<path class="cl" stroke="${ink}" d="${d}"/>${gap ? `<path class="cl" stroke="${ink}" stroke-dasharray="2 5" d="${gap}"/>` : ""}`;
-  const r = (R - L) / N < 17 ? 4.5 : 6; c.v.forEach((v, i) => { if (v != null) g += `<circle cx="${n(X(i))}" cy="${n(Y(v))}" r="${i === N - 1 ? r + 1 : r}" ${pct ? `fill="${percentColor(v)}" style="stroke:${DEEP[Math.min(4, Math.floor(v / 20))]};stroke-width:2"` : `fill="${ink}"`}/>`; });
+  const r = (R - L) / N < 17 ? 4.5 : 6; c.v.forEach((v, i) => { if (v != null) g += `<circle cx="${n(X(i))}" cy="${n(Y(v))}" r="${i === last ? r + 1 : r}" ${pct ? `fill="${percentColor(v)}" style="stroke:${DEEP[Math.min(4, Math.floor(v / 20))]};stroke-width:2"` : `fill="${ink}"`}/>`; });
   let end = Infinity, words = c.aged ? textWidth("Age", 14) : 0; if (c.aged) g += `<text x="${L - 7}" y="${H - 5}" text-anchor="end">Age</text>`;
   const each = Math.ceil(28 / ((R - L - 16) / Math.max(1, c.x[N - 1] - n0))); for (let i = N - 1; i >= 0; i--) { const w = textWidth(c.under[i], 14) / 2; if ((c.x[N - 1] - c.x[i]) % each || X(i) + w > end - 8 || (words && X(i) - w < L - 3)) continue; g += `<text x="${n(X(i))}" y="${H - 5}" text-anchor="middle">${esc(c.under[i])}</text>`; end = X(i) - w; }
   return `<svg viewBox="0 0 ${W} ${H}" data-x="${c.v.map((v, i) => (v == null ? "" : n(X(i)))).join(" ")}" data-y="${c.v.map((v) => (v == null ? "" : n(Y(v)))).join(" ")}" role="img" aria-label="${esc(c.label)}">${g}</svg>`;
 }
 /** Empty with fewer than two seasons to join. `id` must be its own on the page. */
 export const careerChart = (c: Career, id: string): string => c.v.filter((v) => v != null).length < 2 ? "" : `<div class="ls cr">${STRIP_WIDTHS.map((w) => drawCareer(c, w, `${id}-${w}`)).join("")}</div>`;
-export const CAREER_CSS = `.ls.cr{margin:0}.ls.cr text.on{font-weight:700;fill:var(--fg)}.cr .gr{stroke:#e3e7ec;fill:none}.cr .md{stroke:#a9b1bd;fill:none}.cr .cl{fill:none;stroke-width:2.6;stroke-linejoin:round;stroke-linecap:round}.cr circle{stroke:#fff;stroke-width:1.2}`;
+export const CAREER_CSS = `.ls.cr{margin:0}.cr .gr{stroke:#e3e7ec;fill:none}.cr .md{stroke:#a9b1bd;fill:none}.cr .cl{fill:none;stroke-width:2.6;stroke-linejoin:round;stroke-linecap:round}.cr circle{stroke:#fff;stroke-width:1.2}`;
 
 /** Empty when there are too few games for a line. `alone`: a finger reads it by itself; on a player's or team's page the line of words above it does that (src/overtime.ts). */
 export const trendChart = (t: Trend, alone = false): string => t.pts.length < (t.seasons ? 2 : TREND_OVER + 1) ? "" : `${t.seasons ? "" : `<p class="tr-k">${t.thirds ? "" : "<i></i>one game"}<b style="background:${t.color ? readable(t.color) : "#0c1220"}"></b>average of ${t.thirds ? `${TREND_OVER} games` : `the last ${TREND_OVER}`}</p>`}<div class="ls tr"${alone ? trendTold(t) : ""}>${STRIP_WIDTHS.map((w) => drawTrend(t, w)).join("")}</div>`;

@@ -4,7 +4,7 @@
  * Everything is read from what is already saved (season marks, game reports, the shot map), so opening it asks nobody outside and costs nothing. $0, no model.
  * A player without a drawing gets the same page with a shorter block of color. ESPN's id is the address because every box score has it.
  */
-import { careerTale, levelOf, namesOf, type End } from "./levels";
+import { careerTale } from "./levels";
 import { careerSigned, pctCell, pctMark, placeMark, placeP, shotChart, SHOT_CSS, shotNote, shotSub, shotTitle, STRIP_CSS, TREND_CSS, type Trend } from "./charts";
 import { boxGames, type BoxGame, type Line } from "./gamelog";
 import type { Env } from "./ingest";
@@ -127,15 +127,17 @@ export function gameStats(v: Pick<PlayerView, "games" | "seasons" | "cuts" | "se
 /** His age in a season the way basketball counts it: on February 1st. */
 export const ageIn = (born: string | null | undefined, y: string): number | null => { const b = /^(\d{4})-(\d\d-\d\d)/.exec(born ?? ""); return b ? +y.slice(0, 4) + 1 - +b[1] - (b[2] > "02-01" ? 1 : 0) : null; };
 const RANKED = "The colored number is his percentile among players with regular minutes that season: 99 is the best, 50 is the middle.";
-/** Every stat of the table, season by season, with DARKO's three in front. DARKO is drawn on levels (src/levels.ts), not as a percentile: only this season's whole league is known. `rated`: as in the table, per 75 or per game. */
-/** What the levels are, in the card a tap on them opens. */
-const LEVELS_MEAN = ["The level says how good that is, not what he won: over the last four seasons every MVP was at +5.5 or more, and two in three players at +4 or more made All-NBA.", "Elite is about the ten best in the league, average the middle fifth."];
+/**
+ * Every stat of the table, season by season, with DARKO's three in front. DARKO is there only because past EPM isn't ours to show: its line compares him with himself over the years and never says how good he is, which is EPM's job on top of the page (src/levels.ts).
+ * `rated`: as in the table, per 75 or per game.
+ */
 export function careerStats(v: Pick<PlayerView, "seasons" | "darko" | "season" | "born">, color: string, rated: boolean, cols = COLUMNS): CareerStat[] {
-  const S = v.seasons, ends: End[] = ["all", "off", "def"], yrs = S.map((s) => ({ y: s.y, age: ageIn(v.born, s.y) })), top = S.find((s) => s.y === v.season)?.m.epm?.tot.place;
-  const D = (["darko", "odarko", "ddarko"] as const).map((k, i): CareerStat => { const x = S.map((s) => v.darko?.[s.y]?.[i] ?? null), end = ends[i], now = x[x.length - 1];
-    // EPM on top of the page counts this season alone and DARKO the ones before too: Derrick White was #12 up there and a strong role player here (a fresh reader, Jan 1 2027: "I'd think one is wrong"), so the page says why both are true
-    const both = !i && top != null && now != null && ((top <= 25 && levelOf(now) >= 3) || top > ([12, 32, 105][levelOf(now)] ?? 999)) ? `He’s #${top} on top of this page because that counts only this season. This line also counts the seasons before, so it moves slower.` : undefined;
-    return { name: METRIC[k][0], color, v: x, end, tale: careerTale(x, yrs, end), note: both, means: `${METRIC[k][1].replace(" right now", "")} ${LEVELS_MEAN[i ? 1 : 0]}`, said: x.map((q) => ({ mark: "", val: q == null ? "No number" : namesOf(end)[levelOf(q, end)][1], unit: q == null ? "" : careerSigned(q) })) }; });
+  const S = v.seasons, yrs = S.map((s) => ({ y: s.y, age: ageIn(v.born, s.y) }));
+  const D = (["darko", "odarko", "ddarko"] as const).map((k, i): CareerStat => { const x = S.map((s) => v.darko?.[s.y]?.[i] ?? null);
+const now = x[x.length - 1];
+    // his number itself is in the card: +3.2 here beside Curry's +9.2 on top was the same clash in small
+    return { name: METRIC[k][0], color, v: x, tale: careerTale(x, yrs, (["", "offense", "defense"] as const)[i]), means: `${METRIC[k][1].replace(" right now", "")}${now == null ? "" : ` This season his number is ${careerSigned(now)}.`} It also counts the seasons before, so it moves slower than EPM, which goes mostly by this season. The line compares him only with himself.`,
+      said: x.map((q) => ({ mark: "", val: q == null ? "No number" : "", unit: "" })) }; });
   return [...D, ...[...cols, ["min", 0, false] as (typeof COLUMNS)[number]].map(([k, dec, pct]): CareerStat => ({ name: PLAYER[k][0], color: null, v: S.map((s) => s.m.s[k]?.[1] ?? null), means: `${PLAYER[k][1]} ${RANKED}`,
     said: S.map((s) => { const m = s.m.s[k], r = m && (rated ? rateOf(k, m) : m[0]), share = rated && k === "tov"; return { mark: m?.[1] == null ? "" : pctMark(m[1]), val: r == null ? "–" : written(r, dec, pct || share), unit: r == null ? "" : share ? "of the plays he runs" : rated && isCount(k) ? "per 75" : UNIT[k] ?? "" }; }) }))];
 }

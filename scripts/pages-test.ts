@@ -11,7 +11,7 @@ import { boxGames, playerGames, teamGames } from "../src/gamelog";
 import { nextFor, nextTick, type Coming } from "../src/nextgame";
 import { ageIn, gameStats, goodAndBad, playerPage, starPage, playerView, renderPlayer, shown, tradedFrom } from "../src/playerpage";
 import type { Known } from "../src/whoishe";
-import { careerTale, endWord, levelOf, pctWord } from "../src/levels";
+import { careerTale, endWord, pctWord } from "../src/levels";
 import { epmSaid, scaleLine } from "../src/statcard";
 import { artPath, heroColors } from "../src/playerart";
 import { ART } from "../src/playerart.data";
@@ -143,14 +143,15 @@ const plain = (h: string) => h.replace(/<template>[\s\S]*?<\/template>/g, "");
   { // his career
     const T = C.split('data-mode="c"')[1], un = (x: string) => JSON.parse(x.replaceAll("&quot;", '"').replaceAll("&lt;", "<").replaceAll("&gt;", ">").replaceAll("&amp;", "&")), of = (n: string) => un(new RegExp(`data-of="c${n}" data-c="([^"]*)"`).exec(T)![1]) as string[], D = of("DARKO"), O = of("Off. DARKO"), P = of("Points");
     ok([...T.matchAll(/data-stat="([^"]+)"/g)].slice(0, 4).map((m) => m[1]).join() === "DARKO,Off. DARKO,Def. DARKO,Points" && /data-of="cDARKO" data-c="[^"]*"><p class="tale">[^<]+<\/p><span role="button" tabindex="0" class="rd"/.test(T) && !/data-of="g[^"]*"[^>]*data-v="[^"]*">/.test(T.replace(/ hidden>/g, "")), "his career opens on DARKO, with offense and defense as stats of their own");
-    ok(D[5].includes("<b>All-NBA level</b><small>2026-27, age 25, 15 games</small></span><em>+4.1<small>DARKO</small></em>") && O[4].includes("+3.6") && ["−0.8", "−0.9"].some((x) => of("Def. DARKO")[0].includes(x)) && D[0].includes("2021-22, age 20, 64 games"), "each season says its number and his age", D);
-    { // levels: what the sentence over a real career says (DARKO on Jan 1 2027)
-      const tale = (from: number, age: number, v: number[], end: "all" | "off" | "def" = "all") => careerTale(v, v.map((_, i) => ({ y: `${from + i}-${String(from + i + 1).slice(2)}`, age: age + i })), end).replaceAll("\u00a0", " "), said: [string, string][] = [
-        [tale(2018, 19, [1.43, 3.28, 2.84, 3.3, 3.87, 4.48, 5.77, 5.06, 5.75]), "All-NBA level or better since he was 24."], [tale(2023, 20, [4.92, 5.36, 6.31, 6.91]), "MVP level since he was 22."],
-        [tale(2021, 20, [-0.61, -0.21, 0.13, 1.47, 3.98, 4.09]), "All-NBA level since he was 24."], [tale(2017, 23, [-0.31, 1.22, 1.79, 1.94, 0.96, 2.16, 2.56, 2.77, 2.56, 2.35]), "Around All-Star level since he was 29."],
-        [tale(2020, 20, [-1.95, -0.65, 0.21, 0.11, 0.71, 0.49, 0.86]), "Strong role player since he was 24."], [tale(2025, 19, [-0.29, 2.9]), "All-Star level now, up from a rotation player."], [tale(2021, 20, [0.23, 0.72, 1.71, 2.1, 3.56, 3.92], "off"), "Great on offense since he was 22."],
-        [tale(2024, 22, [1, 1.2, 0.9]), "Strong role player his whole career."], [tale(2026, 19, [1]), ""]];
-      ok(said.every(([a, b]) => a === b), "the sentence over a career's DARKO", said.filter(([a, b]) => a !== b)); ok(levelOf(5.46) === 0 && levelOf(5.44) === 1 && levelOf(-1) === 4 && levelOf(-1.1) === 5 && endWord(10, 257) === "Elite" && endWord(11, 257) === "Great" && endWord(130, 257) === "Average" && endWord(257, 257) === "Weak", "a level is judged on the printed number, a word on his place");
+    ok(D[5].includes("<b>2026-27, age 25</b><small>15 games</small></span>") && O.length === 6 && !/\d\.\d/.test(D.join()) && C.includes("his number is +4.1") && D[0].includes("<b>2021-22, age 20</b><small>64 games</small>"), "each season says his age and games; the number is in the card, never a second rating beside EPM", D);
+    { // what the sentence over a real career says (DARKO on Jan 1 2027): he is compared with nobody but himself
+      const tale = (from: number, age: number, v: (number | null)[], side: "" | "offense" | "defense" = "") => careerTale(v, v.map((_, i) => ({ y: `${from + i}-${String(from + i + 1).slice(2)}`, age: age + i })), side), said: [string, string][] = [
+        [tale(2009, 21, [0.64, 1.58, 2.64, 3.47, 5.72, 7.32, 8.12, 8.09, 7.3, 5.9, 5.31, 4.16, 4.97, 4.73, 3.58, 3.77, 2.68, 3.17]), "At his best at 27. Up a little from last season."], [tale(2018, 19, [1.43, 3.28, 2.84, 3.3, 3.87, 4.48, 5.77, 5.06, 5.75]), "As good as he has ever been."],
+        [tale(2023, 20, [4.92, 5.36, 6.31, 6.91]), "At his best now. Up a little from last season."], [tale(2021, 20, [-0.61, -0.21, 0.13, 1.47, 3.98, 4.09]), "At his best now."], [tale(2017, 23, [-0.31, 1.22, 1.79, 1.94, 0.96, 2.16, 2.56, 2.77, 2.56, 2.35]), "At his best at 30. About the same as last season."],
+        [tale(2025, 19, [-0.29, 2.9]), "At his best now. Up a lot from last season."], [tale(2025, 30, [3.9, 2.9]), "Down a lot from last season, his best."], [tale(2021, 20, [0.23, 0.72, 1.71, 2.1, 3.56, 3.92], "offense"), "At his best on offense now. Up a little from last season."],
+        [tale(2023, 25, [3, 4, null, 2]), "At his best at 26."], [tale(2023, 25, [3, 4, 2, null]), "At his best at 26."], [tale(2026, 19, [1]), ""]];
+      ok(said.every(([a, b]) => a === b), "the sentence over a career's DARKO", said.filter(([a, b]) => a !== b)); ok(endWord(10, 257) === "Elite" && endWord(11, 257) === "Great" && endWord(130, 257) === "Average" && endWord(257, 257) === "Weak", "a word on his place at one end");
+      ok([C, F].every((h) => !/MVP level|All-NBA level|All-Star level|Rotation player|role player|counts only this season/.test(plain(h.split('id="trends"')[1].split('class="ot"')[0]))) && (C.match(/>His best</g) ?? []).length >= 3, "EPM is the only verdict on his page: DARKO's line has no level, only his own best");
     }
     const row = [...C.split("By season")[1].matchAll(/<th scope="row" class="vh">(\d{4}-\d\d),.*?<\/th>(.*?)<\/tr>/g)].map((m) => /class="k0">(.*?)<\/span><span class="k1">([^<]*)/.exec(m[2])!).reverse(); ok(P.every((x, i) => (row[i][1] === "–" ? !x.includes('class="pl"') : x.startsWith(row[i][1].slice(0, 60))) && x.includes(`<b>${row[i][2]}</b> per 75`)), "the career line and the table say the same", P[4]);
     ok(ageIn("1984-12-30", "2003-04") === 19 && ageIn("2001-09-25", "2026-27") === 25 && ageIn("2006-02-01", "2026-27") === 21 && ageIn("2006-02-02", "2026-27") === 20 && ageIn(null, "2026-27") === null, "a season's age is his age on February 1st");
