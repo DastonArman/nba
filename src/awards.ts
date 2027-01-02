@@ -126,7 +126,7 @@ export function awardList(a: Awards, /** the posters of All-NBA and the All-Star
   const last = newest(a), short = shortNames(a.races.map((r) => r.men[0].name));
   return `${say(last)}<div class="pg">${a.races.map((r, i) => {
     const m = r.men[0], wide = !i, c = heroColors(m.team), size = wide ? 176 : 128, d = r.days.at(-1)!, name = esc(wide ? m.name : short.get(m.name) ?? m.name);
-    return `<a class="pc${wide ? " w" : ""}" href="${awardHref(r.key)}" style="background:${c.back};color:${c.ink}"><span class="pa">${SHORT[r.key]}</span><b>${name}</b><em>${pc(m.now)}</em><span class="pw">${verdict(r)}${d === last ? "" : `<br>As of ${day(d)}`}</span><span class="pp">${standing(faceOf(r, m), c.jersey, size) || cutout({ pid: null }, c.jersey, size)}</span></a>`;
+    return `<a class="pc${wide ? " w" : ""}" href="${awardHref(r.key)}" style="background:${c.back};color:${c.ink}"><span class="pa">${SHORT[r.key]}</span><b>${name}</b><em>${pc(m.now)}</em><span class="pw">${verdict(r)}${d === last ? "" : `<br>As of ${day(d).replace(" ", "&nbsp;")}`}</span><span class="pp">${standing(faceOf(r, m), c.jersey, size) || cutout({ pid: null }, c.jersey, size)}</span></a>`;
   }).join("")}${more}</div>`;
 }
 /** A color for each line: his jersey, or the color behind it when a teammate or a team much like his has that already. */

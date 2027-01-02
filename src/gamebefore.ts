@@ -161,7 +161,7 @@ export function reasonsOf(g: G, t: Tonight): Reason[] {
     const m = a as MenAsk, called = shortNames([...m.men.map((x) => x.name), m.out.name]), n = m.men.map((x) => called.get(x.name)!), y = called.get(m.out.name)!, sum = (f: (x: MenAsk["men"][number]) => number) => Math.round(m.men.reduce((q, x) => q + f(x), 0)), avg = sum((x) => x.avg), went = m.n >= 2 && m.men.every((x) => x.went != null) ? sum((x) => x.went!) : null;
     if (went != null && went <= avg) continue; // no better without him is no reason; the question stays in the full preview
     if (went == null && !m.lead) continue;
-    out.push({ side: a.side, man: { pids: (m.lead ? m.men.slice(0, 1) : m.men).map((x) => t.pids[x.id] ?? null), of: a.side }, say: m.lead || n.length === 1 ? `${n[0]} ${m.lead ? "leads" : "steps up"} without ${y}` : `${n.join(" and ")} step up without ${y}`, under: went == null ? `${y}’s ${Math.round(m.out.avg)} pts a game are missing` : `${n.length > 1 ? "Together, in" : "In"} the ${m.n} games he missed. Usually ${avg}`, num: String(went ?? avg), unit: "pts a game", more, w: 3.2, k: "men" });
+    out.push({ side: a.side, man: { pids: (m.lead ? m.men.slice(0, 1) : m.men).map((x) => t.pids[x.id] ?? null), of: a.side }, say: m.lead || n.length === 1 ? `${n[0]} ${m.lead ? "leads" : "steps up"} without ${y}` : `${n.join(" and ")} step up without ${y}`, under: went == null ? `${y}’s ${Math.round(m.out.avg)} pts a game are missing` : `${n.length > 1 ? "Together, in" : "In"} the last ${m.n} games without him. Usually ${avg}`, num: String(went ?? avg), unit: "pts a game", more, w: 3.2, k: "men" });
   }
   return out.sort((a, b) => b.w - a.w);
 }

@@ -683,7 +683,7 @@
    "state": "not checked",
    "bar": 1,
    "checked": "2026-12-30",
-   "proof": "Dec 31, a reason opens in place and Full preview is a page of its own, /game/ID/preview (his picks); looked at in Chromium at 390 px. The rule was run on the 15 real games of Dec 29 and 30 and every headline and reason read. Five of them looked at in Chromium at 390 and 320 px, all three tabs and the cards. A fresh AI reader understood this version fastest of the three mocks. Dec 30: faces in place of the empty jersey, read row by row on the same 15 games and looked at on four in Chromium at 390 px. Seen on his iPhone in a recording of Rockets at Warriors, Dec 30: every face opened the right page. Fixed after it: a card asked its own title again, and the last two rows had a gap between two lines.",
+   "proof": "Jan 2, looked at again with a fresh reader at 390 px: a row said \"in the 3 games he missed\" though only the last three weeks are read; now \"in the last 3 games without him\". Dec 31, a reason opens in place and Full preview is a page of its own, /game/ID/preview (his picks); looked at in Chromium at 390 px. The rule was run on the 15 real games of Dec 29 and 30 and every headline and reason read. Five of them looked at in Chromium at 390 and 320 px, all three tabs and the cards. A fresh AI reader understood this version fastest of the three mocks. Dec 30: faces in place of the empty jersey, read row by row on the same 15 games and looked at on four in Chromium at 390 px. Seen on his iPhone in a recording of Rockets at Warriors, Dec 30: every face opened the right page. Fixed after it: a card asked its own title again, and the last two rows had a gap between two lines.",
    "estimates": [
     {
      "what": "The cutoffs are chosen by reading real games, not measured: a chance of 56, 65 and 80% for the headline's words, 3.5 points per 100 possessions before an offense or defense is a reason",
@@ -1987,7 +1987,7 @@
    "id": "bestat",
    "name": "Best at each skill",
    "kind": "page",
-   "state": "meets",
+   "state": "below",
    "pages": [
     "/stats/best"
    ],
@@ -2009,7 +2009,9 @@
    ],
    "next": "Renew the experts' lines weekly with the coaches' and the teams' styles from January, with the cost on a card first.",
    "checked": "2027-01-01",
-   "misses": [],
+   "misses": [
+    "B11: under \"Just off our list\" on Best shooters the row opens with a name and another name (\"Nate Duncan: Cam Spencer\"), with Duncan's face where every other row shows the player; the argument comes last"
+   ],
    "daston": [
     {
      "day": "2026-12-31",
