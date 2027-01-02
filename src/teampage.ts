@@ -24,7 +24,7 @@ import { gamePicker, OVER_CSS, OVER_JS, seasonTable, type GameStat } from "./ove
 import { howTheyPlay, PLAY_CSS, readStyles } from "./stylespage";
 import type { Styles } from "./styles";
 import { bestSkill } from "./playerpage";
-import { defenseOf, luckRow, LUCK_CSS, type DefLuck } from "./defluck";
+import { defenseOf, luckCard, luckMark, LUCK_CSS, type DefLuck } from "./defluck";
 import { luckOff } from "./luckswitch";
 import { readRecords } from "./records";
 import { coachOf, coachRow, COACH_ROW_CSS } from "./coachpage";
@@ -35,7 +35,7 @@ import { shortHurt } from "./hurt";
 import { HURT_CARD_CSS, hurtTap, type HurtTap } from "./hurtcard";
 import { hurtOn } from "./hurtlist";
 import { teamBox, TEAM_BOX_CSS } from "./teamlevels";
-import { avg, clockCss, day, part, POSTER_CSS, POSTER_JS, statusOf, three, top, twoLists, typo } from "./posterpage";
+import { avg, clockCss, part, POSTER_CSS, POSTER_JS, statusOf, three, top, twoLists, typo } from "./posterpage";
 import { hasPoster, heroColors, standing } from "./playerart";
 import { readRankings, type RankedTeam } from "./rankings";
 import { readable } from "./gameline";
@@ -53,7 +53,7 @@ export interface Man { espn: string; pid: number; name: string; short: string; m
 export interface TeamView {
   id: string; abbr: string; nick: string; record: string; rank: RankedTeam | null; next: { text: string; href: string | null } | null; games: BoxGame[];
   /** the roster's regulars, most minutes first */ men: Man[]; /** in the order src/stars.ts gives them */ stars: Man[]; /** every season saved, oldest first; this season is the last */ seasons: { y: string; m: TeamMarks }[]; season: string; /** half court and fast breaks, in places */ breaks: SeasonBreaks | null;
-  /** this season's games with possessions */ log: TeamGame[]; /** who is missing and what it costs, null when it isn't fresh */ absent?: TeamsNow | null; /** opens an injured player's card */ hurt?: HurtTap; /** its two biggest scorers, with and without each other */ pair?: Pair | null; /** its coach, and what he does most differently */ coach?: CoachView | null; /** its season in chapters, for the newest one */ story?: TeamSeason | null; /** how all 30 play, and what each is called */ styles?: Styles | null; nicks?: Record<string, string>; /** who they are and where they stand (src/whoarethey.ts) */ who?: string; /** why it is up or down, while what was written still holds (src/teamwhy.ts) */ why?: Why | null; /** its defense without opponents' shooting luck, only when that changes what a place says (src/defluck.ts) */ luck?: (DefLuck & { through: string }) | null; /** the other teams' seasons, to place a stretch of games */ others: TeamNums[];
+  /** this season's games with possessions */ log: TeamGame[]; /** who is missing and what it costs, null when it isn't fresh */ absent?: TeamsNow | null; /** opens an injured player's card */ hurt?: HurtTap; /** its two biggest scorers, with and without each other */ pair?: Pair | null; /** its coach, and what he does most differently */ coach?: CoachView | null; /** its season in chapters, for the newest one */ story?: TeamSeason | null; /** how all 30 play, and what each is called */ styles?: Styles | null; nicks?: Record<string, string>; /** who they are and where they stand (src/whoarethey.ts) */ who?: string; /** why it is up or down, while what was written still holds (src/teamwhy.ts) */ why?: Why | null; /** its defense without opponents' shooting luck, only when that changes what a place says (src/defluck.ts) */ luck?: DefLuck | null; /** the other teams' seasons, to place a stretch of games */ others: TeamNums[];
 }
 /** What the best and worst can be. Nothing the table of both ends already says, and not how well opponents shoot threes, which is mostly luck. */
 const SKILLS = ["ast", "tp", "rimpct", "rim", "mid", "orimpct", "orim", "omid", "othrees", "blk"] as const satisfies readonly TeamKey[];
@@ -95,7 +95,7 @@ export async function teamView(env: Env, abbr: string, now = new Date()): Promis
   // a man counts as out once he has missed three in a row, so one night of rest doesn't change what the page says about a season
   const why = this_ ? whyOf({ abbr, id: tid, now: this_, was, place: rank?.place ?? null, byRecord: rank?.byRecord ?? null, games, men: men.map((m) => ({ pid: m.pid, espn: m.espn, out: !!m.status?.out && m.missed >= 3, ts: shoots.get(m.pid) ?? null, pts: m.pts })) }, now) : null;
   return { id: tid, abbr, nick: nick({ short }), record: rank?.record ?? `${wins}-${games.length - wins}`, rank, next: nextFor(coming ?? [], abbr, now, new Set(games.map((g) => g.id))), games, men,
-    why, luck: luck?.tells && luck.place === rank?.def ? { ...luck, through: day(recs!.through) } : null, who: who || "", stars: best4.flatMap((s) => men.find((m) => m.pid === s.pid) ?? []), seasons, season, breaks: breaks ?? null, absent: absent ?? null, story: story ?? null, styles: styles ?? null, nicks: Object.fromEntries(clubs.map((c) => [c.abbr, teamNick(c.name)])), pair: pairs ? mainPair(pairs, tid) : null, coach: coachOf(coaches ?? null, tid), log, others: this_ ? names.filter((t) => t !== abbr && opp.has(t)).map((t) => teamNumbers(own.get(t)!, opp.get(t)!)) : [] };
+    why, luck: luck?.tells && luck.place === rank?.def ? luck : null, who: who || "", stars: best4.flatMap((s) => men.find((m) => m.pid === s.pid) ?? []), seasons, season, breaks: breaks ?? null, absent: absent ?? null, story: story ?? null, styles: styles ?? null, nicks: Object.fromEntries(clubs.map((c) => [c.abbr, teamNick(c.name)])), pair: pairs ? mainPair(pairs, tid) : null, coach: coachOf(coaches ?? null, tid), log, others: this_ ? names.filter((t) => t !== abbr && opp.has(t)).map((t) => teamNumbers(own.get(t)!, opp.get(t)!)) : [] };
 }
 
 const w0 = Math.round;
@@ -140,7 +140,7 @@ export function renderTeam(v: TeamView): string {
   const next = v.next ? (v.next.href ? `<a href="${v.next.href}">${typo(v.next.text)}</a>` : typo(v.next.text)) : "", men = v.men.filter((m) => m.played >= Math.min(3, v.games.length) && m.played).slice(0, 10);
   const before = v.seasons[v.seasons.length - 2], know = m ? teamInsights({ plays: !!v.styles, now: m, was: before?.y === seasonBefore(v.season) ? before.m : null, rank: r, fast: v.breaks?.teams[v.abbr]?.fast ?? null, half: v.breaks?.teams[v.abbr]?.half ?? null }) : [];
   const said = (k: keyof typeof PLACES, place: number, key?: "off" | "def"): [string, string] => { const x = key && m?.s[key]; return [PLACES[k][0], statCard(PLACES[k][1], { val: `#${place}`, unit: "of 30 teams", scale: x && x[1] === place ? lineOf(key, x[0], place, v.others, `${v.nick} ${x[0].toFixed(0)}`, (n) => n.toFixed(0)) : null, more: k === "overall" ? `#1 is the best. By wins and losses alone they are #${r!.byRecord}.` : "#1 is the best." })]; };
-  const all = r && ([r.place, "overall", "", said("overall", r.place)] as Parameters<typeof three>[0][number]), places = !r || !all ? "" : r.off && r.def ? teamBox([all, [r.off, "offense", "", said("offense", r.off, "off")], [r.def, "defense", "", said("defense", r.def, "def")]], v.luck ? luckRow(v.luck, typo(v.nick), v.luck.through) : "") : three([[...all.slice(0, 2), "of 30", all[3]] as typeof all], 30);
+  const all = r && ([r.place, "overall", "", said("overall", r.place)] as Parameters<typeof three>[0][number]), places = !r || !all ? "" : r.off && r.def ? teamBox([all, [r.off, "offense", "", said("offense", r.off, "off")], [r.def, "defense", "", v.luck ? [said("defense", r.def, "def")[0], said("defense", r.def, "def")[1] + luckCard(v.luck)] : said("defense", r.def, "def")]], v.luck ? luckMark(v.luck) : "") : three([[...all.slice(0, 2), "of 30", all[3]] as typeof all], 30);
   const table = seasonTable({ names: STATS.map((s) => TEAM[s[0]]), kinds: ["Place", "Number"], small: MARKED, seasons: [...v.seasons].reverse().map((s) => ({ y: s.y, gp: s.m.gp, cells: STATS.map(([k, , pct]) => { const x = s.m.s[k]; return x ? { mark: placeMark(x[1], s.m.of), val: val(x[0], pct), p: placeP(x[1], s.m.of) } : null; }) })) });
   return `${top({ team: v.id, title: [v.nick], name: v.nick, right: v.record, under: `${esc(v.record)}${next ? `<br>${next}` : ""}${v.who ? `<span class="say">${typo(v.who)}</span>` : ""}`, art, cls: "tm", href: "/stats" })}
 ${places && !v.why ? overPlaces(know[0]?.title ?? "") : ""}${places || m ? TAP_LINE : ""}${places}${v.why ? whyPoster(v.why) : linesHtml(know.slice(1).map((i) => [i.title, i.under])) + chapterBlock(v.story)}${howTheyPlay(v.abbr, v.styles ?? null, (a) => v.nicks?.[a] ?? a)}${costBox(v.absent ?? null, v.abbr, v.id, v.hurt)}${m ? skillsHtml(m, breakRows(v.breaks, v.abbr), v) : ""}

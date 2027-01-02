@@ -197,9 +197,9 @@ const plain = (h: string) => h.replace(/<template>[\s\S]*?<\/template>/g, "");
   const bare = renderTeam((await teamView(env, "DET", now))!); s.exec("DELETE FROM season_marks"); ok(!/NaN|undefined|null/.test(renderPlayer((await playerView(env, "5041939", now))!)), "a player before anything is worked out"); ok(!/NaN|undefined|null/.test(bare) && bare.includes("Who plays") && /\d+-\d+/.test(bare), "nothing saved yet: still a page");
   // opponents' shooting luck (src/defluck.ts), through the page's own reads
   { const w = luckWorld(), see = async (t: string) => renderTeam((await teamView(w.env, t, now))!), P = await see("TOR"), box = P.slice(P.indexOf('class="era"'), P.indexOf("</section>", P.indexOf('class="era"')));
-    ok(box.includes(`${placeMark(17)}<span>Defense</span>`) && box.includes("Their defense is better than it looks") && box.includes(`${placeMark(8)}<small>our estimate without shooting luck`) && box.includes("Games through Dec 31") && box.indexOf('class="ds"') > box.indexOf("<span>Defense</span>"), "the Raptors: #17, and under it #8 without shooting luck", box);
-    ok(!(await see("DET")).includes('class="ds"') && !T.includes('class="ds"'), "a team luck hardly moved has nothing extra, and nor has a page before it is worked out");
-    w.k.exec("INSERT INTO jobs_settings VALUES ('luck_score','off')"); ok(!(await see("TOR")).includes('class="ds"'), "switched off with the luck score"); }
+    ok(box.includes(`${placeMark(17)}<span>Defense</span>`) && box.includes(`${placeMark(8)}<small>our estimate without shooting luck`) && box.includes("#8 without shooting luck.</b> Opponents have shot better") && box.indexOf('class="dt"') > box.indexOf("<span>Defense</span>"), "the Raptors: #17, and under it #8 without shooting luck", box);
+    ok(!(await see("DET")).includes('class="dt"') && !T.includes('class="dt"'), "a team luck hardly moved has nothing extra, and nor has a page before it is worked out");
+    w.k.exec("INSERT INTO jobs_settings VALUES ('luck_score','off')"); ok(!(await see("TOR")).includes('class="dt"'), "switched off with the luck score"); }
   // why the Mavs are up (src/teamwhy.ts), through the page's own reads: the poster takes the place of the headline, the lines and the chapter block, and opens a page
   { const w = upWorld();
     const v = (await teamView(w.env, "DAL", now))!, P = renderTeam(v), W = await (await whyPage(w.env, "dal", now)).text(); console.log("  why the Mavs:", v.why?.title, "|", JSON.stringify(v.seasons.at(-1)!.m.s, ["off", "def", "oreb", "otov"]), v.men.map((m) => m.pid).join());

@@ -3,7 +3,7 @@
  * scripts/fixtures/defluck-jan1.csv: points allowed per 100 and place as the rankings had them, and `their`, points a game opponents scored above what their shots were worth, added up from `shot_luck`; possessions a game through Dec 30.
  */
 import fs from "fs";
-import { defenseOf, luckRow, luckTitle, luckWhy, type DefIn } from "../src/defluck";
+import { defenseOf, luckCard, luckMark, luckWhy, type DefIn } from "../src/defluck";
 import { recordsOf, type RecordGame } from "../src/records";
 let fails = 0, n = 0;
 const ok = (c: unknown, msg: string, more?: unknown) => { n++; if (!c) { fails++; console.log("FAIL", msg, more === undefined ? "" : JSON.stringify(more)); } };
@@ -19,9 +19,9 @@ ok(of("A").their === (-3 - 6) / 3 && of("B").their === (5 + 4) / 3 && of("A").lu
 // the real league
 const L = fs.readFileSync("scripts/fixtures/defluck-jan1.csv", "utf8").trim().split("\n").slice(1).map((l) => l.split(",")), D = defenseOf(L.map((r) => ({ abbr: r[0], d: +r[2], pace: +r[9], their: +r[4] })));
 ok(L.every((r) => D.get(r[0])!.place === +r[3]), "as played, every team stands where the rankings have it");
-const told = [...D].filter(([, x]) => x.tells).map(([t, x]) => `${t} ${x.place}>${x.fair} ${luckTitle(x)}`).sort(); console.log("  " + told.join("\n  "));
-ok(told.join("|") === ["CHA 19>12 Their defense is better than it looks", "CLE 28>21 Their defense isn’t as bad as it looks", "MIA 21>15 Their defense is better than it looks", "NY 9>20 Their defense isn’t as good as it looks", "TOR 17>8 Their defense is better than it looks"].join("|"), "who has it on Jan 1 2027, and what it says", told);
+const told = [...D].filter(([, x]) => x.tells).map(([t, x]) => `${t} ${x.place}>${x.fair}`).sort(); console.log("  " + told.join("\n  "));
+ok(told.join("|") === ["CHA 19>12", "CLE 28>21", "MIA 21>15", "NY 9>20", "TOR 17>8"].join("|"), "who has it on Jan 1 2027, and what it says", told);
 ok(luckWhy(D.get("TOR")!) === "Opponents have shot better than they usually do, worth about 2\u00a0points a\u00a0game." && /worse than/.test(luckWhy(D.get("NY")!)), "the reason", luckWhy(D.get("TOR")!));
-for (const [t, x] of D) { const h = luckRow(x, "Team", "Dec 31"), card = /<template>([\s\S]*)<\/template>/.exec(h)![1].replace(/<h3>.*?<\/h3>/, "").replace(/<[^>]+>/g, " "), words = h.replace(/<[^>]+>/g, " ");
-  ok(/our estimate/.test(h) && card.includes(`#${x.fair} of 30, not #${x.place}`) && card.trim().split(/\s+/).length <= 60 && !/NaN|undefined|null|–|—|\bwill\b|\bdue\b|\bhot\b|\bcold\b/i.test(words), `${t}: an estimate, short, and no forecast`, words); }
+for (const [t, x] of D) { const words = `${luckMark(x)} ${luckCard(x)}`.replace(/<[^>]+>/g, " ");
+  ok(/our estimate/.test(words) && words.includes(`#${x.fair} without shooting luck`) && luckCard(x).split(/\s+/).length <= 34 && !/NaN|undefined|null|–|—|\bwill\b|\bdue\b|\bhot\b|\bcold\b/i.test(words), `${t}: an estimate, short, and no forecast`, words); }
 console.log(fails ? `${fails} of ${n} failed` : `defluck: ${n} checks passed`); process.exit(fails ? 1 : 0);
