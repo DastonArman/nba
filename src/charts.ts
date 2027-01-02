@@ -259,6 +259,8 @@ const behind = (p: number) => { const c = BEHIND[stepOf(p)]; return c ? ` style=
  * The "th" is his ask the same day ("something that makes it clear that the number is a percentile"). Alone it was read as 19th best in the league, so "Percentile" stands once over every list of them (`twoLists`), or in the switch over a table.
  */
 export const pctMark = (p: number): string => `<span class="pw"><b class="pl"${behind(p)}>${p}<i>${nth(p).slice(String(p).length)}</i><span class="vh"> percentile, </span></b><small>${pctWord(p)}</small></span>`;
+/** The same number without its word, for a table full of them: the color says it there ("Way too many words here. Feels not easy to glance through.", Daston, Jan 1 2027). "Percentile" has to stand over the table, and a tap on a number says the rest. */
+export const pctCell = (p: number): string => pctMark(p).replace(/<small>.*?<\/small>/, "").replace("percentile, ", "percentile");
 /** A place as a percentile: 1st is 100. */
 export const placeP = (n: number, of = 30): number => Math.round((100 * (of - n)) / Math.max(1, of - 1));
 /** A real number on the color of where it stands, in the shape of the marks beside it. */

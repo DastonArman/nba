@@ -5,7 +5,7 @@
  * A player without a drawing gets the same page with a shorter block of color. ESPN's id is the address because every box score has it.
  */
 import { careerTale, levelOf, namesOf, type End } from "./levels";
-import { careerSigned, pctMark, placeMark, placeP, shotChart, SHOT_CSS, shotNote, shotSub, shotTitle, STRIP_CSS, TREND_CSS, type Trend } from "./charts";
+import { careerSigned, pctCell, pctMark, placeMark, placeP, shotChart, SHOT_CSS, shotNote, shotSub, shotTitle, STRIP_CSS, TREND_CSS, type Trend } from "./charts";
 import { boxGames, type BoxGame, type Line } from "./gamelog";
 import type { Env } from "./ingest";
 import { seasonOf } from "./live";
@@ -171,7 +171,7 @@ export function renderPlayer(v: PlayerView): string {
   // while seasons are being worked out again (MARKS_V raised), a saved mark can lack its rate: every number stays per game, as saved, until all of his are in
   const rated = v.seasons.every((s) => STATS.some(([k]) => (s.m.s[k]?.length ?? 0) > 2));
   const cols = v.seasons.every((s) => s.m.s.load) ? COLUMNS : BEFORE;
-  const table = seasonTable({ names: cols.map((s) => PLAYER[s[0]]), kinds: ["Percentile", rated ? "Per 75" : "Per game"], small: RANKED, seasons: [...v.seasons].reverse().map((s) => ({ y: s.y, gp: s.m.gp, min: s.m.s.min?.[0], cells: cols.map(([k, dec, pct]) => { const x = s.m.s[k], r = x && (rated ? rateOf(k, x) : x[0]); return x ? { mark: x[1] == null ? "" : pctMark(x[1]), val: r == null ? "–" : written(r, dec, pct || (rated && k === "tov")) } : null; }) })) });
+  const table = seasonTable({ names: cols.map((s) => PLAYER[s[0]]), kinds: ["Percentile", rated ? "Per 75" : "Per game"], small: RANKED, seasons: [...v.seasons].reverse().map((s) => ({ y: s.y, gp: s.m.gp, min: s.m.s.min?.[0], cells: cols.map(([k, dec, pct]) => { const x = s.m.s[k], r = x && (rated ? rateOf(k, x) : x[0]); return x ? { mark: x[1] == null ? "" : pctCell(x[1]), val: r == null ? "–" : written(r, dec, pct || (rated && k === "tov")) } : null; }) })) });
   const parts: [string, boolean][] = [[matesTable(v.mates ?? [], v.cuts, v.season), (v.mates ?? []).some((x) => isReal(x.me, "pts"))], [shotsTable(v.around ?? null, v.season), !!v.around && bigShift(v.around)], [rimLines(v.rim ?? null), !!v.rim && standsOut(v.rim)]];
   const [rest1, rest2] = [true, false].map((big) => parts.filter((x) => x[1] === big).map((x) => x[0]).join(""));
   return `${top({ team: v.team?.id ?? null, title: rest.length ? [first, rest.join(" ")] : [first], name: v.name, right: each("pts") != null ? `${line[0].slice(0, 2).join(" ")} a game` : "", under, corner, art, cls: art && !line.length ? "one bare" : "one", href: "/" })}
